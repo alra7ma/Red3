@@ -1,0 +1,286 @@
+package com.example.ui.screens.settings
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.BatteryChargingFull
+import androidx.compose.material.icons.filled.BrightnessAuto
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.DataSaverOff
+import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material.icons.filled.FileUpload
+import androidx.compose.material.icons.filled.HelpOutline
+import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.PictureInPictureAlt
+import androidx.compose.material.icons.filled.Widgets
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.model.AppThemeMode
+import com.example.model.MonitorPreferences
+
+@Composable
+fun SettingsAppearanceSystemContent(
+    prefs: MonitorPreferences,
+    isIgnoringBatteryOptimizations: Boolean,
+    isBackgroundDataUnrestricted: Boolean,
+    hasOverlayPermission: Boolean,
+    onThemeModeChange: (AppThemeMode) -> Unit,
+    onRequestIgnoreBatteryOptimizations: () -> Unit,
+    onRequestUnrestrictedData: () -> Unit,
+    onFloatingOverlayChange: (Boolean) -> Unit,
+    onRequestOverlayPermission: () -> Unit,
+    onReplayOnboarding: () -> Unit,
+    onExportLocalBackup: () -> Unit,
+    onImportLocalBackup: () -> Unit,
+) {
+    // Theme Selector
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            imageVector = Icons.Filled.Palette,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = "مظهر التطبيق",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+        )
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        FilterChip(
+            selected = prefs.themeMode == AppThemeMode.LIGHT,
+            onClick = { onThemeModeChange(AppThemeMode.LIGHT) },
+            label = { Text("فاتح") },
+            leadingIcon = {
+                Icon(imageVector = Icons.Filled.LightMode, contentDescription = null, modifier = Modifier.size(18.dp))
+            },
+            modifier = Modifier.weight(1f).testTag("theme_light_chip"),
+        )
+        FilterChip(
+            selected = prefs.themeMode == AppThemeMode.DARK,
+            onClick = { onThemeModeChange(AppThemeMode.DARK) },
+            label = { Text("داكن") },
+            leadingIcon = {
+                Icon(imageVector = Icons.Filled.DarkMode, contentDescription = null, modifier = Modifier.size(18.dp))
+            },
+            modifier = Modifier.weight(1f).testTag("theme_dark_chip"),
+        )
+        FilterChip(
+            selected = prefs.themeMode == AppThemeMode.SYSTEM,
+            onClick = { onThemeModeChange(AppThemeMode.SYSTEM) },
+            label = { Text("النظام") },
+            leadingIcon = {
+                Icon(imageVector = Icons.Filled.BrightnessAuto, contentDescription = null, modifier = Modifier.size(18.dp))
+            },
+            modifier = Modifier.weight(1f).testTag("theme_system_chip"),
+        )
+    }
+
+    HorizontalDivider()
+
+    // Floating Overlay + Quick Tile
+    SettingSwitchRow(
+        title = "إظهار العداد العائم فوق التطبيقات",
+        subtitle = "نافذة مصغرة عائمة تعرض الرقم الحالي وآخر تغيير مع زر فحص سريع.",
+        checked = prefs.floatingOverlayEnabled && hasOverlayPermission,
+        onCheckedChange = { wantEnabled ->
+            if (wantEnabled && !hasOverlayPermission) {
+                onRequestOverlayPermission()
+            } else {
+                onFloatingOverlayChange(wantEnabled)
+            }
+        },
+        testTag = "switch_floating_overlay",
+    )
+
+    if (!hasOverlayPermission) {
+        OutlinedButton(
+            onClick = onRequestOverlayPermission,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(46.dp)
+                .testTag("grant_overlay_permission_button"),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.PictureInPictureAlt,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("منح إذن الظهور فوق التطبيقات")
+        }
+    }
+
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Widgets,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp),
+            )
+            Text(
+                text = "لوحة الإعدادات السريعة: اسحب شريط الإشعارات مرتين وأضف زر «عداد الأرقام» لتشغيل وإيقاف المراقبة بلمسة واحدة.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+
+    HorizontalDivider()
+
+    // Battery & Unrestricted Data
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            imageVector = Icons.Filled.BatteryChargingFull,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = stringResource(R.string.settings_background_title),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+        )
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        FilledTonalButton(
+            onClick = onRequestIgnoreBatteryOptimizations,
+            modifier = Modifier
+                .weight(1f)
+                .height(48.dp)
+                .testTag("settings_battery_button"),
+        ) {
+            Icon(imageVector = Icons.Filled.BatteryChargingFull, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = if (isIgnoringBatteryOptimizations) "البطارية غير مقيدة ✓" else "استثناء البطارية",
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        OutlinedButton(
+            onClick = onRequestUnrestrictedData,
+            modifier = Modifier
+                .weight(1f)
+                .height(48.dp)
+                .testTag("settings_data_unrestricted_button"),
+        ) {
+            Icon(imageVector = Icons.Filled.DataSaverOff, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = if (isBackgroundDataUnrestricted) "بيانات غير مقيدة ✓" else "بيانات غير مقيدة",
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+
+    OutlinedButton(
+        onClick = onReplayOnboarding,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(46.dp)
+            .testTag("replay_onboarding_button"),
+    ) {
+        Icon(imageVector = Icons.Filled.HelpOutline, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(stringResource(R.string.settings_replay_onboarding))
+    }
+
+    HorizontalDivider()
+
+    // Offline Local JSON Backup
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            imageVector = Icons.Filled.Backup,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = "النسخ الاحتياطي المحلي (JSON)",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+        )
+    }
+
+    Text(
+        text = "احفظ إعداداتك والعدادات المخصصة وإعدادات كل عداد في ملف محلي على جهازك أو استعدها في أي وقت.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        FilledTonalButton(
+            onClick = onExportLocalBackup,
+            modifier = Modifier
+                .weight(1f)
+                .height(48.dp)
+                .testTag("export_local_backup_button"),
+        ) {
+            Icon(imageVector = Icons.Filled.FileUpload, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(text = "تصدير ملف", maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+
+        OutlinedButton(
+            onClick = onImportLocalBackup,
+            modifier = Modifier
+                .weight(1f)
+                .height(48.dp)
+                .testTag("import_local_backup_button"),
+        ) {
+            Icon(imageVector = Icons.Filled.FileDownload, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(text = "استيراد ملف", maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}

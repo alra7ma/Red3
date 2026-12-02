@@ -1,0 +1,446 @@
+package com.example.ui.screens.settings
+
+import android.app.Activity
+import android.app.TimePickerDialog
+import android.content.Intent
+import android.media.Ringtone
+import android.media.RingtoneManager
+import android.net.Uri
+import android.os.Build
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AudioFile
+import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.model.MonitorPreferences
+import com.example.ui.theme.SignalAmber
+import com.example.util.QuietHoursHelper
+
+@Composable
+fun SettingsAlertsContent(
+    prefs: MonitorPreferences,
+    onNotifyIncreaseChange: (Boolean) -> Unit,
+    onNotifyDecreaseChange: (Boolean) -> Unit,
+    onPersistentNotificationChange: (Boolean) -> Unit,
+    onQuietHoursEnabledChange: (Boolean) -> Unit,
+    onQuietStartMinutesChange: (Int) -> Unit,
+    onQuietEndMinutesChange: (Int) -> Unit,
+    onMorningSummaryEnabledChange: (Boolean) -> Unit,
+    onTestMorningSummary: () -> Unit,
+    onSoundChange: (Boolean) -> Unit,
+    onVibrationChange: (Boolean) -> Unit,
+    onSelectAlertTone: (uri: String, title: String) -> Unit,
+    onTestAlert: () -> Unit,
+) {
+    val context = LocalContext.current
+    var previewRingtone by remember { mutableStateOf<Ringtone?>(null) }
+    var isPreviewPlaying by remember { mutableStateOf(false) }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            runCatching { previewRingtone?.stop() }
+            previewRingtone = null
+        }
+    }
+
+    val ringtonePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val pickedUri: Uri? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                result.data?.getParcelableExtra(
+                    RingtoneManager.EXTRA_RINGTONE_PICKED_URI,
+                    Uri::class.java,
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                result.data?.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
+            }
+            if (pickedUri != null) {
+                val title = runCatching {
+                    RingtoneManager.getRingtone(context, pickedUri)?.getTitle(context)
+                }.getOrNull() ?: "نغمة مخصصة"
+                onSelectAlertTone(pickedUri.toString(), title)
+            } else {
+                onSelectAlertTone("", context.getString(R.string.settings_tone_default))
+            }
+        }
+    }
+
+    val audioFilePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri: Uri? ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                )
+            }
+            val displayName = resolveAudioFileName(context, uri) ?: "ملف صوتي مخصص"
+            onSelectAlertTone(uri.toString(), displayName)
+        }
+    }
+
+    SettingSwitchRow(
+        title = stringResource(R.string.settings_notify_increase),
+        subtitle = "تنبيه فوري عند تحقق حد الزيادة المضبوط للعداد المراقب",
+        checked = prefs.notifyOnIncrease,
+        onCheckedChange = onNotifyIncreaseChange,
+        testTag = "switch_notify_increase",
+    )
+    HorizontalDivider()
+    SettingSwitchRow(
+        title = stringResource(R.string.settings_notify_decrease),
+        subtitle = "إرسال إشعار فوري عند انخفاض العدد الإجمالي في العداد",
+        checked = prefs.notifyOnDecrease,
+        onCheckedChange = onNotifyDecreaseChange,
+        testTag = "switch_notify_decrease",
+    )
+    HorizontalDivider()
+    SettingSwitchRow(
+        title = stringResource(R.string.settings_persistent_notification),
+        subtitle = "عرض إشعار مستمر يعرض القراءة الحالية وأزرار التحكم أثناء تشغيل المراقبة",
+        checked = prefs.showPersistentNotification,
+        onCheckedChange = onPersistentNotificationChange,
+        testTag = "switch_persistent_notification",
+    )
+    HorizontalDivider()
+    SettingSwitchRow(
+        title = stringResource(R.string.settings_sound),
+        subtitle = "تشغيل نغمة إشعار عند استيفاء شرط التنبيه",
+        checked = prefs.soundEnabled,
+        onCheckedChange = onSoundChange,
+        testTag = "switch_sound",
+    )
+    HorizontalDivider()
+    SettingSwitchRow(
+        title = stringResource(R.string.settings_vibration),
+        subtitle = "تشغيل اهتزاز مميز عند التنبيه",
+        checked = prefs.vibrationEnabled,
+        onCheckedChange = onVibrationChange,
+        testTag = "switch_vibration",
+    )
+
+    Button(
+        onClick = onTestAlert,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .testTag("test_alert_button"),
+        shape = MaterialTheme.shapes.medium,
+    ) {
+        Icon(
+            imageVector = Icons.Filled.NotificationsActive,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(text = stringResource(R.string.btn_test_alert))
+    }
+
+    HorizontalDivider()
+
+    // Quiet Sleep Hours
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            imageVector = Icons.Filled.Bedtime,
+            contentDescription = null,
+            tint = if (prefs.quietHoursEnabled) SignalAmber else MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = "كتم التنبيهات في وقت النوم",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+        )
+    }
+
+    SettingSwitchRow(
+        title = "تفعيل وضع النوم الصامت",
+        subtitle = "تستمر المراقبة وتسجيل التغيرات بدون إزعاج أثناء النوم مع إرسال ملخص صباحي.",
+        checked = prefs.quietHoursEnabled,
+        onCheckedChange = onQuietHoursEnabledChange,
+        testTag = "switch_quiet_hours",
+    )
+
+    if (prefs.quietHoursEnabled) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            OutlinedButton(
+                onClick = {
+                    TimePickerDialog(
+                        context,
+                        { _, hour, minute -> onQuietStartMinutesChange(hour * 60 + minute) },
+                        prefs.quietStartMinutes / 60,
+                        prefs.quietStartMinutes % 60,
+                        false,
+                    ).show()
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
+                    .testTag("quiet_start_time_button"),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Schedule,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "من ${QuietHoursHelper.formatMinutes12h(prefs.quietStartMinutes)}",
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            OutlinedButton(
+                onClick = {
+                    TimePickerDialog(
+                        context,
+                        { _, hour, minute -> onQuietEndMinutesChange(hour * 60 + minute) },
+                        prefs.quietEndMinutes / 60,
+                        prefs.quietEndMinutes % 60,
+                        false,
+                    ).show()
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
+                    .testTag("quiet_end_time_button"),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Schedule,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "إلى ${QuietHoursHelper.formatMinutes12h(prefs.quietEndMinutes)}",
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+
+        SettingSwitchRow(
+            title = "إشعار ملخص الساعة ${QuietHoursHelper.formatMinutes12h(prefs.quietEndMinutes)}",
+            subtitle = "إرسال إشعار صباحي شامل بالتغيرات التي حدثت أثناء النوم",
+            checked = prefs.morningSummaryEnabled,
+            onCheckedChange = onMorningSummaryEnabledChange,
+            testTag = "switch_morning_summary",
+        )
+
+        FilledTonalButton(
+            onClick = onTestMorningSummary,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .testTag("test_morning_summary_button"),
+        ) {
+            Text("اختبار إشعار ملخص الصباح الآن")
+        }
+    }
+
+    HorizontalDivider()
+
+    // Alert Tone Selection
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = Icons.Filled.MusicNote,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = stringResource(R.string.settings_tone_title),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+        if (prefs.alertToneUri.isNotBlank()) {
+            TextButton(
+                onClick = {
+                    runCatching { previewRingtone?.stop() }
+                    isPreviewPlaying = false
+                    onSelectAlertTone("", context.getString(R.string.settings_tone_default))
+                },
+                modifier = Modifier.testTag("reset_tone_button"),
+            ) {
+                Text("افتراضي")
+            }
+        }
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "النغمة الحالية",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = prefs.alertToneTitle,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("selected_tone_title"),
+                )
+            }
+            IconButton(
+                onClick = {
+                    if (isPreviewPlaying) {
+                        runCatching { previewRingtone?.stop() }
+                        isPreviewPlaying = false
+                    } else {
+                        runCatching { previewRingtone?.stop() }
+                        val uri = if (prefs.alertToneUri.isNotBlank()) {
+                            Uri.parse(prefs.alertToneUri)
+                        } else {
+                            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                        }
+                        val ringtone = RingtoneManager.getRingtone(context, uri)
+                        previewRingtone = ringtone
+                        if (ringtone != null) {
+                            ringtone.play()
+                            isPreviewPlaying = true
+                        }
+                    }
+                },
+                modifier = Modifier.testTag("preview_tone_button"),
+            ) {
+                Icon(
+                    imageVector = if (isPreviewPlaying) Icons.Filled.Stop else Icons.Filled.PlayArrow,
+                    contentDescription = if (isPreviewPlaying) "إيقاف المعاينة" else "معاينة النغمة",
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+            }
+        }
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        FilledTonalButton(
+            onClick = {
+                runCatching { previewRingtone?.stop() }
+                isPreviewPlaying = false
+                val existingUri = if (prefs.alertToneUri.isNotBlank()) {
+                    runCatching { Uri.parse(prefs.alertToneUri) }.getOrNull()
+                } else {
+                    RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                }
+                val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
+                    putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALL)
+                    putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "اختر نغمة إشعارات عداد الأرقام")
+                    putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
+                    putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
+                    putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, existingUri)
+                }
+                ringtonePickerLauncher.launch(intent)
+            },
+            modifier = Modifier
+                .weight(1f)
+                .height(48.dp)
+                .testTag("pick_tone_button"),
+        ) {
+            Icon(imageVector = Icons.Filled.MusicNote, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(text = "نغمات النظام", maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+
+        OutlinedButton(
+            onClick = {
+                runCatching { previewRingtone?.stop() }
+                isPreviewPlaying = false
+                audioFilePickerLauncher.launch(arrayOf("audio/*"))
+            },
+            modifier = Modifier
+                .weight(1f)
+                .height(48.dp)
+                .testTag("pick_audio_file_button"),
+        ) {
+            Icon(imageVector = Icons.Filled.AudioFile, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(text = "ملف صوتي", maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+private fun resolveAudioFileName(context: android.content.Context, uri: Uri): String? {
+    return runCatching {
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (idx >= 0) cursor.getString(idx) else null
+                } else {
+                    null
+                }
+            }
+    }.getOrNull() ?: uri.lastPathSegment
+}

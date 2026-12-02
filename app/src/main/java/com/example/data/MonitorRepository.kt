@@ -1,0 +1,1092 @@
+package com.example.data
+
+import com.example.data.local.CustomCounterDao
+import com.example.data.local.CustomCounterEntity
+import com.example.data.local.MonitorSnapshotDao
+import com.example.data.local.MonitorSnapshotEntity
+import com.example.data.local.SettingsDataStore
+import com.example.data.web.CounterFetcher
+import com.example.model.ActiveSniperAlarm
+import com.example.model.AppThemeMode
+import com.example.model.ChangeDirection
+import com.example.model.CheckoutAutofillProfile
+import com.example.model.CounterConfig
+import com.example.model.CounterProfile
+import com.example.model.FetchCounterResult
+import com.example.model.LiveMonitorRuntimeState
+import com.example.model.MonitorPreferences
+import com.example.model.MonitorPreset
+import com.example.model.MonitorTarget
+import com.example.model.QuietAlertEvent
+import com.example.model.SniperRule
+import com.example.notifications.NotificationHelper
+import com.example.service.SniperAlarmController
+import com.example.util.BackupCustomCounter
+import com.example.util.CountFormatter
+import com.example.util.LocalBackupHelper
+import com.example.util.PatternLockHelper
+import com.example.util.QuietHoursHelper
+import com.example.util.TimeFormatter
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+data class CheckOutcome(
+    val direction: ChangeDirection,
+    val currentCount: Long?,
+    val previousCount: Long?,
+    val delta: Long,
+    val rawText: String,
+    val errorMessage: String? = null,
+    val counterTitle: String = "",
+    val minAlertDelta: Long = MonitorTarget.INCREASE_ALERT_MIN_DELTA.toLong(),
+)
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class MonitorRepository(
+    private val snapshotDao: MonitorSnapshotDao,
+    private val settingsStore: SettingsDataStore,
+    private val counterFetcher: CounterFetcher,
+    private val notificationHelper: NotificationHelper,
+    private val customCounterDao: CustomCounterDao? = null,
+    private val sniperAlarmController: SniperAlarmController? = null,
+    private val onStateChanged: () -> Unit = {},
+) {
+    private val checkMutex = Mutex()
+
+    private val _runtimeState = MutableStateFlow(LiveMonitorRuntimeState())
+    val runtimeState: StateFlow<LiveMonitorRuntimeState> = _runtimeState.asStateFlow()
+
+    val activeSniperAlarm: StateFlow<ActiveSniperAlarm?> =
+        sniperAlarmController?.activeAlarm ?: MutableStateFlow<ActiveSniperAlarm?>(null).asStateFlow()
+
+    private val customCountersFlow: Flow<List<CustomCounterEntity>> =
+        customCounterDao?.observeAll() ?: flowOf(emptyList())
+
+    val countersFlow: Flow<List<CounterProfile>> = combine(
+        settingsStore.rawDataFlow,
+        customCountersFlow,
+    ) { rawPrefs, customList ->
+        val prefs = settingsStore.toMonitorPreferences(rawPrefs)
+        buildCounterProfiles(rawPrefs, prefs, customList)
+    }
+
+    val preferencesFlow: Flow<MonitorPreferences> = combine(
+        settingsStore.rawDataFlow,
+        customCountersFlow,
+    ) { rawPrefs, customList ->
+        val base = settingsStore.toMonitorPreferences(rawPrefs)
+        val profiles = buildCounterProfiles(rawPrefs, base, customList)
+        val active = profiles.firstOrNull { it.key == base.activeCounterKey }
+            ?: profiles.firstOrNull { it.preset == base.monitorPreset }
+            ?: profiles.first()
+        val stats = active.stats
+        base.copy(
+            monitorPreset = active.preset,
+            activeCounterKey = active.key,
+            activeCounterName = active.title,
+            targetUrl = if (active.preset == MonitorPreset.CUSTOM) active.url else base.targetUrl,
+            customCssSelector = if (active.preset == MonitorPreset.CUSTOM) active.cssSelector else base.customCssSelector,
+            lastKnownCount = stats.lastKnownCount,
+            previousCount = stats.previousCount,
+            lastDelta = stats.lastDelta,
+            lastDirection = stats.lastDirection,
+            lastRawText = stats.lastRawText,
+            lastExtractionSource = stats.lastExtractionSource,
+            lastCheckTimestampMs = stats.lastCheckTimestampMs,
+            lastErrorMessage = stats.lastErrorMessage,
+            totalChecksCount = stats.totalChecksCount,
+            increaseAlertsCount = stats.increaseAlertsCount,
+            decreaseEventsCount = stats.decreaseEventsCount,
+            minObservedCount = stats.minObservedCount,
+            maxObservedCount = stats.maxObservedCount,
+        )
+    }
+
+    val snapshotsFlow: Flow<List<MonitorSnapshotEntity>> = preferencesFlow
+        .map { it.activeCounterKey }
+        .distinctUntilChanged()
+        .flatMapLatest { key -> snapshotDao.observeRecentByCounterKey(key) }
+
+    val allSnapshotsFlow: Flow<List<MonitorSnapshotEntity>> = snapshotDao.observeAllSnapshots()
+
+    val chartSeriesFlow: Flow<List<MonitorSnapshotEntity>> = preferencesFlow
+        .map { it.activeCounterKey }
+        .distinctUntilChanged()
+        .flatMapLatest { key ->
+            snapshotDao.observeChartSeriesByCounterKey(key).map { it.asReversed() }
+        }
+
+    private fun buildCounterProfiles(
+        rawPrefs: androidx.datastore.preferences.core.Preferences,
+        prefs: MonitorPreferences,
+        customList: List<CustomCounterEntity>,
+    ): List<CounterProfile> {
+        val sniperRules = settingsStore.readSniperRules(rawPrefs)
+        val configs = settingsStore.readCounterConfigs(rawPrefs)
+        val red = CounterProfile(
+            key = MonitorTarget.KEY_RED,
+            preset = MonitorPreset.VODAFONE_RED,
+            title = "أرقام فودافون ريد",
+            shortTitle = "ريد",
+            url = MonitorTarget.RED_URL,
+            cssSelector = MonitorTarget.RED_COUNTER_SELECTOR,
+            isBuiltIn = true,
+            includeInParallel = prefs.parallelRedEnabled,
+            sniperRule = sniperRules[MonitorTarget.KEY_RED] ?: SniperRule(),
+            config = configs[MonitorTarget.KEY_RED] ?: CounterConfig(),
+            stats = settingsStore.readCounterStats(rawPrefs, MonitorTarget.KEY_RED),
+        )
+        val flex = CounterProfile(
+            key = MonitorTarget.KEY_FLEX,
+            preset = MonitorPreset.VODAFONE_FLEX,
+            title = "أرقام فودافون فليكس",
+            shortTitle = "فليكس",
+            url = MonitorTarget.FLEX_URL,
+            cssSelector = "",
+            isBuiltIn = true,
+            includeInParallel = prefs.parallelFlexEnabled,
+            sniperRule = sniperRules[MonitorTarget.KEY_FLEX] ?: SniperRule(),
+            config = configs[MonitorTarget.KEY_FLEX] ?: CounterConfig(),
+            stats = settingsStore.readCounterStats(rawPrefs, MonitorTarget.KEY_FLEX),
+        )
+        val customs = if (customList.isNotEmpty()) {
+            customList.map { entity ->
+                CounterProfile(
+                    key = entity.counterKey,
+                    preset = MonitorPreset.CUSTOM,
+                    title = entity.name,
+                    shortTitle = entity.name,
+                    url = entity.url,
+                    cssSelector = entity.cssSelector,
+                    isBuiltIn = false,
+                    includeInParallel = entity.includeInParallel,
+                    sniperRule = sniperRules[entity.counterKey] ?: SniperRule(),
+                    config = configs[entity.counterKey] ?: CounterConfig(),
+                    stats = settingsStore.readCounterStats(rawPrefs, entity.counterKey),
+                )
+            }
+        } else {
+            val legacy = settingsStore.readLegacyCustomTarget(rawPrefs)
+            if (legacy != null || prefs.monitorPreset == MonitorPreset.CUSTOM) {
+                listOf(
+                    CounterProfile(
+                        key = MonitorTarget.KEY_LEGACY_CUSTOM,
+                        preset = MonitorPreset.CUSTOM,
+                        title = "عداد مخصص",
+                        shortTitle = "مخصص",
+                        url = legacy?.first ?: MonitorTarget.RED_URL,
+                        cssSelector = legacy?.second.orEmpty(),
+                        isBuiltIn = false,
+                        includeInParallel = true,
+                        sniperRule = sniperRules[MonitorTarget.KEY_LEGACY_CUSTOM] ?: SniperRule(),
+                        config = configs[MonitorTarget.KEY_LEGACY_CUSTOM] ?: CounterConfig(),
+                        stats = settingsStore.readCounterStats(rawPrefs, MonitorTarget.KEY_LEGACY_CUSTOM),
+                    )
+                )
+            } else {
+                emptyList()
+            }
+        }
+        return listOf(red, flex) + customs
+    }
+
+    suspend fun ensureLegacyCustomMigrated() {
+        val dao = customCounterDao ?: return
+        val rawPrefs = settingsStore.rawDataFlow.first()
+        if (settingsStore.isLegacyCustomMigrated(rawPrefs)) return
+        if (dao.getAllOnce().isEmpty()) {
+            val legacy = settingsStore.readLegacyCustomTarget(rawPrefs)
+            if (legacy != null) {
+                dao.insert(
+                    CustomCounterEntity(
+                        counterKey = MonitorTarget.KEY_LEGACY_CUSTOM,
+                        name = "عداد مخصص",
+                        url = legacy.first,
+                        cssSelector = legacy.second,
+                        includeInParallel = true,
+                    )
+                )
+            }
+        }
+        settingsStore.markLegacyCustomMigrated()
+    }
+
+    fun setServiceRunning(running: Boolean, nextCheckTimestampMs: Long? = null) {
+        _runtimeState.update {
+            it.copy(
+                isServiceRunning = running,
+                nextCheckTimestampMs = if (running) nextCheckTimestampMs else null,
+            )
+        }
+        onStateChanged()
+    }
+
+    fun updateNextCheckTimestamp(nextCheckTimestampMs: Long?) {
+        _runtimeState.update { it.copy(nextCheckTimestampMs = nextCheckTimestampMs) }
+    }
+
+    suspend fun getRecentSnapshotsForWidget(counterKey: String): List<MonitorSnapshotEntity> =
+        snapshotDao.getRecentByCounterKeyOnce(counterKey)
+
+    suspend fun getCountersSnapshot(): List<CounterProfile> = countersFlow.first()
+
+    /**
+     * Computes the earliest delay (in ms) until any monitored counter is next due,
+     * respecting per-counter interval overrides when enabled.
+     */
+    suspend fun computeNextLoopDelayMs(): Long {
+        val prefs = preferencesFlow.first()
+        val allCounters = countersFlow.first()
+        val activeCounter = allCounters.firstOrNull { it.key == prefs.activeCounterKey }
+            ?: allCounters.firstOrNull()
+        val targets = if (prefs.parallelMonitoringEnabled && activeCounter != null) {
+            val parallelList = allCounters.filter { it.includeInParallel }
+            buildList {
+                add(activeCounter)
+                parallelList.forEach { if (it.key != activeCounter.key) add(it) }
+            }
+        } else {
+            listOfNotNull(activeCounter)
+        }
+        if (targets.isEmpty()) return prefs.intervalSeconds.coerceAtLeast(15) * 1000L
+
+        val now = System.currentTimeMillis()
+        return targets.minOf { target ->
+            val intervalMs = target.effectiveIntervalSeconds(prefs.intervalSeconds) * 1000L
+            val lastCheck = target.stats.lastCheckTimestampMs
+            if (lastCheck == null) {
+                intervalMs
+            } else {
+                val elapsed = (now - lastCheck).coerceAtLeast(0L)
+                (intervalMs - elapsed).coerceIn(5_000L, intervalMs)
+            }
+        }.coerceAtLeast(5_000L)
+    }
+
+    suspend fun getEffectiveActiveIntervalSeconds(): Int {
+        val prefs = preferencesFlow.first()
+        val active = countersFlow.first().firstOrNull { it.key == prefs.activeCounterKey }
+        return active?.effectiveIntervalSeconds(prefs.intervalSeconds)
+            ?: prefs.intervalSeconds.coerceAtLeast(15)
+    }
+
+    /**
+     * Checks the active counter, or all parallel-enabled counters when parallelMonitoringEnabled
+     * is active and [forceSingleActiveOnly] is false.
+     */
+    suspend fun performCounterCheck(
+        forceSingleActiveOnly: Boolean = false,
+        respectPerCounterIntervals: Boolean = false,
+    ): CheckOutcome =
+        checkMutex.withLock {
+            ensureLegacyCustomMigrated()
+            val prefs = preferencesFlow.first()
+            val allCounters = countersFlow.first()
+            val activeCounter = allCounters.firstOrNull { it.key == prefs.activeCounterKey }
+                ?: allCounters.first()
+
+            val candidateTargets = if (!forceSingleActiveOnly && prefs.parallelMonitoringEnabled) {
+                val parallelList = allCounters.filter { it.includeInParallel }
+                buildList {
+                    add(activeCounter)
+                    parallelList.forEach { if (it.key != activeCounter.key) add(it) }
+                }
+            } else {
+                listOf(activeCounter)
+            }
+
+            val now = System.currentTimeMillis()
+            val targets = if (respectPerCounterIntervals && candidateTargets.size > 1) {
+                candidateTargets.filter { target ->
+                    val intervalMs = target.effectiveIntervalSeconds(prefs.intervalSeconds) * 1000L
+                    val lastCheck = target.stats.lastCheckTimestampMs
+                    lastCheck == null || (now - lastCheck) >= (intervalMs - 1_500L)
+                }
+            } else {
+                candidateTargets
+            }
+
+            if (targets.isEmpty()) {
+                return@withLock CheckOutcome(
+                    direction = ChangeDirection.UNCHANGED,
+                    currentCount = activeCounter.stats.lastKnownCount,
+                    previousCount = activeCounter.stats.lastKnownCount,
+                    delta = 0L,
+                    rawText = activeCounter.stats.lastRawText,
+                    counterTitle = activeCounter.title,
+                    minAlertDelta = activeCounter.effectiveMinAlertDelta,
+                )
+            }
+
+            _runtimeState.update { it.copy(isCheckingNow = true) }
+            try {
+                var activeOutcome: CheckOutcome? = null
+                for (target in targets) {
+                    val outcome = checkSingleCounter(target, prefs)
+                    if (target.key == activeCounter.key) {
+                        activeOutcome = outcome
+                    }
+                    onStateChanged()
+                }
+                activeOutcome ?: CheckOutcome(
+                    direction = ChangeDirection.UNCHANGED,
+                    currentCount = activeCounter.stats.lastKnownCount,
+                    previousCount = activeCounter.stats.lastKnownCount,
+                    delta = 0L,
+                    rawText = activeCounter.stats.lastRawText,
+                    counterTitle = activeCounter.title,
+                    minAlertDelta = activeCounter.effectiveMinAlertDelta,
+                )
+            } finally {
+                _runtimeState.update { it.copy(isCheckingNow = false) }
+                onStateChanged()
+            }
+        }
+
+    private suspend fun checkSingleCounter(
+        target: CounterProfile,
+        globalPrefs: MonitorPreferences,
+    ): CheckOutcome {
+        return when (val fetchResult = counterFetcher.fetchCounter(target.url, target.cssSelector)) {
+            is FetchCounterResult.Success -> {
+                val reading = fetchResult.reading
+                val latestStats = settingsStore.readCounterStats(
+                    settingsStore.rawDataFlow.first(),
+                    target.key,
+                )
+                val prev = latestStats.lastKnownCount
+                val direction = when {
+                    prev == null -> ChangeDirection.BASELINE
+                    reading.totalCount > prev -> ChangeDirection.INCREASED
+                    reading.totalCount < prev -> ChangeDirection.DECREASED
+                    else -> ChangeDirection.UNCHANGED
+                }
+                val delta = if (prev != null) reading.totalCount - prev else 0L
+
+                settingsStore.recordCheckSuccess(
+                    counterKey = target.key,
+                    newCount = reading.totalCount,
+                    previousCount = prev,
+                    delta = delta,
+                    direction = direction,
+                    rawText = reading.rawCounterText,
+                    source = reading.extractionSource,
+                    timestampMs = reading.timestampMs,
+                )
+
+                if (direction != ChangeDirection.UNCHANGED) {
+                    snapshotDao.insertSnapshot(
+                        MonitorSnapshotEntity(
+                            monitorPreset = target.preset,
+                            counterKey = target.key,
+                            timestampMs = reading.timestampMs,
+                            previousCount = prev,
+                            currentCount = reading.totalCount,
+                            delta = delta,
+                            direction = direction,
+                            rawCounterText = reading.rawCounterText,
+                            extractionSource = reading.extractionSource,
+                        )
+                    )
+                }
+
+                handleAlertForCounter(
+                    target = target.copy(stats = latestStats),
+                    prefs = globalPrefs,
+                    previousCount = prev,
+                    newCount = reading.totalCount,
+                    delta = delta,
+                    direction = direction,
+                    rawText = reading.rawCounterText,
+                    timestampMs = reading.timestampMs,
+                )
+
+                CheckOutcome(
+                    direction = direction,
+                    currentCount = reading.totalCount,
+                    previousCount = prev,
+                    delta = delta,
+                    rawText = reading.rawCounterText,
+                    counterTitle = target.title,
+                    minAlertDelta = target.effectiveMinAlertDelta,
+                )
+            }
+
+            is FetchCounterResult.Failure -> {
+                val now = System.currentTimeMillis()
+                settingsStore.recordCheckFailure(target.key, fetchResult.reason, now)
+                snapshotDao.insertSnapshot(
+                    MonitorSnapshotEntity(
+                        monitorPreset = target.preset,
+                        counterKey = target.key,
+                        timestampMs = now,
+                        previousCount = target.stats.lastKnownCount,
+                        currentCount = null,
+                        delta = 0L,
+                        direction = ChangeDirection.ERROR,
+                        rawCounterText = fetchResult.rawSnippet,
+                        extractionSource = "WEBVIEW",
+                        errorMessage = fetchResult.reason,
+                    )
+                )
+                CheckOutcome(
+                    direction = ChangeDirection.ERROR,
+                    currentCount = target.stats.lastKnownCount,
+                    previousCount = target.stats.lastKnownCount,
+                    delta = 0L,
+                    rawText = "",
+                    errorMessage = fetchResult.reason,
+                    counterTitle = target.title,
+                    minAlertDelta = target.effectiveMinAlertDelta,
+                )
+            }
+        }
+    }
+
+    private suspend fun handleAlertForCounter(
+        target: CounterProfile,
+        prefs: MonitorPreferences,
+        previousCount: Long?,
+        newCount: Long,
+        delta: Long,
+        direction: ChangeDirection,
+        rawText: String,
+        timestampMs: Long,
+    ) {
+        val sniperReason = evaluateSniperRule(
+            rule = target.sniperRule,
+            previousCount = previousCount,
+            newCount = newCount,
+            delta = delta,
+        )
+        if (sniperReason != null && sniperAlarmController != null) {
+            sniperAlarmController.triggerAlarm(
+                alarm = ActiveSniperAlarm(
+                    counterKey = target.key,
+                    counterTitle = target.title,
+                    previousCount = previousCount,
+                    newCount = newCount,
+                    delta = delta,
+                    reasonText = sniperReason,
+                    targetUrl = target.url,
+                    triggeredAtMs = timestampMs,
+                ),
+                bypassSilent = target.sniperRule.bypassSilent,
+                vibrationEnabled = prefs.vibrationEnabled,
+                alertToneUriString = prefs.alertToneUri,
+            )
+            return
+        }
+
+        if (previousCount == null) return
+        val minAlertDelta = target.effectiveMinAlertDelta
+        val shouldNotifyIncrease = direction == ChangeDirection.INCREASED &&
+            prefs.notifyOnIncrease &&
+            delta >= minAlertDelta
+        val shouldNotifyDecrease = direction == ChangeDirection.DECREASED &&
+            prefs.notifyOnDecrease
+
+        if (!shouldNotifyIncrease && !shouldNotifyDecrease) return
+
+        // Enforce per-counter cooldown window to avoid notification floods on live-ticking counters
+        val cooldownAllowed = isAlertAllowedByCooldown(
+            lastAlertTimestampMs = target.stats.lastAlertTimestampMs,
+            nowMs = timestampMs,
+            cooldownSeconds = target.effectiveCooldownSeconds,
+        )
+        if (!cooldownAllowed) return
+
+        val inQuietHours = prefs.quietHoursEnabled &&
+            QuietHoursHelper.isWithinQuietHours(
+                nowMs = timestampMs,
+                startMinutes = prefs.quietStartMinutes,
+                endMinutes = prefs.quietEndMinutes,
+            )
+
+        if (inQuietHours) {
+            settingsStore.appendQuietAlertEvent(
+                QuietAlertEvent(
+                    counterKey = target.key,
+                    counterTitle = target.title,
+                    previousCount = previousCount,
+                    newCount = newCount,
+                    delta = delta,
+                    direction = direction,
+                    timestampMs = timestampMs,
+                )
+            )
+            settingsStore.recordLastAlertTimestampMs(target.key, timestampMs)
+            return
+        }
+
+        if (shouldNotifyIncrease) {
+            notificationHelper.showIncreaseAlert(
+                counterKey = target.key,
+                counterTitle = target.title,
+                previousCount = previousCount,
+                newCount = newCount,
+                rawText = rawText,
+                targetUrl = target.url,
+                soundEnabled = prefs.soundEnabled,
+                vibrationEnabled = prefs.vibrationEnabled,
+                alertToneUriString = prefs.alertToneUri,
+            )
+            settingsStore.recordLastAlertTimestampMs(target.key, timestampMs)
+        } else if (shouldNotifyDecrease) {
+            notificationHelper.showDecreaseAlert(
+                counterKey = target.key,
+                counterTitle = target.title,
+                previousCount = previousCount,
+                newCount = newCount,
+                targetUrl = target.url,
+                soundEnabled = prefs.soundEnabled,
+                vibrationEnabled = prefs.vibrationEnabled,
+                alertToneUriString = prefs.alertToneUri,
+            )
+            settingsStore.recordLastAlertTimestampMs(target.key, timestampMs)
+        }
+    }
+
+    suspend fun recordLivePageReading(
+        totalCount: Long,
+        rawText: String,
+        source: String,
+    ) = checkMutex.withLock {
+        val prefs = preferencesFlow.first()
+        val active = countersFlow.first().firstOrNull { it.key == prefs.activeCounterKey }
+            ?: return@withLock
+        val prev = active.stats.lastKnownCount
+        val direction = when {
+            prev == null -> ChangeDirection.BASELINE
+            totalCount > prev -> ChangeDirection.INCREASED
+            totalCount < prev -> ChangeDirection.DECREASED
+            else -> ChangeDirection.UNCHANGED
+        }
+        val delta = if (prev != null) totalCount - prev else 0L
+        val now = System.currentTimeMillis()
+
+        settingsStore.recordCheckSuccess(
+            counterKey = active.key,
+            newCount = totalCount,
+            previousCount = prev,
+            delta = delta,
+            direction = direction,
+            rawText = rawText,
+            source = source,
+            timestampMs = now,
+        )
+
+        if (direction != ChangeDirection.UNCHANGED) {
+            snapshotDao.insertSnapshot(
+                MonitorSnapshotEntity(
+                    monitorPreset = active.preset,
+                    counterKey = active.key,
+                    timestampMs = now,
+                    previousCount = prev,
+                    currentCount = totalCount,
+                    delta = delta,
+                    direction = direction,
+                    rawCounterText = rawText,
+                    extractionSource = source,
+                )
+            )
+        }
+
+        handleAlertForCounter(
+            target = active,
+            prefs = prefs,
+            previousCount = prev,
+            newCount = totalCount,
+            delta = delta,
+            direction = direction,
+            rawText = rawText,
+            timestampMs = now,
+        )
+        onStateChanged()
+    }
+
+    suspend fun dispatchMorningSummaryIfDue(force: Boolean = false) {
+        ensureLegacyCustomMigrated()
+        val rawPrefs = settingsStore.rawDataFlow.first()
+        val prefs = settingsStore.toMonitorPreferences(rawPrefs)
+        if (!force && (!prefs.quietHoursEnabled || !prefs.morningSummaryEnabled)) return
+
+        val today = QuietHoursHelper.todayDateKey()
+        if (!force && settingsStore.getLastMorningSummaryDateKey(rawPrefs) == today) return
+
+        val queuedEvents = settingsStore.consumeQuietAlertEvents()
+        val windowStartMs = QuietHoursHelper.computeQuietWindowStartMs(
+            startMinutes = prefs.quietStartMinutes,
+        )
+        val nightSnapshots = snapshotDao.getSnapshotsSinceOnce(windowStartMs)
+            .filter { it.currentCount != null && it.direction != ChangeDirection.ERROR }
+        val allCounters = countersFlow.first()
+
+        val timeText = QuietHoursHelper.formatMinutes12h(prefs.quietEndMinutes)
+        val title = "ملخص الصباح ($timeText) • عداد الأرقام"
+
+        val lines = mutableListOf<String>()
+        if (queuedEvents.isNotEmpty()) {
+            val grouped = queuedEvents.groupBy { it.counterTitle }
+            grouped.forEach { (counterName, events) ->
+                val latest = events.maxByOrNull { it.timestampMs } ?: events.last()
+                val totalIncrease = events.filter { it.delta > 0L }.sumOf { it.delta }
+                val totalDecrease = events.filter { it.delta < 0L }.sumOf { it.delta }
+                val changeParts = buildList {
+                    if (totalIncrease > 0L) add(CountFormatter.formatDelta(totalIncrease))
+                    if (totalDecrease < 0L) add(CountFormatter.formatDelta(totalDecrease))
+                }.joinToString(" / ")
+                lines += "• $counterName: وصل إلى ${CountFormatter.formatCount(latest.newCount)} ($changeParts أثناء النوم)"
+            }
+        } else {
+            val changesDuringSleep = nightSnapshots.groupBy { it.counterKey }
+            allCounters.forEach { counter ->
+                val countNow = counter.stats.lastKnownCount
+                val counterEvents = changesDuringSleep[counter.key].orEmpty()
+                val incCount = counterEvents.count { it.direction == ChangeDirection.INCREASED }
+                val decCount = counterEvents.count { it.direction == ChangeDirection.DECREASED }
+                val readingStr = countNow?.let { CountFormatter.formatCount(it) } ?: "—"
+                val summaryPart = when {
+                    incCount > 0 || decCount > 0 -> "(زيادة $incCount • تناقص $decCount)"
+                    else -> "(مستقر)"
+                }
+                lines += "• ${counter.title}: $readingStr $summaryPart"
+            }
+        }
+
+        val shortSummary = if (queuedEvents.isNotEmpty()) {
+            "تم تسجيل ${queuedEvents.size} تنبيهات مؤجلة أثناء وقت النوم"
+        } else {
+            val active = allCounters.firstOrNull { it.key == prefs.activeCounterKey } ?: allCounters.first()
+            val formattedActive = active.stats.lastKnownCount?.let { CountFormatter.formatCount(it) } ?: "—"
+            "قراءة ${active.title} الآن: $formattedActive • ${TimeFormatter.formatTime12h(System.currentTimeMillis())}"
+        }
+
+        val detailedSummary = if (lines.isEmpty()) shortSummary else lines.joinToString("\n")
+
+        notificationHelper.showMorningSummaryNotification(
+            title = title,
+            shortSummary = shortSummary,
+            detailedSummary = detailedSummary,
+            soundEnabled = prefs.soundEnabled,
+            vibrationEnabled = prefs.vibrationEnabled,
+            alertToneUriString = prefs.alertToneUri,
+        )
+        if (!force) {
+            settingsStore.setLastMorningSummaryDateKey(today)
+        }
+    }
+
+    suspend fun triggerTestIncreaseAlert() {
+        val prefs = preferencesFlow.first()
+        val base = prefs.lastKnownCount ?: 120L
+        notificationHelper.showIncreaseAlert(
+            counterKey = prefs.activeCounterKey,
+            counterTitle = prefs.activeCounterName,
+            previousCount = base,
+            newCount = base + 5L,
+            rawText = "Showing 1 - 12 of ${base + 5L}",
+            targetUrl = prefs.effectiveTargetUrl,
+            soundEnabled = prefs.soundEnabled,
+            vibrationEnabled = prefs.vibrationEnabled,
+            alertToneUriString = prefs.alertToneUri,
+            isTest = true,
+        )
+    }
+
+    suspend fun selectCounter(counterKey: String) {
+        val target = countersFlow.first().firstOrNull { it.key == counterKey } ?: return
+        settingsStore.setActiveCounter(
+            preset = target.preset,
+            counterKey = target.key,
+            targetUrl = if (target.preset == MonitorPreset.CUSTOM) target.url else null,
+            customSelector = if (target.preset == MonitorPreset.CUSTOM) target.cssSelector else null,
+        )
+        onStateChanged()
+    }
+
+    suspend fun addCustomCounter(
+        name: String,
+        url: String,
+        initialConfig: CounterConfig = CounterConfig(),
+        selectAsActive: Boolean = true,
+    ): String {
+        val dao = customCounterDao
+        val cleanName = name.trim().ifEmpty { "عداد مخصص" }
+        val cleanUrl = url.trim()
+        val newKey = "CUSTOM_${System.currentTimeMillis()}"
+        if (!initialConfig.isDefault) {
+            settingsStore.setCounterConfig(newKey, initialConfig)
+        }
+        if (dao != null) {
+            dao.insert(
+                CustomCounterEntity(
+                    counterKey = newKey,
+                    name = cleanName,
+                    url = cleanUrl,
+                    cssSelector = "",
+                    includeInParallel = true,
+                )
+            )
+            if (selectAsActive) {
+                settingsStore.setActiveCounter(
+                    preset = MonitorPreset.CUSTOM,
+                    counterKey = newKey,
+                    targetUrl = cleanUrl,
+                    customSelector = "",
+                )
+            }
+        } else {
+            settingsStore.configureCustomTarget(cleanUrl, clearSelector = true)
+        }
+        onStateChanged()
+        return newKey
+    }
+
+    suspend fun updateCustomCounterDetails(counterKey: String, name: String, url: String) {
+        val dao = customCounterDao ?: return
+        val existing = dao.getByKey(counterKey) ?: return
+        val cleanName = name.trim().ifEmpty { existing.name }
+        val cleanUrl = url.trim().ifEmpty { existing.url }
+        val urlChanged = cleanUrl != existing.url
+        val updated = existing.copy(
+            name = cleanName,
+            url = cleanUrl,
+            cssSelector = if (urlChanged) "" else existing.cssSelector,
+        )
+        dao.update(updated)
+        if (preferencesFlow.first().activeCounterKey == counterKey) {
+            settingsStore.setActiveCounter(
+                preset = MonitorPreset.CUSTOM,
+                counterKey = counterKey,
+                targetUrl = updated.url,
+                customSelector = updated.cssSelector,
+            )
+        }
+        onStateChanged()
+    }
+
+    suspend fun deleteCustomCounter(counterKey: String) {
+        val dao = customCounterDao ?: return
+        val activeKey = preferencesFlow.first().activeCounterKey
+        dao.deleteByKey(counterKey)
+        snapshotDao.clearByCounterKey(counterKey)
+        settingsStore.resetStats(counterKey)
+        settingsStore.removeSniperRule(counterKey)
+        settingsStore.removeCounterConfig(counterKey)
+        if (activeKey == counterKey) {
+            settingsStore.setActiveCounter(
+                preset = MonitorPreset.VODAFONE_RED,
+                counterKey = MonitorTarget.KEY_RED,
+            )
+        }
+        onStateChanged()
+    }
+
+    suspend fun setCounterConfig(counterKey: String, config: CounterConfig) {
+        settingsStore.setCounterConfig(counterKey, config)
+        onStateChanged()
+    }
+
+    suspend fun setSniperRule(counterKey: String, rule: SniperRule) {
+        settingsStore.setSniperRule(counterKey, rule)
+        onStateChanged()
+    }
+
+    fun dismissSniperAlarm() {
+        sniperAlarmController?.stopAlarm(cancelNotification = true)
+    }
+
+    suspend fun triggerTestSniperAlarm() {
+        val prefs = preferencesFlow.first()
+        val active = countersFlow.first().firstOrNull { it.key == prefs.activeCounterKey }
+            ?: countersFlow.first().first()
+        val base = active.stats.lastKnownCount ?: 120L
+        sniperAlarmController?.triggerAlarm(
+            alarm = ActiveSniperAlarm(
+                counterKey = active.key,
+                counterTitle = active.title,
+                previousCount = base,
+                newCount = base + 12L,
+                delta = 12L,
+                reasonText = "اختبار جرس القناص الحرج",
+                targetUrl = active.url,
+            ),
+            bypassSilent = active.sniperRule.bypassSilent,
+            vibrationEnabled = prefs.vibrationEnabled,
+            alertToneUriString = prefs.alertToneUri,
+        )
+    }
+
+    suspend fun setFloatingOverlayEnabled(enabled: Boolean) {
+        settingsStore.setFloatingOverlayEnabled(enabled)
+        onStateChanged()
+    }
+
+    suspend fun setCheckoutProfile(profile: CheckoutAutofillProfile) {
+        settingsStore.saveCheckoutProfileItem(profile, selectAsActive = true)
+    }
+
+    suspend fun saveCheckoutProfile(profile: CheckoutAutofillProfile, selectAsActive: Boolean = true) {
+        settingsStore.saveCheckoutProfileItem(profile, selectAsActive)
+    }
+
+    suspend fun deleteCheckoutProfile(profileId: String) {
+        settingsStore.deleteCheckoutProfileItem(profileId)
+    }
+
+    suspend fun selectCheckoutProfile(profileId: String) {
+        settingsStore.setActiveCheckoutProfileId(profileId)
+    }
+
+    suspend fun setCheckoutPattern(dots: List<Int>): Boolean {
+        val normalized = PatternLockHelper.normalizeDots(dots)
+        if (normalized.size < PatternLockHelper.MIN_PATTERN_DOTS) return false
+        val hash = PatternLockHelper.hashPattern(normalized)
+        settingsStore.setCheckoutPatternHash(hash)
+        return true
+    }
+
+    suspend fun verifyCheckoutPattern(dots: List<Int>): Boolean {
+        val rawPrefs = settingsStore.rawDataFlow.first()
+        val prefs = settingsStore.toMonitorPreferences(rawPrefs)
+        val now = System.currentTimeMillis()
+        if (now < prefs.patternLockoutUntilMs) {
+            return false
+        }
+        val storedHash = settingsStore.readCheckoutPatternHash(rawPrefs)
+        if (storedHash.isBlank()) return true
+        val valid = PatternLockHelper.verifyPattern(dots, storedHash)
+        settingsStore.recordPatternVerificationAttempt(success = valid, nowMs = now)
+        return valid
+    }
+
+    suspend fun clearCheckoutPattern() {
+        settingsStore.setCheckoutPatternHash("")
+    }
+
+    suspend fun setAutoLockCheckoutOnBackground(enabled: Boolean) {
+        settingsStore.setAutoLockCheckoutOnBackground(enabled)
+    }
+
+    suspend fun setHasCompletedOnboarding(completed: Boolean) {
+        settingsStore.setHasCompletedOnboarding(completed)
+    }
+
+    suspend fun exportLocalBackupJson(): String {
+        val rawPrefs = settingsStore.rawDataFlow.first()
+        val prefs = preferencesFlow.first()
+        val customEntities = customCounterDao?.getAllOnce().orEmpty().map {
+            BackupCustomCounter(
+                counterKey = it.counterKey,
+                name = it.name,
+                url = it.url,
+                cssSelector = it.cssSelector,
+                includeInParallel = it.includeInParallel,
+            )
+        }
+        val sniperRules = settingsStore.readSniperRules(rawPrefs)
+        val configs = settingsStore.readCounterConfigs(rawPrefs)
+        return LocalBackupHelper.serialize(prefs, customEntities, sniperRules, configs)
+    }
+
+    suspend fun importLocalBackupJson(jsonText: String): Boolean {
+        val payload = LocalBackupHelper.parse(jsonText) ?: return false
+        val dao = customCounterDao
+        if (dao != null) {
+            payload.customCounters.forEach { backup ->
+                val existing = dao.getByKey(backup.counterKey)
+                val entity = CustomCounterEntity(
+                    counterKey = backup.counterKey,
+                    name = backup.name,
+                    url = backup.url,
+                    cssSelector = backup.cssSelector,
+                    includeInParallel = backup.includeInParallel,
+                )
+                if (existing == null) dao.insert(entity) else dao.update(entity)
+            }
+        }
+        settingsStore.applyRestoredSettings(payload)
+        selectCounter(payload.activeCounterKey)
+        onStateChanged()
+        return true
+    }
+
+    suspend fun setCounterParallelEnabled(counterKey: String, enabled: Boolean) {
+        when (counterKey) {
+            MonitorTarget.KEY_RED -> settingsStore.setBuiltInParallelEnabled(MonitorPreset.VODAFONE_RED, enabled)
+            MonitorTarget.KEY_FLEX -> settingsStore.setBuiltInParallelEnabled(MonitorPreset.VODAFONE_FLEX, enabled)
+            else -> {
+                val dao = customCounterDao ?: return
+                val existing = dao.getByKey(counterKey) ?: return
+                dao.update(existing.copy(includeInParallel = enabled))
+            }
+        }
+        onStateChanged()
+    }
+
+    suspend fun setParallelMonitoringEnabled(enabled: Boolean) {
+        settingsStore.setParallelMonitoringEnabled(enabled)
+        onStateChanged()
+    }
+
+    suspend fun setMonitoringEnabled(enabled: Boolean) {
+        settingsStore.setMonitoringEnabled(enabled)
+        onStateChanged()
+    }
+
+    suspend fun setMonitorPreset(preset: MonitorPreset) {
+        when (preset) {
+            MonitorPreset.VODAFONE_RED -> selectCounter(MonitorTarget.KEY_RED)
+            MonitorPreset.VODAFONE_FLEX -> selectCounter(MonitorTarget.KEY_FLEX)
+            MonitorPreset.CUSTOM -> {
+                val firstCustom = countersFlow.first().firstOrNull { it.preset == MonitorPreset.CUSTOM }
+                if (firstCustom != null) {
+                    selectCounter(firstCustom.key)
+                } else {
+                    settingsStore.setMonitorPreset(MonitorPreset.CUSTOM)
+                    onStateChanged()
+                }
+            }
+        }
+    }
+
+    suspend fun updateTargetUrl(url: String) {
+        val activeKey = preferencesFlow.first().activeCounterKey
+        val clean = url.trim()
+        val dao = customCounterDao
+        val existing = if (dao != null && activeKey != MonitorTarget.KEY_RED && activeKey != MonitorTarget.KEY_FLEX) {
+            dao.getByKey(activeKey)
+        } else {
+            null
+        }
+        if (existing != null) {
+            dao?.update(existing.copy(url = clean))
+        }
+        settingsStore.updateTargetUrl(clean)
+        onStateChanged()
+    }
+
+    suspend fun updateIntervalSeconds(seconds: Int) = settingsStore.updateIntervalSeconds(seconds)
+
+    suspend fun updateCustomCssSelector(selector: String) {
+        val activeKey = preferencesFlow.first().activeCounterKey
+        val clean = selector.trim()
+        val dao = customCounterDao
+        if (dao != null && activeKey != MonitorTarget.KEY_RED && activeKey != MonitorTarget.KEY_FLEX) {
+            dao.getByKey(activeKey)?.let { existing ->
+                dao.update(existing.copy(cssSelector = clean))
+            }
+        }
+        settingsStore.updateCustomCssSelector(clean)
+        onStateChanged()
+    }
+
+    suspend fun configureCustomTarget(url: String, clearSelector: Boolean = true) {
+        val dao = customCounterDao
+        val cleanUrl = url.trim()
+        val activeKey = preferencesFlow.first().activeCounterKey
+        if (dao != null) {
+            val existing = if (activeKey.startsWith("CUSTOM")) dao.getByKey(activeKey) else null
+            if (existing != null) {
+                val updated = existing.copy(
+                    url = cleanUrl,
+                    cssSelector = if (clearSelector) "" else existing.cssSelector,
+                )
+                dao.update(updated)
+                if (clearSelector) {
+                    settingsStore.resetStats(existing.counterKey)
+                }
+                settingsStore.setActiveCounter(
+                    preset = MonitorPreset.CUSTOM,
+                    counterKey = existing.counterKey,
+                    targetUrl = updated.url,
+                    customSelector = updated.cssSelector,
+                )
+                onStateChanged()
+                return
+            }
+        }
+        settingsStore.configureCustomTarget(cleanUrl, clearSelector)
+        onStateChanged()
+    }
+
+    suspend fun setNotifyOnIncrease(enabled: Boolean) = settingsStore.setNotifyOnIncrease(enabled)
+    suspend fun setNotifyOnDecrease(enabled: Boolean) = settingsStore.setNotifyOnDecrease(enabled)
+    suspend fun setQuietHoursEnabled(enabled: Boolean) = settingsStore.setQuietHoursEnabled(enabled)
+    suspend fun setQuietStartMinutes(minutes: Int) = settingsStore.setQuietStartMinutes(minutes)
+    suspend fun setQuietEndMinutes(minutes: Int) = settingsStore.setQuietEndMinutes(minutes)
+    suspend fun setMorningSummaryEnabled(enabled: Boolean) = settingsStore.setMorningSummaryEnabled(enabled)
+    suspend fun setSoundEnabled(enabled: Boolean) = settingsStore.setSoundEnabled(enabled)
+    suspend fun setVibrationEnabled(enabled: Boolean) = settingsStore.setVibrationEnabled(enabled)
+
+    suspend fun setAlertTone(uri: String, title: String) {
+        settingsStore.setAlertTone(uri, title)
+        notificationHelper.createChannels(uri)
+    }
+
+    suspend fun setThemeMode(mode: AppThemeMode) = settingsStore.setThemeMode(mode)
+
+    suspend fun setShowPersistentNotification(enabled: Boolean) {
+        settingsStore.setShowPersistentNotification(enabled)
+        onStateChanged()
+    }
+
+    suspend fun clearHistory(preset: MonitorPreset) {
+        clearHistoryByCounterKey(preset.name)
+    }
+
+    suspend fun clearHistoryByCounterKey(counterKey: String) {
+        snapshotDao.clearByCounterKey(counterKey)
+        settingsStore.resetStats(counterKey)
+        onStateChanged()
+    }
+
+    companion object {
+        fun isAlertAllowedByCooldown(
+            lastAlertTimestampMs: Long?,
+            nowMs: Long,
+            cooldownSeconds: Int,
+        ): Boolean {
+            if (cooldownSeconds <= 0 || lastAlertTimestampMs == null) return true
+            val cooldownMs = cooldownSeconds.toLong() * 1000L
+            return (nowMs - lastAlertTimestampMs) >= cooldownMs
+        }
+
+        fun evaluateSniperRule(
+            rule: SniperRule,
+            previousCount: Long?,
+            newCount: Long,
+            delta: Long,
+        ): String? {
+            if (!rule.enabled || !rule.hasCondition) return null
+            val matchedReasons = mutableListOf<String>()
+
+            val target = rule.targetCount
+            if (target != null && target > 0L && newCount >= target &&
+                (previousCount == null || previousCount < target || delta > 0L)
+            ) {
+                matchedReasons += "تجاوز الهدف (${CountFormatter.formatCount(target)})"
+            }
+
+            val minJump = rule.minJumpDelta
+            if (minJump != null && minJump > 0L && previousCount != null && delta >= minJump) {
+                matchedReasons += "قفزة مفاجئة (${CountFormatter.formatDelta(delta)})"
+            }
+
+            return if (matchedReasons.isEmpty()) null else matchedReasons.joinToString(" • ")
+        }
+    }
+}

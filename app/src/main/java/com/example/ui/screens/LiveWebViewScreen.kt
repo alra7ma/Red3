@@ -1,0 +1,530 @@
+package com.example.ui.screens
+
+import android.annotation.SuppressLint
+import android.net.Uri
+import android.os.Build
+import android.view.ViewGroup
+import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import com.example.R
+import com.example.data.parser.CounterTextParser
+import com.example.data.web.VodafoneCounterScript
+import com.example.data.web.WebResourceBlocker
+import com.example.model.MonitorPreset
+import com.example.ui.theme.JetBrainsMonoFamily
+import com.example.ui.theme.SignalEmerald
+import com.example.util.CountFormatter
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+
+private class PickerJsBridge(
+    private val onPicked: (selector: String, text: String) -> Unit,
+) {
+    @JavascriptInterface
+    fun onElementPicked(selector: String, text: String) {
+        onPicked(selector, text)
+    }
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+fun LiveWebViewScreen(
+    monitorPreset: MonitorPreset,
+    targetUrl: String,
+    customCssSelector: String,
+    autoEnablePickerOnLoad: Boolean = false,
+    onAutoPickerConsumed: () -> Unit = {},
+    onLiveReadingDetected: (totalCount: Long, rawText: String, source: String) -> Unit,
+    onElementPicked: (cssSelector: String, text: String) -> Unit,
+    onResetToAuto: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val isCustomMode = monitorPreset == MonitorPreset.CUSTOM
+
+    var isLoading by remember { mutableStateOf(true) }
+    var pickerMode by remember { mutableStateOf(false) }
+    var detectedRawText by remember { mutableStateOf("") }
+    var detectedCount by remember { mutableStateOf<Long?>(null) }
+    var detectedSelector by remember { mutableStateOf("") }
+    var lastSyncedCount by remember { mutableStateOf<Long?>(null) }
+    var lastSyncAtMs by remember { mutableStateOf(0L) }
+    var webViewGeneration by remember { mutableIntStateOf(0) }
+    var webViewAlive by remember(webViewGeneration) { mutableStateOf(true) }
+
+    LaunchedEffect(monitorPreset, targetUrl) {
+        isLoading = true
+        pickerMode = false
+        detectedRawText = ""
+        detectedCount = null
+        detectedSelector = ""
+        lastSyncedCount = null
+        lastSyncAtMs = 0L
+    }
+
+    val containerLayout = remember(context) {
+        FrameLayout(context).apply {
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            )
+        }
+    }
+
+    val webView = remember(context, webViewGeneration) {
+        WebView(context).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT,
+            )
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
+            }
+            settings.apply {
+                javaScriptEnabled = true
+                domStorageEnabled = true
+                useWideViewPort = true
+                loadWithOverviewMode = true
+                cacheMode = WebSettings.LOAD_DEFAULT
+                mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            }
+        }
+    }
+
+    fun runInspectAndHighlight(
+        activeSelector: String,
+        forceSyncReading: Boolean = false,
+        highlightElement: Boolean = true,
+    ) {
+        if (!webViewAlive) return
+        val js = VodafoneCounterScript.buildExtractCounterJs(activeSelector)
+        runCatching {
+            webView.evaluateJavascript(js) { rawResult ->
+                if (!webViewAlive || rawResult == null || rawResult == "null") return@evaluateJavascript
+                try {
+                    val unquoted = JSONObject("{\"v\":$rawResult}").getString("v")
+                    val json = JSONObject(unquoted)
+                    val found = json.optBoolean("found", false)
+                    val text = json.optString("rawText", "")
+                    val selector = json.optString("selector", "")
+                    val source = json.optString("source", "DOM_BELOW_NUMBERS")
+                    if (found && text.isNotBlank()) {
+                        detectedRawText = text
+                        if (selector.isNotBlank()) {
+                            detectedSelector = selector
+                        }
+                        val count = CounterTextParser.parseTotalCount(
+                            rawText = text,
+                            allowStandaloneInteger = activeSelector.isNotBlank() ||
+                                source == "VODAFONE_FOOTER_COUNTER" ||
+                                source == "LIVE_CHANGING_COUNTER" ||
+                                source == "LIVE_CLOCK_COUNTER",
+                        )
+                        val isFirstDetection = detectedCount == null && count != null
+                        detectedCount = count
+                        if (count != null) {
+                            val now = System.currentTimeMillis()
+                            val changedSinceSync = lastSyncedCount != count
+                            val syncThrottleElapsed = now - lastSyncAtMs >= 10_000L
+                            if (forceSyncReading || isFirstDetection || (changedSinceSync && syncThrottleElapsed)) {
+                                lastSyncedCount = count
+                                lastSyncAtMs = now
+                                onLiveReadingDetected(count, text, source)
+                            }
+                        }
+                        if (highlightElement && selector.isNotBlank() && webViewAlive) {
+                            webView.evaluateJavascript(
+                                VodafoneCounterScript.buildHighlightJs(selector),
+                                null,
+                            )
+                        }
+                    }
+                } catch (_: Exception) {
+                }
+            }
+        }
+    }
+
+    DisposableEffect(webView, targetUrl) {
+        webViewAlive = true
+        containerLayout.removeAllViews()
+        containerLayout.addView(webView)
+
+        val bridge = PickerJsBridge { selector, text ->
+            webView.post {
+                if (!webViewAlive) return@post
+                pickerMode = false
+                runCatching {
+                    webView.evaluateJavascript(VodafoneCounterScript.buildPickerModeJs(false), null)
+                }
+                detectedRawText = text
+                detectedSelector = selector
+                detectedCount = CounterTextParser.parseTotalCount(text, allowStandaloneInteger = true)
+                onElementPicked(selector, text)
+            }
+        }
+        val pageHost = runCatching { Uri.parse(targetUrl).host?.lowercase() }.getOrNull()
+        webView.onResume()
+        webView.addJavascriptInterface(bridge, "AndroidCounterBridge")
+        webView.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(
+                view: WebView?,
+                request: WebResourceRequest?,
+            ): WebResourceResponse? {
+                if (request?.isForMainFrame == false &&
+                    WebResourceBlocker.isTrackerOrFont(request.url, pageHost)
+                ) {
+                    return WebResourceBlocker.emptyResponse()
+                }
+                return super.shouldInterceptRequest(view, request)
+            }
+
+            override fun onPageFinished(view: WebView?, url: String?) {
+                if (!webViewAlive) return
+                isLoading = false
+                if (isCustomMode && autoEnablePickerOnLoad) {
+                    pickerMode = true
+                    runCatching {
+                        webView.evaluateJavascript(
+                            VodafoneCounterScript.buildPickerModeJs(true),
+                            null,
+                        )
+                    }
+                    onAutoPickerConsumed()
+                }
+                scope.launch {
+                    var ticks = 0
+                    while (webViewAlive) {
+                        delay(1500L)
+                        ticks += 1
+                        if (!webViewAlive || pickerMode || isLoading) continue
+                        val shouldPoll = detectedCount == null || isCustomMode
+                        if (!shouldPoll && ticks >= 5) break
+                        val selectorToWatch = customCssSelector.ifBlank { detectedSelector }
+                        runInspectAndHighlight(
+                            activeSelector = selectorToWatch,
+                            forceSyncReading = false,
+                            highlightElement = ticks == 1 || detectedCount == null,
+                        )
+                    }
+                }
+            }
+
+            override fun onRenderProcessGone(
+                view: WebView?,
+                detail: RenderProcessGoneDetail?,
+            ): Boolean {
+                webViewAlive = false
+                isLoading = false
+                pickerMode = false
+                containerLayout.removeAllViews()
+                runCatching { view?.destroy() }
+                if (webViewGeneration < 3) {
+                    webViewGeneration += 1
+                }
+                return true
+            }
+        }
+        webView.loadUrl(targetUrl)
+
+        onDispose {
+            webViewAlive = false
+            containerLayout.removeAllViews()
+            runCatching {
+                webView.removeJavascriptInterface("AndroidCounterBridge")
+                webView.stopLoading()
+                webView.onPause()
+                webView.webViewClient = WebViewClient()
+                webView.destroy()
+            }
+        }
+    }
+
+    Column(modifier = modifier.fillMaxSize()) {
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 2.dp,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val modeLabel = when (monitorPreset) {
+                        MonitorPreset.VODAFONE_RED -> "الوضع الأساسي: مراقبة أرقام فودافون ريد"
+                        MonitorPreset.VODAFONE_FLEX -> "الوضع: مراقبة أرقام فودافون فليكس"
+                        MonitorPreset.CUSTOM -> if (customCssSelector.isNotBlank()) {
+                            stringResource(R.string.mode_locked_label)
+                        } else {
+                            stringResource(R.string.mode_auto_label)
+                        }
+                    }
+                    Text(
+                        text = modeLabel,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (!isCustomMode || customCssSelector.isNotBlank()) SignalEmerald
+                        else MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (isCustomMode && customCssSelector.isNotBlank()) {
+                        OutlinedButton(
+                            onClick = {
+                                onResetToAuto()
+                                detectedCount = null
+                                runInspectAndHighlight("")
+                            },
+                            modifier = Modifier.height(40.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.RestartAlt,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("تلقائي")
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    FilledTonalButton(
+                        onClick = {
+                            if (webViewAlive) {
+                                isLoading = true
+                                detectedCount = null
+                                webView.reload()
+                            } else {
+                                webViewGeneration += 1
+                            }
+                        },
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("webview_reload_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Refresh,
+                            contentDescription = "تحديث الصفحة",
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+
+                    FilledTonalButton(
+                        onClick = {
+                            runInspectAndHighlight(
+                                activeSelector = customCssSelector,
+                                forceSyncReading = true,
+                                highlightElement = true,
+                            )
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("webview_autodetect_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.AutoAwesome,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.btn_auto_detect),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+
+                    if (isCustomMode) {
+                        Button(
+                            onClick = {
+                                if (!webViewAlive) return@Button
+                                val next = !pickerMode
+                                pickerMode = next
+                                runCatching {
+                                    webView.evaluateJavascript(
+                                        VodafoneCounterScript.buildPickerModeJs(next),
+                                        null,
+                                    )
+                                }
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("webview_pick_element_button"),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (pickerMode) SignalEmerald
+                                else MaterialTheme.colorScheme.primary,
+                            ),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.TouchApp,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (pickerMode) {
+                                    stringResource(R.string.btn_cancel_pick)
+                                } else {
+                                    stringResource(R.string.btn_pick_element)
+                                },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+
+                if (isCustomMode && (pickerMode || autoEnablePickerOnLoad)) {
+                    Card(
+                        colors = CardDefaults.cardColors(
+                            containerColor = SignalEmerald.copy(alpha = 0.14f),
+                        ),
+                        border = BorderStroke(1.dp, SignalEmerald),
+                    ) {
+                        Text(
+                            text = if (autoEnablePickerOnLoad && !pickerMode) {
+                                "الخطوة ٢ من ٢: بعد اكتمال تحميل الصفحة، المس العداد المطلوب مباشرة لتحديده."
+                            } else {
+                                stringResource(R.string.picker_instruction)
+                            },
+                            modifier = Modifier.padding(10.dp),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+            }
+        }
+
+        if (isLoading) {
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        }
+
+        Box(modifier = Modifier.weight(1f)) {
+            AndroidView(
+                factory = { containerLayout },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceVariant,
+            tonalElevation = 4.dp,
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (detectedRawText.isNotBlank()) {
+                            "العداد المكتشف: \"$detectedRawText\""
+                        } else if (isCustomMode) {
+                            "مرّر للوصول إلى العداد ثم اضغط «اكتشاف العداد» أو «تحديد يدوي»"
+                        } else {
+                            "جاري قراءة العداد المراقب من الصفحة…"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (isCustomMode && detectedSelector.isNotBlank()) {
+                        Text(
+                            text = detectedSelector,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                if (detectedCount != null) {
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Surface(
+                        shape = MaterialTheme.shapes.small,
+                        color = MaterialTheme.colorScheme.primary,
+                    ) {
+                        Text(
+                            text = CountFormatter.formatCount(detectedCount!!),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontFamily = JetBrainsMonoFamily,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            color = MaterialTheme.colorScheme.onPrimary,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

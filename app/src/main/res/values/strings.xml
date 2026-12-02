@@ -1,0 +1,177 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">عداد الأرقام</string>
+
+    <!-- Navigation & TopBar -->
+    <string name="nav_dashboard">الرئيسية</string>
+    <string name="nav_live_page">الصفحة</string>
+    <string name="nav_checkout">بيانات الحجز</string>
+    <string name="nav_history">السجل</string>
+    <string name="nav_settings">الإعدادات</string>
+    <string name="topbar_live_monitoring">مراقبة مباشرة</string>
+    <string name="topbar_standby">في وضع الاستعداد</string>
+
+    <!-- Dashboard -->
+    <string name="dashboard_subtitle">مراقبة العداد الإجمالي للأرقام</string>
+    <string name="status_monitoring_active">المراقبة نشطة</string>
+    <string name="status_monitoring_idle">المراقبة متوقفة</string>
+    <string name="status_scanning_now">جاري فحص العداد الآن…</string>
+    <string name="total_numbers_label">العدد الإجمالي في العداد</string>
+    <string name="no_reading_yet">—</string>
+    <string name="no_reading_hint">اضغط «فحص فوري» لقراءة العداد</string>
+    <string name="btn_start_monitoring">بدء المراقبة المستمرة</string>
+    <string name="btn_stop_monitoring">إيقاف المراقبة</string>
+    <string name="btn_check_now">فحص فوري</string>
+    <string name="btn_open_browser">المعاينة الحية</string>
+    <string name="hero_rate_label">معدل التغير</string>
+    <string name="hero_alert_threshold_chip">تنبيه ≥ +%1$s</string>
+    <string name="hero_next_check_chip">بعد %1$sث</string>
+    <string name="hero_sniper_active_chip">قناص: %1$s</string>
+    <string name="hero_sniper_chip">وضع القناص</string>
+    <string name="hero_floating_active_chip">عائم: نشط</string>
+    <string name="hero_floating_chip">عداد عائم</string>
+    <string name="hero_quiet_active_chip">كتم النوم</string>
+    <string name="dashboard_add_counter">إضافة عداد</string>
+
+    <!-- Battery & Data Unrestricted Banner -->
+    <string name="perm_battery_title">استمرار العمل بدون توقف</string>
+    <string name="perm_battery_desc">اسمح للتطبيق بالعمل دون قيود البطارية أو البيانات لضمان استمرار المراقبة عند إطفاء الشاشة أو إغلاق التطبيق.</string>
+    <string name="perm_battery_action">السماح الآن</string>
+    <string name="perm_data_title">توفير البيانات مفعّل</string>
+    <string name="perm_data_desc">اسمح باستخدام البيانات في الخلفية بدون قيود لضمان التحديث التلقائي المستمر.</string>
+    <string name="perm_data_action">السماح</string>
+
+    <!-- Stats -->
+    <string name="stat_checks">إجمالي الفحوصات</string>
+    <string name="stat_increases">مرات الزيادة</string>
+    <string name="stat_decreases">مرات التناقص</string>
+    <string name="stat_max_reading">أعلى قراءة</string>
+    <string name="stat_min_reading">أقل قراءة</string>
+    <string name="stat_last_check">آخر فحص</string>
+    <string name="trend_chart_title">مخطط تغير العداد الإجمالي</string>
+    <string name="recent_changes_title">أحدث التغيرات المسجلة</string>
+    <string name="view_all_history">عرض الكل</string>
+    <string name="empty_history_title">لا توجد تغيرات مسجلة بعد</string>
+    <string name="empty_history_tip">سيتم تسجيل أي زيادة أو تناقص في العداد هنا تلقائياً.</string>
+
+    <!-- Charts -->
+    <string name="chart_style_smooth">منحني</string>
+    <string name="chart_style_stepped">متدرج</string>
+    <string name="chart_style_line">خط</string>
+    <string name="chart_net_change">الصافي</string>
+    <string name="chart_average">المتوسط</string>
+    <string name="chart_range">المدى</string>
+    <string name="chart_comparison_title">مقارنة جميع العدادات المراقبة</string>
+    <string name="chart_comparison_subtitle">تطور القراءات وآخر صافي تغيير لكل عداد</string>
+
+    <!-- Notification Permission Banner -->
+    <string name="perm_notif_title">تفعيل إذن التنبيهات الفورية</string>
+    <string name="perm_notif_desc">مطلوب لإرسال إشعار فوري بالصوت والاهتزاز فور تحقق شرط التنبيه للعداد.</string>
+    <string name="perm_notif_action">تفعيل الإشعارات</string>
+
+    <!-- Live Page & Picker -->
+    <string name="live_page_title">معاينة الصفحة وتحديد العداد</string>
+    <string name="btn_auto_detect">اكتشاف العداد تلقائياً</string>
+    <string name="btn_pick_element">تحديد يدوي باللمس</string>
+    <string name="btn_cancel_pick">إلغاء التحديد</string>
+    <string name="btn_reset_selector">العودة للاكتشاف التلقائي</string>
+    <string name="picker_instruction">المس عنصر العداد مباشرة على الصفحة لقفل المراقبة عليه بدقة.</string>
+    <string name="mode_auto_label">الوضع: اكتشاف تلقائي ذكي</string>
+    <string name="mode_locked_label">الوضع: محدد يدوياً</string>
+
+    <!-- History -->
+    <string name="history_title">سجل تغيرات العداد</string>
+    <string name="history_clear_confirm_title">مسح سجل التغيرات</string>
+    <string name="history_clear_confirm_body">سيتم حذف جميع القراءات المسجلة لـ %1$s نهائياً.</string>
+    <string name="history_empty_for_filter">لا توجد سجلات مطابقة للفلتر المحدد</string>
+    <string name="filter_all">الكل</string>
+    <string name="filter_alert_increase">زيادات التنبيه (%1$s+)</string>
+    <string name="filter_increase">الزيادات</string>
+    <string name="filter_decrease">التناقص</string>
+    <string name="filter_error">الأخطاء</string>
+    <string name="btn_clear_history">مسح السجل</string>
+    <string name="dir_baseline">قراءة مرجعية</string>
+    <string name="dir_increased">زيادة في العداد</string>
+    <string name="dir_decreased">تناقص في العداد</string>
+    <string name="dir_unchanged">ثبات</string>
+    <string name="dir_error">تعذر القراءة</string>
+
+    <!-- Settings Accordion Sections -->
+    <string name="settings_section_monitoring_title">المراقبة والعدادات</string>
+    <string name="settings_section_monitoring_sub">العدادات النشطة، الفحص المتوازي، وإعدادات كل عداد</string>
+    <string name="settings_section_alerts_title">التنبيهات ووقت النوم</string>
+    <string name="settings_section_alerts_sub">شروط الإشعارات، النغمة، وكتم النوم مع ملخص الصباح</string>
+    <string name="settings_section_security_title">الحماية وملفات الحجز السريع</string>
+    <string name="settings_section_security_sub">قفل النقش، القفل التلقائي بالخلفية، والملفات المحلية</string>
+    <string name="settings_section_system_title">المظهر والنظام والنسخ الاحتياطي</string>
+    <string name="settings_section_system_sub">الثيم، العداد العائم، جولة التعريف، والنسخة الاحتياطية</string>
+
+    <!-- Settings Details -->
+    <string name="settings_interval_title">فترة الفحص التلقائي العامة</string>
+    <string name="settings_alerts_title">إعدادات التنبيه الفوري</string>
+    <string name="settings_notify_increase">تنبيه فوري عند زيادة العداد</string>
+    <string name="settings_notify_decrease">تنبيه عند تناقص العداد</string>
+    <string name="settings_persistent_notification">إظهار الإشعار الدائم عند تفعيل المراقبة</string>
+    <string name="settings_sound">تشغيل صوت التنبيه</string>
+    <string name="settings_vibration">تشغيل الاهتزاز</string>
+    <string name="settings_tone_title">نغمة الإشعارات</string>
+    <string name="settings_tone_pick">تغيير النغمة</string>
+    <string name="settings_tone_default">النغمة الافتراضية</string>
+    <string name="settings_background_title">استمرار المراقبة والطاقة والبيانات</string>
+    <string name="btn_test_alert">اختبار التنبيه الفوري الآن</string>
+    <string name="settings_target_title">إعدادات الرابط والعداد</string>
+    <string name="settings_url_label">رابط صفحة أرقام فودافون RED</string>
+    <string name="btn_save_url">حفظ الرابط</string>
+    <string name="btn_restore_url">استعادة الرابط الأصلي</string>
+    <string name="settings_auto_lock_bg_title">قفل بيانات الحجز تلقائياً عند الخروج</string>
+    <string name="settings_auto_lock_bg_desc">يقفل جلسة الملء التلقائي فور انتقال التطبيق للخلفية</string>
+    <string name="settings_replay_onboarding">إعادة عرض جولة التعريف (3 خطوات)</string>
+
+    <!-- Per-Counter Config Dialog -->
+    <string name="counter_config_title">تخصيص إعدادات العداد</string>
+    <string name="counter_config_category">تصنيف العداد</string>
+    <string name="counter_config_color">اللون المميز</string>
+    <string name="counter_config_interval">فترة الفحص المستقلة</string>
+    <string name="counter_config_follow_global">اتباع الإعداد العام</string>
+    <string name="counter_config_min_delta">أقل زيادة تستوجب التنبيه</string>
+    <string name="counter_config_cooldown">فترة التهدئة بين التنبيهات</string>
+    <string name="counter_config_no_cooldown">بدون تهدئة</string>
+    <string name="counter_config_reset">استعادة الافتراضي</string>
+    <string name="counter_config_save">حفظ التخصيص</string>
+
+    <!-- Pattern Lock -->
+    <string name="pattern_lockout_message">تم قفل المحاولات مؤقتاً لمدة %1$d ثانية لحماية بياناتك</string>
+    <string name="pattern_attempts_left">تبقى %1$d محاولات قبل القفل المؤقت</string>
+
+    <!-- Onboarding -->
+    <string name="onboarding_skip">تخطي</string>
+    <string name="onboarding_next">التالي</string>
+    <string name="onboarding_finish">ابدأ المراقبة الآن</string>
+    <string name="onboarding_step1_title">راقب أي عداد لحظياً</string>
+    <string name="onboarding_step1_body">تابع أرقام فودافون أو ساعات السكان العالمية والأسعار المتغيرة حتى المليارات بدقة عالية ومؤشرات تغير حية.</string>
+    <string name="onboarding_step2_title">تحديد ذكي أو باللمس وقناص ذكي</string>
+    <string name="onboarding_step2_body">افتح المعاينة الحية والمس أي رقم على الصفحة لتثبيته، واضبط شروط القناص وإعدادات الفحص والتنبيه لكل عداد على حدة.</string>
+    <string name="onboarding_step3_title">أمان كامل باللمسة المحلية</string>
+    <string name="onboarding_step3_body">كل بياناتك وإعدادات الحجز السريع محفوظة 100% محلياً على جهازك ومحمية بقفل النقش والقفل التلقائي عند الخروج.</string>
+
+    <!-- Notifications -->
+    <string name="notif_channel_status_name">حالة المراقبة المباشرة</string>
+    <string name="notif_channel_status_desc">إشعار مستمر يعرض آخر قراءة للعداد وحالة المراقبة في الخلفية.</string>
+    <string name="notif_channel_alert_name">تنبيهات زيادة الأرقام الفورية</string>
+    <string name="notif_channel_alert_desc">تنبيه عاجل بالصوت والاهتزاز فور تحقق شرط الزيادة للعداد.</string>
+    <string name="notif_alert_title">ارتفاع في العداد المراقب!</string>
+    <string name="notif_action_stop">إيقاف</string>
+    <string name="notif_action_check">فحص الآن</string>
+    <string name="notif_action_open_site">فتح الموقع</string>
+
+    <!-- Widgets -->
+    <string name="widget_compact_label">عداد الأرقام (مدمج)</string>
+    <string name="widget_compact_desc">ويدجت تفاعلي باللمس لعرض العداد الحالي والفحص الفوري والتشغيل.</string>
+    <string name="widget_large_label">عداد الأرقام (كبير)</string>
+    <string name="widget_large_desc">ويدجت كبير باللمس يعرض العداد وأعلى وأقل قراءة مع أزرار تحكم سريعة.</string>
+    <string name="widget_xlarge_label">عداد الأرقام (أكبر)</string>
+    <string name="widget_xlarge_desc">ويدجت متكامل باللمس للتبديل بين العدادات وعرض الإحصائيات وآخر التغيرات.</string>
+
+    <!-- Quick Settings Tile -->
+    <string name="quick_tile_label">مراقب الأرقام</string>
+</resources>
