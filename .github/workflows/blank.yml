@@ -36,8 +36,43 @@ jobs:
         with:
           gradle-version: ${{ steps.gradle.outputs.version }}
 
+      - name: Use default debug signing
+        run: |
+          mkdir -p ~/.android
+          [ -f ~/.android/debug.keystore ] || keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          cat > "$RUNNER_TEMP/debug-signing.gradle" <<'EOF'
+          allprojects {
+            afterEvaluate {
+              try {
+                def a = extensions.findByName('android')
+                def d = a?.signingConfigs?.findByName('debug')
+                if (d != null) {
+                  d.storeFile = new File(System.getProperty('user.home'), '.android/debug.keystore')
+                  d.storePassword = 'android'
+                  d.keyAlias = 'androiddebugkey'
+                  d.keyPassword = 'android'
+                  a.buildTypes.getByName('debug').signingConfig = d
+                }
+              } catch (Throwable t) {
+                println "debug-signing override skipped: ${t}"
+              }
+            }
+          }
+          EOF
+
       - name: Build debug APK
-        run: ${{ steps.gradle.outputs.cmd }} assembleDebug --stacktrace
+        run: |
+          ${{ steps.gradle.outputs.cmd }} assembleDebug --console=plain -I "$RUNNER_TEMP/debug-signing.gradle" 2>&1 | tee build.log
+          code=${PIPESTATUS[0]}
+          if [ "$code" != 0 ]; then
+            echo; echo "===== ERRORS ====="
+            grep -A6 'What went wrong' build.log | cut -c1-200 | head -14
+            grep -E '^e: ' build.log | cut -c1-200 | head -6
+            echo; echo "===== SIGNING ====="
+            grep -n -i -E 'signingConfig|keystore|keyAlias|storeFile' app/build.gradle.kts 2>/dev/null | cut -c1-200 | head -15
+            find . -name '*.jks' -o -name '*.keystore' | head -5
+          fi
+          exit $code
 
       - uses: actions/upload-artifact@v7
         with:
