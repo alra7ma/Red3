@@ -34,6 +34,11 @@ interface MonitorSnapshotDao {
     suspend fun getRecentByCounterKeyOnce(counterKey: String): List<MonitorSnapshotEntity>
 
     @Query(
+        "SELECT * FROM monitor_snapshots WHERE counterKey = :counterKey ORDER BY timestampMs DESC LIMIT 500"
+    )
+    suspend fun getAllByCounterKeyOnce(counterKey: String): List<MonitorSnapshotEntity>
+
+    @Query(
         "SELECT * FROM monitor_snapshots WHERE counterKey = :counterKey AND currentCount IS NOT NULL ORDER BY timestampMs DESC LIMIT 300"
     )
     fun observeChartSeriesByCounterKey(counterKey: String): Flow<List<MonitorSnapshotEntity>>

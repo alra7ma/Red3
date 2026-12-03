@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.RedCounterApp
 import com.example.data.CheckOutcome
+import com.example.data.DeletedCustomCounterBackup
 import com.example.data.MonitorRepository
 import com.example.data.local.MonitorSnapshotEntity
 import com.example.data.parser.CounterTextParser
@@ -51,6 +52,9 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
 
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val messages = _messages.asSharedFlow()
+
+    private val _undoDeleteEvents = MutableSharedFlow<DeletedCustomCounterBackup>(extraBufferCapacity = 4)
+    val undoDeleteEvents = _undoDeleteEvents.asSharedFlow()
 
     @Volatile
     private var lastOpenCheckTriggerMs: Long = 0L
@@ -260,8 +264,19 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
 
     fun deleteCustomCounter(counterKey: String) {
         viewModelScope.launch {
-            repository.deleteCustomCounter(counterKey)
-            _messages.tryEmit("تم حذف العداد المخصص")
+            val backup = repository.deleteCustomCounterWithBackup(counterKey)
+            if (backup != null) {
+                _undoDeleteEvents.tryEmit(backup)
+            } else {
+                _messages.tryEmit("تم حذف العداد المخصص")
+            }
+        }
+    }
+
+    fun undoDeleteCustomCounter(backup: DeletedCustomCounterBackup) {
+        viewModelScope.launch {
+            repository.restoreCustomCounterBackup(backup)
+            _messages.tryEmit("تمت استعادة «${backup.entity.name}»")
         }
     }
 

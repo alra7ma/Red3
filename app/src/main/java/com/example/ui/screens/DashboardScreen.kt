@@ -40,9 +40,11 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.TrendingDown
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DataSaverOff
 import androidx.compose.material.icons.filled.GpsFixed
 import androidx.compose.material.icons.filled.Layers
@@ -124,8 +126,10 @@ fun DashboardScreen(
     onStopMonitoring: () -> Unit,
     onCheckNow: () -> Unit,
     onSelectCounter: (String) -> Unit,
+    onDeleteCustomCounter: (String) -> Unit,
     onConfigureSniper: (CounterProfile) -> Unit,
     onToggleFloatingOverlay: (Boolean) -> Unit,
+    onOpenVipNumbers: (MonitorPreset) -> Unit,
     onOpenTurboCheckout: () -> Unit,
     onOpenSettingsTab: () -> Unit,
     onOpenLivePickerTab: () -> Unit,
@@ -188,6 +192,7 @@ fun DashboardScreen(
                     counters = state.counters,
                     activeCounterKey = prefs.activeCounterKey,
                     onSelectCounter = onSelectCounter,
+                    onDeleteCustomCounter = onDeleteCustomCounter,
                     onAddCustomClick = onOpenSettingsTab,
                 )
             }
@@ -243,6 +248,7 @@ fun DashboardScreen(
                 onStopMonitoring = onStopMonitoring,
                 onCheckNow = onCheckNow,
                 onOpenLivePickerTab = onOpenLivePickerTab,
+                onOpenVipNumbers = { onOpenVipNumbers(prefs.monitorPreset) },
                 onOpenTurboCheckout = onOpenTurboCheckout,
                 onOpenBrowser = {
                     val intent = Intent(Intent.ACTION_VIEW, Uri.parse(prefs.effectiveTargetUrl))
@@ -489,6 +495,7 @@ private fun CounterSwitcherBar(
     counters: List<CounterProfile>,
     activeCounterKey: String,
     onSelectCounter: (String) -> Unit,
+    onDeleteCustomCounter: (String) -> Unit,
     onAddCustomClick: () -> Unit,
 ) {
     LazyRow(
@@ -512,6 +519,26 @@ private fun CounterSwitcherBar(
                         modifier = Modifier.size(16.dp),
                     )
                 },
+                trailingIcon = if (!counter.isBuiltIn) {
+                    {
+                        Box(
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.error.copy(alpha = 0.14f))
+                                .clickable { onDeleteCustomCounter(counter.key) }
+                                .testTag("dashboard_delete_custom_chip_${counter.key}"),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = "حذف ${counter.shortTitle}",
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(15.dp),
+                            )
+                        }
+                    }
+                } else null,
                 label = {
                     Text(
                         text = "${counter.shortTitle}$countText",
@@ -523,7 +550,9 @@ private fun CounterSwitcherBar(
                     selectedContainerColor = chipAccent.copy(alpha = 0.16f),
                     selectedLabelColor = chipAccent,
                 ),
-                modifier = Modifier.testTag("dashboard_counter_chip_${counter.key}"),
+                modifier = Modifier
+                    .animateItem()
+                    .testTag("dashboard_counter_chip_${counter.key}"),
             )
         }
         item {
@@ -570,6 +599,7 @@ private fun HeroCounterCard(
     onStopMonitoring: () -> Unit,
     onCheckNow: () -> Unit,
     onOpenLivePickerTab: () -> Unit,
+    onOpenVipNumbers: () -> Unit,
     onOpenTurboCheckout: () -> Unit,
     onOpenBrowser: () -> Unit,
 ) {
@@ -1102,7 +1132,35 @@ private fun HeroCounterCard(
                     IconButtonLikeTextButton(onClick = onOpenBrowser)
                 }
 
-                if (isCustomMode) {
+                if (!isCustomMode) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Button(
+                        onClick = onOpenVipNumbers,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("hero_vip_numbers_button"),
+                        shape = MaterialTheme.shapes.medium,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFFB71C1C),
+                            contentColor = Color.White,
+                        ),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.AutoAwesome,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "فرز الأرقام المميزة",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                } else {
                     Spacer(modifier = Modifier.height(8.dp))
                     OutlinedButton(
                         onClick = onOpenTurboCheckout,

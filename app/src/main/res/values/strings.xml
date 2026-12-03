@@ -171,6 +171,12 @@
     <string name="widget_large_desc">ويدجت كبير باللمس يعرض العداد وأعلى وأقل قراءة مع أزرار تحكم سريعة.</string>
     <string name="widget_xlarge_label">عداد الأرقام (أكبر)</string>
     <string name="widget_xlarge_desc">ويدجت متكامل باللمس للتبديل بين العدادات وعرض الإحصائيات وآخر التغيرات.</string>
+    <string name="widget_rate_label">رادار السرعة والمدى</string>
+    <string name="widget_rate_desc">يعرض القراءة الحالية مع سرعة التغير في الدقيقة ومدى الصعود والهبوط.</string>
+    <string name="widget_multiboard_label">لوحة العدادات المباشرة</string>
+    <string name="widget_multiboard_desc">يعرض عدادات ريد وفليكس والمخصص معاً مع تبديل مباشر باللمس.</string>
+    <string name="widget_sniper_vip_label">القناص والأرقام المميزة</string>
+    <string name="widget_sniper_vip_desc">يعرض حالة القناص مع زر مباشر لفرز الأرقام المميزة فوراً.</string>
 
     <!-- Quick Settings Tile -->
     <string name="quick_tile_label">مراقب الأرقام</string>

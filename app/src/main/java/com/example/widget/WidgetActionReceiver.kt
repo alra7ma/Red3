@@ -18,7 +18,9 @@ class WidgetActionReceiver : BroadcastReceiver() {
         const val ACTION_TOGGLE_MONITORING = "com.example.widget.ACTION_TOGGLE_MONITORING"
         const val ACTION_CYCLE_PRESET = "com.example.widget.ACTION_CYCLE_PRESET"
         const val ACTION_SELECT_PRESET = "com.example.widget.ACTION_SELECT_PRESET"
+        const val ACTION_SELECT_COUNTER_KEY = "com.example.widget.ACTION_SELECT_COUNTER_KEY"
         const val EXTRA_PRESET = "extra_preset"
+        const val EXTRA_COUNTER_KEY = "extra_counter_key"
     }
 
     override fun onReceive(context: Context, intent: Intent?) {
@@ -110,6 +112,14 @@ class WidgetActionReceiver : BroadcastReceiver() {
                             } else {
                                 repo.setMonitorPreset(preset)
                             }
+                            CounterWidgetUpdater.refreshAll(app)
+                        }
+                    }
+
+                    ACTION_SELECT_COUNTER_KEY -> {
+                        val targetKey = intent.getStringExtra(EXTRA_COUNTER_KEY)
+                        if (!targetKey.isNullOrBlank()) {
+                            repo.selectCounter(targetKey)
                             CounterWidgetUpdater.refreshAll(app)
                         }
                     }

@@ -1,0 +1,330 @@
+package com.example.ui.vip
+
+import android.annotation.SuppressLint
+import android.graphics.Bitmap
+import android.view.ViewGroup
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ListAlt
+import androidx.compose.material.icons.filled.Analytics
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.TravelExplore
+import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.vip.AnalyzedNumber
+import com.example.vip.VipNumbersViewModel
+import com.example.vip.VipTab
+import kotlinx.coroutines.launch
+
+@SuppressLint("SetJavaScriptEnabled")
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun VipNumbersOverlay(
+    initialUrl: String,
+    counterTitle: String,
+    autoStartOnOpen: Boolean,
+    launchNonce: Long,
+    onClose: () -> Unit,
+    vipViewModel: VipNumbersViewModel = viewModel(),
+) {
+    val context = LocalContext.current
+    val uiState by vipViewModel.uiState.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
+
+    var inspectedNumber by remember { mutableStateOf<AnalyzedNumber?>(null) }
+    var showReferenceSheet by remember { mutableStateOf(false) }
+    var showSourceAuditSheet by remember { mutableStateOf(false) }
+
+    val backgroundWebView = remember(context) {
+        WebView(context).apply {
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            )
+            settings.apply {
+                javaScriptEnabled = true
+                domStorageEnabled = true
+                useWideViewPort = true
+                loadWithOverviewMode = true
+                mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            }
+            addJavascriptInterface(vipViewModel.WebExtractorJsBridge(), "VipExtractorBridge")
+            webChromeClient = object : WebChromeClient() {
+                override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                    vipViewModel.updatePageLoadPercent(newProgress)
+                }
+            }
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(
+                    view: WebView?,
+                    request: WebResourceRequest?,
+                ): Boolean {
+                    val scheme = request?.url?.scheme?.lowercase()
+                    return scheme != "https"
+                }
+
+                override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                    vipViewModel.updatePageLoadPercent(10)
+                }
+
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    vipViewModel.onWebPageFinished(url)
+                }
+            }
+        }
+    }
+
+    DisposableEffect(backgroundWebView) {
+        vipViewModel.attachWebView(backgroundWebView)
+        onDispose {
+            vipViewModel.detachWebView(backgroundWebView)
+            backgroundWebView.destroy()
+        }
+    }
+
+    LaunchedEffect(launchNonce) {
+        vipViewModel.prepareLaunch(
+            initialUrl = initialUrl,
+            autoStartOnOpen = autoStartOnOpen,
+        )
+    }
+
+    LaunchedEffect(uiState.targetUrl, uiState.webReloadToken) {
+        if (uiState.targetUrl.startsWith("https://")) {
+            backgroundWebView.loadUrl(uiState.targetUrl)
+        }
+    }
+
+    BackHandler {
+        if (uiState.activeTab != VipTab.EXTRACT) {
+            vipViewModel.setActiveTab(VipTab.EXTRACT)
+        } else {
+            onClose()
+        }
+    }
+
+    inspectedNumber?.let { target ->
+        NumberInspectorBottomSheet(
+            item = target,
+            onDismiss = { inspectedNumber = null },
+            onCopied = { msg ->
+                coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
+            },
+        )
+    }
+
+    if (showReferenceSheet) {
+        SpecReferenceBottomSheet(onDismiss = { showReferenceSheet = false })
+    }
+
+    if (showSourceAuditSheet) {
+        val result = uiState.analysisResult
+        SourceAuditBottomSheet(
+            records = result?.extraction?.matchedParagraphRecords.orEmpty(),
+            totalParagraphsScanned = result?.extraction?.sourceParagraphCount ?: 0,
+            onDismiss = { showSourceAuditSheet = false },
+        )
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val useRail = maxWidth >= 680.dp
+
+        Scaffold(
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("vip_numbers_overlay_screen"),
+            contentWindowInsets = WindowInsets.safeDrawing,
+            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+            topBar = {
+                CenterAlignedTopAppBar(
+                    title = {
+                        Text(
+                            text = "الأرقام المميزة • $counterTitle",
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                    },
+                    navigationIcon = {
+                        IconButton(
+                            onClick = onClose,
+                            modifier = Modifier.testTag("vip_close_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "رجوع للعداد",
+                            )
+                        }
+                    },
+                    actions = {
+                        IconButton(
+                            onClick = { showReferenceSheet = true },
+                            modifier = Modifier.testTag("vip_spec_reference_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.MenuBook,
+                                contentDescription = "مرجع الوحدات والأنماط",
+                            )
+                        }
+                    },
+                    colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                    ),
+                )
+            },
+            bottomBar = {
+                if (!useRail) {
+                    NavigationBar {
+                        VipTab.entries.forEach { tab ->
+                            NavigationBarItem(
+                                selected = uiState.activeTab == tab,
+                                onClick = { vipViewModel.setActiveTab(tab) },
+                                icon = {
+                                    Icon(
+                                        imageVector = tab.iconVector(),
+                                        contentDescription = tab.arabicTitle,
+                                    )
+                                },
+                                label = { Text(tab.arabicTitle) },
+                                modifier = Modifier.testTag("vip_tab_${tab.name}"),
+                            )
+                        }
+                    }
+                }
+            },
+        ) { innerPadding ->
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+            ) {
+                if (useRail) {
+                    NavigationRail(modifier = Modifier.fillMaxHeight()) {
+                        VipTab.entries.forEach { tab ->
+                            NavigationRailItem(
+                                selected = uiState.activeTab == tab,
+                                onClick = { vipViewModel.setActiveTab(tab) },
+                                icon = {
+                                    Icon(
+                                        imageVector = tab.iconVector(),
+                                        contentDescription = tab.arabicTitle,
+                                    )
+                                },
+                                label = { Text(tab.arabicTitle) },
+                                modifier = Modifier.testTag("vip_tab_${tab.name}"),
+                            )
+                        }
+                    }
+                }
+
+                Box(modifier = Modifier.weight(1f).fillMaxSize()) {
+                    // Hidden working WebView so headless extraction works cleanly across all tabs
+                    AndroidView(
+                        factory = { backgroundWebView },
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .alpha(0f),
+                    )
+
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = MaterialTheme.colorScheme.background,
+                    ) {
+                        AnimatedContent(
+                            targetState = uiState.activeTab,
+                            transitionSpec = {
+                                fadeIn(tween(220)) togetherWith fadeOut(tween(180))
+                            },
+                            label = "vip_tab_transition",
+                        ) { current ->
+                            when (current) {
+                                VipTab.EXTRACT -> ExtractTabScreen(
+                                    uiState = uiState,
+                                    viewModel = vipViewModel,
+                                    onOpenRegistry = { vipViewModel.setActiveTab(VipTab.REGISTRY) },
+                                )
+
+                                VipTab.REGISTRY -> RegistryTabScreen(
+                                    analysisResult = uiState.analysisResult,
+                                    onInspectNumber = { inspectedNumber = it },
+                                )
+
+                                VipTab.STATS -> StatsTabScreen(
+                                    analysisResult = uiState.analysisResult,
+                                    onOpenSourceAudit = { showSourceAuditSheet = true },
+                                    onCopiedReport = { msg ->
+                                        coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
+                                    },
+                                )
+
+                                VipTab.AI_ANALYST -> AiAnalystTabScreen(
+                                    analysisResult = uiState.analysisResult,
+                                    aiState = uiState.aiState,
+                                    onAskQuestion = vipViewModel::askAiAnalyst,
+                                    onClearAi = vipViewModel::clearAiResult,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun VipTab.iconVector() = when (this) {
+    VipTab.EXTRACT -> Icons.Filled.TravelExplore
+    VipTab.REGISTRY -> Icons.AutoMirrored.Filled.ListAlt
+    VipTab.STATS -> Icons.Filled.Analytics
+    VipTab.AI_ANALYST -> Icons.Filled.AutoAwesome
+}

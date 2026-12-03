@@ -9,7 +9,7 @@
     android:focusable="true"
     android:layoutDirection="rtl"
     android:orientation="vertical"
-    android:padding="12dp">
+    android:padding="11dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -33,23 +33,24 @@
             android:id="@+id/widget_last_time"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
+            android:layout_marginStart="6dp"
             android:ellipsize="end"
             android:maxLines="1"
             android:text="—"
             android:textColor="#A9B0C2"
-            android:textSize="11sp" />
+            android:textSize="10sp" />
 
         <TextView
             android:id="@+id/widget_status_badge"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
+            android:layout_marginStart="6dp"
             android:background="@drawable/widget_pill_neutral"
-            android:paddingStart="9dp"
-            android:paddingTop="3dp"
-            android:paddingEnd="9dp"
-            android:paddingBottom="3dp"
+            android:maxLines="1"
+            android:paddingStart="8dp"
+            android:paddingTop="2dp"
+            android:paddingEnd="8dp"
+            android:paddingBottom="2dp"
             android:text="متوقف"
             android:textColor="#D0D5E2"
             android:textSize="10sp"
@@ -62,21 +63,21 @@
         android:layout_weight="1"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingTop="6dp"
-        android:paddingBottom="6dp">
+        android:paddingTop="5dp"
+        android:paddingBottom="5dp">
 
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:layout_marginEnd="8dp"
-            android:layout_weight="1.15"
+            android:layout_marginEnd="6dp"
+            android:layout_weight="1.35"
             android:background="@drawable/widget_bg_surface"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingStart="12dp"
-            android:paddingTop="6dp"
-            android:paddingEnd="12dp"
-            android:paddingBottom="6dp">
+            android:paddingStart="10dp"
+            android:paddingTop="4dp"
+            android:paddingEnd="10dp"
+            android:paddingBottom="4dp">
 
             <TextView
                 android:id="@+id/widget_count_value"
@@ -89,38 +90,41 @@
                 android:maxLines="1"
                 android:text="—"
                 android:textColor="#FFFFFF"
-                android:textSize="28sp"
+                android:textSize="26sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/widget_delta_badge"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
+                android:layout_marginStart="6dp"
                 android:background="@drawable/widget_pill_neutral"
-                android:paddingStart="8dp"
-                android:paddingTop="3dp"
-                android:paddingEnd="8dp"
-                android:paddingBottom="3dp"
+                android:maxLines="1"
+                android:paddingStart="7dp"
+                android:paddingTop="2dp"
+                android:paddingEnd="7dp"
+                android:paddingBottom="2dp"
                 android:text="—"
                 android:textColor="#D0D5E2"
-                android:textSize="11sp"
+                android:textSize="10sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:layout_marginEnd="6dp"
-            android:layout_weight="0.7"
+            android:layout_marginEnd="5dp"
+            android:layout_weight="0.82"
             android:background="@drawable/widget_bg_surface"
             android:gravity="center"
             android:orientation="vertical"
-            android:padding="6dp">
+            android:padding="4dp">
 
             <TextView
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:gravity="center"
                 android:maxLines="1"
                 android:text="أعلى قراءة"
                 android:textColor="#A9B0C2"
@@ -128,28 +132,32 @@
 
             <TextView
                 android:id="@+id/widget_stat_max"
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
+                android:ellipsize="end"
+                android:gravity="center"
                 android:maxLines="1"
                 android:text="—"
                 android:textColor="#00E676"
-                android:textSize="15sp"
+                android:textSize="14sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:layout_weight="0.7"
+            android:layout_weight="0.82"
             android:background="@drawable/widget_bg_surface"
             android:gravity="center"
             android:orientation="vertical"
-            android:padding="6dp">
+            android:padding="4dp">
 
             <TextView
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:gravity="center"
                 android:maxLines="1"
                 android:text="أقل قراءة"
                 android:textColor="#A9B0C2"
@@ -157,13 +165,15 @@
 
             <TextView
                 android:id="@+id/widget_stat_min"
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
+                android:ellipsize="end"
+                android:gravity="center"
                 android:maxLines="1"
                 android:text="—"
                 android:textColor="#FFB300"
-                android:textSize="15sp"
+                android:textSize="14sp"
                 android:textStyle="bold" />
         </LinearLayout>
     </LinearLayout>
@@ -176,51 +186,60 @@
         <TextView
             android:id="@+id/widget_btn_check"
             android:layout_width="0dp"
-            android:layout_height="48dp"
+            android:layout_height="42dp"
             android:layout_marginEnd="6dp"
             android:layout_weight="1.15"
             android:background="@drawable/widget_btn_crimson"
             android:clickable="true"
             android:contentDescription="فحص العداد الآن"
+            android:ellipsize="end"
             android:focusable="true"
             android:gravity="center"
             android:maxLines="1"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp"
             android:text="فحص الآن"
             android:textColor="#FFFFFF"
-            android:textSize="12sp"
+            android:textSize="11.5sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/widget_btn_toggle"
             android:layout_width="0dp"
-            android:layout_height="48dp"
+            android:layout_height="42dp"
             android:layout_marginEnd="6dp"
-            android:layout_weight="1"
+            android:layout_weight="0.95"
             android:background="@drawable/widget_btn_tonal"
             android:clickable="true"
             android:contentDescription="تشغيل أو إيقاف المراقبة"
+            android:ellipsize="end"
             android:focusable="true"
             android:gravity="center"
             android:maxLines="1"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp"
             android:text="تشغيل"
             android:textColor="#FFFFFF"
-            android:textSize="12sp"
+            android:textSize="11.5sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/widget_btn_switch"
             android:layout_width="0dp"
-            android:layout_height="48dp"
-            android:layout_weight="1.1"
+            android:layout_height="42dp"
+            android:layout_weight="0.95"
             android:background="@drawable/widget_btn_tonal"
             android:clickable="true"
             android:contentDescription="تبديل العداد المراقب"
+            android:ellipsize="end"
             android:focusable="true"
             android:gravity="center"
             android:maxLines="1"
-            android:text="تبديل العداد"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp"
+            android:text="تبديل"
             android:textColor="#FFFFFF"
-            android:textSize="12sp"
+            android:textSize="11.5sp"
             android:textStyle="bold" />
     </LinearLayout>
 </LinearLayout>

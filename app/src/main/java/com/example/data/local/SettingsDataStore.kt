@@ -815,6 +815,25 @@ class SettingsDataStore(private val context: Context) {
         }
     }
 
+    suspend fun restoreCounterStats(counterKey: String, stats: CounterStats) {
+        context.monitorDataStore.edit { prefs ->
+            stats.lastKnownCount?.let { prefs[longCountStatKey(counterKey, "last_known_count")] = it }
+            stats.previousCount?.let { prefs[longCountStatKey(counterKey, "previous_count")] = it }
+            prefs[longCountStatKey(counterKey, "last_delta")] = stats.lastDelta
+            prefs[stringStatKey(counterKey, "last_direction")] = stats.lastDirection.name
+            prefs[stringStatKey(counterKey, "last_raw_text")] = stats.lastRawText
+            prefs[stringStatKey(counterKey, "last_source")] = stats.lastExtractionSource
+            stats.lastCheckTimestampMs?.let { prefs[longStatKey(counterKey, "last_check_ms")] = it }
+            stats.lastAlertTimestampMs?.let { prefs[longStatKey(counterKey, "last_alert_ms")] = it }
+            stats.lastErrorMessage?.let { prefs[stringStatKey(counterKey, "last_error")] = it }
+            prefs[intStatKey(counterKey, "total_checks")] = stats.totalChecksCount
+            prefs[intStatKey(counterKey, "increase_alerts")] = stats.increaseAlertsCount
+            prefs[intStatKey(counterKey, "decrease_events")] = stats.decreaseEventsCount
+            stats.minObservedCount?.let { prefs[longCountStatKey(counterKey, "min_observed")] = it }
+            stats.maxObservedCount?.let { prefs[longCountStatKey(counterKey, "max_observed")] = it }
+        }
+    }
+
     private fun clearCounterStats(prefs: MutablePreferences, counterKey: String) {
         prefs.remove(longCountStatKey(counterKey, "last_known_count"))
         prefs.remove(longCountStatKey(counterKey, "previous_count"))

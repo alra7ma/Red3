@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.GpsFixed
@@ -25,6 +26,7 @@ import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -51,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.model.CounterProfile
 import com.example.model.MonitorPreferences
+import com.example.model.MonitorPreset
 import com.example.model.MonitorTarget
 import com.example.model.SniperRule
 import com.example.ui.theme.JetBrainsMonoFamily
@@ -69,6 +72,7 @@ fun SettingsMonitoringContent(
     onSelectCounter: (counterKey: String) -> Unit,
     onOpenCounterConfig: (CounterProfile) -> Unit,
     onOpenSniperConfig: (CounterProfile) -> Unit,
+    onOpenVipNumbers: (MonitorPreset) -> Unit,
     onOpenLivePickerForCounter: (counterKey: String) -> Unit,
     onEditCustomCounter: (CounterProfile) -> Unit,
     onDeleteCustomCounter: (counterKey: String) -> Unit,
@@ -144,6 +148,22 @@ fun SettingsMonitoringContent(
                     onConfigureCounter = { onOpenCounterConfig(profile) },
                     onConfigureSniper = { onOpenSniperConfig(profile) },
                 )
+                Spacer(modifier = Modifier.height(6.dp))
+                FilledTonalButton(
+                    onClick = { onOpenVipNumbers(MonitorPreset.VODAFONE_RED) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(40.dp)
+                        .testTag("settings_red_vip_numbers_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.AutoAwesome,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("الأرقام المميزة (ريد)")
+                }
             },
         )
     }
@@ -168,6 +188,22 @@ fun SettingsMonitoringContent(
                     onConfigureCounter = { onOpenCounterConfig(profile) },
                     onConfigureSniper = { onOpenSniperConfig(profile) },
                 )
+                Spacer(modifier = Modifier.height(6.dp))
+                FilledTonalButton(
+                    onClick = { onOpenVipNumbers(MonitorPreset.VODAFONE_FLEX) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(40.dp)
+                        .testTag("settings_flex_vip_numbers_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.AutoAwesome,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("الأرقام المميزة (فليكس)")
+                }
             },
         )
     }
@@ -217,7 +253,7 @@ fun SettingsMonitoringContent(
                         FilledTonalButton(
                             onClick = { onOpenLivePickerForCounter(custom.key) },
                             modifier = Modifier
-                                .weight(1f)
+                                .weight(1.1f)
                                 .height(42.dp),
                         ) {
                             Icon(
@@ -226,7 +262,7 @@ fun SettingsMonitoringContent(
                                 modifier = Modifier.size(16.dp),
                             )
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("تحديد العداد", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("تحديد", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         IconButton(onClick = { onEditCustomCounter(custom) }) {
                             Icon(
@@ -234,12 +270,23 @@ fun SettingsMonitoringContent(
                                 contentDescription = "تعديل ${custom.title}",
                             )
                         }
-                        IconButton(onClick = { onDeleteCustomCounter(custom.key) }) {
+                        FilledTonalButton(
+                            onClick = { onDeleteCustomCounter(custom.key) },
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = MaterialTheme.colorScheme.errorContainer,
+                                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                            ),
+                            modifier = Modifier
+                                .height(42.dp)
+                                .testTag("settings_delete_custom_button_${custom.key}"),
+                        ) {
                             Icon(
                                 imageVector = Icons.Filled.Delete,
                                 contentDescription = "حذف ${custom.title}",
-                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(16.dp),
                             )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("حذف", maxLines = 1)
                         }
                     }
                     if (isSelected && custom.cssSelector.isNotBlank()) {

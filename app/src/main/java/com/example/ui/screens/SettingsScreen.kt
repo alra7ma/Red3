@@ -40,6 +40,7 @@ import com.example.model.CounterCategory
 import com.example.model.CounterConfig
 import com.example.model.CounterProfile
 import com.example.model.MonitorPreferences
+import com.example.model.MonitorPreset
 import com.example.model.SniperRule
 import com.example.ui.components.CheckoutProfileDialog
 import com.example.ui.components.CounterConfigDialog
@@ -102,6 +103,7 @@ fun SettingsScreen(
     onUpdateCounterConfig: (counterKey: String, config: CounterConfig) -> Unit,
     onUpdateSniperRule: (counterKey: String, rule: SniperRule) -> Unit,
     onTestSniperAlarm: () -> Unit,
+    onOpenVipNumbers: (MonitorPreset) -> Unit,
     onAddCustomCounter: (name: String, url: String, initialConfig: CounterConfig) -> Unit,
     onUpdateCustomCounter: (counterKey: String, name: String, url: String) -> Unit,
     onDeleteCustomCounter: (counterKey: String) -> Unit,
@@ -400,6 +402,7 @@ fun SettingsScreen(
                     onSelectCounter = onSelectCounter,
                     onOpenCounterConfig = { configDialogCounter = it },
                     onOpenSniperConfig = { sniperDialogCounter = it },
+                    onOpenVipNumbers = onOpenVipNumbers,
                     onOpenLivePickerForCounter = onOpenLivePickerForCounter,
                     onEditCustomCounter = { custom ->
                         editingCounter = custom

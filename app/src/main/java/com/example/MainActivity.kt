@@ -57,8 +57,10 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -92,10 +94,12 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.ai.configureAppCheck
 import com.example.model.AppThemeMode
 import com.example.model.CounterAccentPalette
 import com.example.model.CounterProfile
 import com.example.model.MonitorPreset
+import com.example.model.MonitorTarget
 import com.example.service.FloatingCounterOverlayService
 import com.example.service.SniperAlarmController
 import com.example.ui.MonitorViewModel
@@ -109,6 +113,7 @@ import com.example.ui.screens.TurboCheckoutScreen
 import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.RedCounterTheme
 import com.example.ui.theme.SignalEmerald
+import com.example.ui.vip.VipNumbersOverlay
 import com.example.util.CountFormatter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -152,13 +157,28 @@ data class TurboCheckoutLaunch(
     val title: String,
 )
 
+data class VipNumbersLaunch(
+    val url: String,
+    val title: String,
+    val autoStartOnOpen: Boolean = true,
+    val launchNonce: Long = System.currentTimeMillis(),
+)
+
 class MainActivity : ComponentActivity() {
+    companion object {
+        const val EXTRA_OPEN_VIP_PRESET = "extra_open_vip_preset"
+        const val EXTRA_AUTO_START_VIP = "extra_auto_start_vip"
+    }
+
     private val pendingTurboLaunch = MutableStateFlow<TurboCheckoutLaunch?>(null)
+    private val pendingVipLaunch = MutableStateFlow<VipNumbersLaunch?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        configureAppCheck(this, intent)
         enableEdgeToEdge()
         handleSniperActionIntent(intent)
+        handleVipLaunchIntent(intent)
         setContent {
             val viewModel: MonitorViewModel = viewModel()
             val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -180,6 +200,8 @@ class MainActivity : ComponentActivity() {
                         viewModel = viewModel,
                         pendingTurboLaunch = pendingTurboLaunch,
                         onClearPendingTurboLaunch = { pendingTurboLaunch.value = null },
+                        pendingVipLaunch = pendingVipLaunch,
+                        onClearPendingVipLaunch = { pendingVipLaunch.value = null },
                     )
                 }
             }
@@ -190,6 +212,26 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleSniperActionIntent(intent)
+        handleVipLaunchIntent(intent)
+    }
+
+    private fun handleVipLaunchIntent(incoming: Intent?) {
+        if (incoming == null) return
+        val presetName = incoming.getStringExtra(EXTRA_OPEN_VIP_PRESET) ?: return
+        val autoStart = incoming.getBooleanExtra(EXTRA_AUTO_START_VIP, true)
+        incoming.removeExtra(EXTRA_OPEN_VIP_PRESET)
+        incoming.removeExtra(EXTRA_AUTO_START_VIP)
+        val preset = runCatching { MonitorPreset.valueOf(presetName) }.getOrNull()
+            ?: MonitorPreset.VODAFONE_RED
+        val (url, title) = when (preset) {
+            MonitorPreset.VODAFONE_FLEX -> MonitorTarget.FLEX_URL to "فودافون فليكس"
+            else -> MonitorTarget.RED_URL to "فودافون ريد"
+        }
+        pendingVipLaunch.value = VipNumbersLaunch(
+            url = url,
+            title = title,
+            autoStartOnOpen = autoStart,
+        )
     }
 
     private fun handleSniperActionIntent(incoming: Intent?) {
@@ -219,6 +261,8 @@ fun RedCounterMonitorRoot(
     viewModel: MonitorViewModel = viewModel(),
     pendingTurboLaunch: MutableStateFlow<TurboCheckoutLaunch?>? = null,
     onClearPendingTurboLaunch: () -> Unit = {},
+    pendingVipLaunch: MutableStateFlow<VipNumbersLaunch?>? = null,
+    onClearPendingVipLaunch: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -230,6 +274,7 @@ fun RedCounterMonitorRoot(
     var dashboardSniperCounter by remember { mutableStateOf<CounterProfile?>(null) }
     var pendingOverlayEnableAfterGrant by remember { mutableStateOf(false) }
     var activeTurboCheckout by remember { mutableStateOf<TurboCheckoutLaunch?>(null) }
+    var activeVipLaunch by remember { mutableStateOf<VipNumbersLaunch?>(null) }
 
     val activeCounter = state.counters.firstOrNull { it.key == state.prefs.activeCounterKey }
     val activeAccent = Color(
@@ -242,6 +287,16 @@ fun RedCounterMonitorRoot(
             incomingTurbo?.let { req ->
                 activeTurboCheckout = req
                 onClearPendingTurboLaunch()
+            }
+        }
+    }
+
+    if (pendingVipLaunch != null) {
+        val incomingVip by pendingVipLaunch.collectAsStateWithLifecycle()
+        LaunchedEffect(incomingVip) {
+            incomingVip?.let { req ->
+                activeVipLaunch = req
+                onClearPendingVipLaunch()
             }
         }
     }
@@ -418,6 +473,19 @@ fun RedCounterMonitorRoot(
     LaunchedEffect(viewModel) {
         viewModel.messages.collect { message ->
             snackbarHostState.showSnackbar(message)
+        }
+    }
+
+    LaunchedEffect(viewModel) {
+        viewModel.undoDeleteEvents.collect { backup ->
+            val res = snackbarHostState.showSnackbar(
+                message = "تم حذف «${backup.entity.name}»",
+                actionLabel = "تراجع",
+                duration = SnackbarDuration.Long,
+            )
+            if (res == SnackbarResult.ActionPerformed) {
+                viewModel.undoDeleteCustomCounter(backup)
+            }
         }
     }
 
@@ -660,6 +728,7 @@ fun RedCounterMonitorRoot(
                                 onStopMonitoring = viewModel::stopMonitoring,
                                 onCheckNow = viewModel::checkNow,
                                 onSelectCounter = viewModel::selectCounter,
+                                onDeleteCustomCounter = viewModel::deleteCustomCounter,
                                 onConfigureSniper = { counter -> dashboardSniperCounter = counter },
                                 onToggleFloatingOverlay = { wantEnabled ->
                                     if (wantEnabled && !hasOverlayPermission) {
@@ -667,6 +736,17 @@ fun RedCounterMonitorRoot(
                                     } else {
                                         viewModel.setFloatingOverlayEnabled(wantEnabled)
                                     }
+                                },
+                                onOpenVipNumbers = { preset ->
+                                    val (vipUrl, vipTitle) = when (preset) {
+                                        MonitorPreset.VODAFONE_FLEX -> MonitorTarget.FLEX_URL to "فودافون فليكس"
+                                        else -> MonitorTarget.RED_URL to "فودافون ريد"
+                                    }
+                                    activeVipLaunch = VipNumbersLaunch(
+                                        url = vipUrl,
+                                        title = vipTitle,
+                                        autoStartOnOpen = true,
+                                    )
                                 },
                                 onOpenTurboCheckout = {
                                     activeTurboCheckout = TurboCheckoutLaunch(
@@ -729,6 +809,17 @@ fun RedCounterMonitorRoot(
                                 onUpdateCounterConfig = viewModel::updateCounterConfig,
                                 onUpdateSniperRule = viewModel::setSniperRule,
                                 onTestSniperAlarm = viewModel::triggerTestSniperAlarm,
+                                onOpenVipNumbers = { preset ->
+                                    val (vipUrl, vipTitle) = when (preset) {
+                                        MonitorPreset.VODAFONE_FLEX -> MonitorTarget.FLEX_URL to "فودافون فليكس"
+                                        else -> MonitorTarget.RED_URL to "فودافون ريد"
+                                    }
+                                    activeVipLaunch = VipNumbersLaunch(
+                                        url = vipUrl,
+                                        title = vipTitle,
+                                        autoStartOnOpen = true,
+                                    )
+                                },
                                 onAddCustomCounter = { name, url, initialConfig ->
                                     viewModel.addCustomCounter(name, url, initialConfig)
                                     autoEnablePickerForCustom = true
@@ -788,6 +879,17 @@ fun RedCounterMonitorRoot(
                 onVerifyUnlockPattern = viewModel::unlockCheckoutWithPattern,
                 onLockSession = { viewModel.lockCheckoutSession(silent = false) },
                 onClose = { activeTurboCheckout = null },
+            )
+        }
+
+        // Full-screen VIP Numbers Extraction & Classification window
+        activeVipLaunch?.let { vip ->
+            VipNumbersOverlay(
+                initialUrl = vip.url,
+                counterTitle = vip.title,
+                autoStartOnOpen = vip.autoStartOnOpen,
+                launchNonce = vip.launchNonce,
+                onClose = { activeVipLaunch = null },
             )
         }
     }

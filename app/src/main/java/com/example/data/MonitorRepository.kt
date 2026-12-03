@@ -12,6 +12,7 @@ import com.example.model.ChangeDirection
 import com.example.model.CheckoutAutofillProfile
 import com.example.model.CounterConfig
 import com.example.model.CounterProfile
+import com.example.model.CounterStats
 import com.example.model.FetchCounterResult
 import com.example.model.LiveMonitorRuntimeState
 import com.example.model.MonitorPreferences
@@ -51,6 +52,15 @@ data class CheckOutcome(
     val errorMessage: String? = null,
     val counterTitle: String = "",
     val minAlertDelta: Long = MonitorTarget.INCREASE_ALERT_MIN_DELTA.toLong(),
+)
+
+data class DeletedCustomCounterBackup(
+    val entity: CustomCounterEntity,
+    val config: CounterConfig,
+    val sniperRule: SniperRule,
+    val stats: CounterStats,
+    val snapshots: List<MonitorSnapshotEntity>,
+    val wasActive: Boolean,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -779,8 +789,23 @@ class MonitorRepository(
     }
 
     suspend fun deleteCustomCounter(counterKey: String) {
-        val dao = customCounterDao ?: return
+        deleteCustomCounterWithBackup(counterKey)
+    }
+
+    suspend fun deleteCustomCounterWithBackup(counterKey: String): DeletedCustomCounterBackup? {
+        val dao = customCounterDao ?: return null
+        val entity = dao.getByKey(counterKey) ?: return null
+        val rawPrefs = settingsStore.rawDataFlow.first()
         val activeKey = preferencesFlow.first().activeCounterKey
+        val backup = DeletedCustomCounterBackup(
+            entity = entity,
+            config = settingsStore.readCounterConfigs(rawPrefs)[counterKey] ?: CounterConfig(),
+            sniperRule = settingsStore.readSniperRules(rawPrefs)[counterKey] ?: SniperRule(),
+            stats = settingsStore.readCounterStats(rawPrefs, counterKey),
+            snapshots = snapshotDao.getAllByCounterKeyOnce(counterKey),
+            wasActive = activeKey == counterKey,
+        )
+
         dao.deleteByKey(counterKey)
         snapshotDao.clearByCounterKey(counterKey)
         settingsStore.resetStats(counterKey)
@@ -790,6 +815,31 @@ class MonitorRepository(
             settingsStore.setActiveCounter(
                 preset = MonitorPreset.VODAFONE_RED,
                 counterKey = MonitorTarget.KEY_RED,
+            )
+        }
+        onStateChanged()
+        return backup
+    }
+
+    suspend fun restoreCustomCounterBackup(backup: DeletedCustomCounterBackup) {
+        val dao = customCounterDao ?: return
+        dao.insert(backup.entity)
+        if (!backup.config.isDefault) {
+            settingsStore.setCounterConfig(backup.entity.counterKey, backup.config)
+        }
+        if (backup.sniperRule.enabled || backup.sniperRule.hasCondition) {
+            settingsStore.setSniperRule(backup.entity.counterKey, backup.sniperRule)
+        }
+        settingsStore.restoreCounterStats(backup.entity.counterKey, backup.stats)
+        backup.snapshots.forEach { snap ->
+            snapshotDao.insertSnapshot(snap.copy(id = 0L))
+        }
+        if (backup.wasActive) {
+            settingsStore.setActiveCounter(
+                preset = MonitorPreset.CUSTOM,
+                counterKey = backup.entity.counterKey,
+                targetUrl = backup.entity.url,
+                customSelector = backup.entity.cssSelector,
             )
         }
         onStateChanged()

@@ -9,7 +9,7 @@
     android:focusable="true"
     android:layoutDirection="rtl"
     android:orientation="vertical"
-    android:padding="12dp">
+    android:padding="10dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -35,10 +35,11 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="6dp"
             android:background="@drawable/widget_pill_neutral"
-            android:paddingStart="8dp"
-            android:paddingTop="3dp"
-            android:paddingEnd="8dp"
-            android:paddingBottom="3dp"
+            android:maxLines="1"
+            android:paddingStart="7dp"
+            android:paddingTop="2dp"
+            android:paddingEnd="7dp"
+            android:paddingBottom="2dp"
             android:text="متوقف"
             android:textColor="#D0D5E2"
             android:textSize="10sp"
@@ -51,7 +52,7 @@
         android:layout_weight="1"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingTop="4dp"
+        android:paddingTop="3dp"
         android:paddingBottom="2dp">
 
         <TextView
@@ -65,22 +66,23 @@
             android:maxLines="1"
             android:text="—"
             android:textColor="#FFFFFF"
-            android:textSize="28sp"
+            android:textSize="26sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/widget_delta_badge"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
+            android:layout_marginStart="6dp"
             android:background="@drawable/widget_pill_neutral"
-            android:paddingStart="8dp"
-            android:paddingTop="3dp"
-            android:paddingEnd="8dp"
-            android:paddingBottom="3dp"
+            android:maxLines="1"
+            android:paddingStart="7dp"
+            android:paddingTop="2dp"
+            android:paddingEnd="7dp"
+            android:paddingBottom="2dp"
             android:text="—"
             android:textColor="#D0D5E2"
-            android:textSize="11sp"
+            android:textSize="10sp"
             android:textStyle="bold" />
     </LinearLayout>
 
@@ -90,7 +92,7 @@
         android:layout_height="wrap_content"
         android:ellipsize="end"
         android:maxLines="1"
-        android:paddingBottom="6dp"
+        android:paddingBottom="4dp"
         android:text="آخر فحص: —"
         android:textColor="#A9B0C2"
         android:textSize="10sp" />
@@ -103,15 +105,18 @@
         <TextView
             android:id="@+id/widget_btn_check"
             android:layout_width="0dp"
-            android:layout_height="48dp"
+            android:layout_height="40dp"
             android:layout_marginEnd="6dp"
             android:layout_weight="1"
             android:background="@drawable/widget_btn_crimson"
             android:clickable="true"
             android:contentDescription="فحص العداد الآن"
+            android:ellipsize="end"
             android:focusable="true"
             android:gravity="center"
             android:maxLines="1"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp"
             android:text="فحص"
             android:textColor="#FFFFFF"
             android:textSize="12sp"
@@ -120,14 +125,17 @@
         <TextView
             android:id="@+id/widget_btn_toggle"
             android:layout_width="0dp"
-            android:layout_height="48dp"
+            android:layout_height="40dp"
             android:layout_weight="1"
             android:background="@drawable/widget_btn_tonal"
             android:clickable="true"
             android:contentDescription="تشغيل أو إيقاف المراقبة"
+            android:ellipsize="end"
             android:focusable="true"
             android:gravity="center"
             android:maxLines="1"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp"
             android:text="تشغيل"
             android:textColor="#FFFFFF"
             android:textSize="12sp"
