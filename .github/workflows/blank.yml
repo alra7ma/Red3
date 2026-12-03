@@ -1,0 +1,88 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Detect Gradle
+        id: gradle
+        run: |
+          chmod +x gradlew 2>/dev/null || true
+          if [ -f gradlew ] && [ -f gradle/wrapper/gradle-wrapper.jar ]; then
+            echo "cmd=./gradlew" >> "$GITHUB_OUTPUT"
+            echo "version=" >> "$GITHUB_OUTPUT"
+          else
+            V=$(grep -oE 'gradle-[0-9][0-9.]*-(bin|all)' gradle/wrapper/gradle-wrapper.properties 2>/dev/null | grep -oE '[0-9][0-9.]*' | head -1 || true)
+            echo "cmd=gradle" >> "$GITHUB_OUTPUT"
+            echo "version=${V:-8.14.3}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: ${{ steps.gradle.outputs.version }}
+
+      - name: Use default debug signing
+        run: |
+          mkdir -p ~/.android
+          [ -f ~/.android/debug.keystore ] || keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          cat > "$RUNNER_TEMP/debug-signing.gradle" <<'EOF'
+          allprojects {
+            afterEvaluate {
+              try {
+                def a = extensions.findByName('android')
+                def d = a?.signingConfigs?.findByName('debug')
+                if (d != null) {
+                  d.storeFile = new File(System.getProperty('user.home'), '.android/debug.keystore')
+                  d.storePassword = 'android'
+                  d.keyAlias = 'androiddebugkey'
+                  d.keyPassword = 'android'
+                  a.buildTypes.getByName('debug').signingConfig = d
+                }
+              } catch (Throwable t) {
+                println "debug-signing override skipped: ${t}"
+              }
+            }
+          }
+          EOF
+
+      - name: Build debug APK
+        run: |
+          ${{ steps.gradle.outputs.cmd }} assembleDebug --console=plain -I "$RUNNER_TEMP/debug-signing.gradle" 2>&1 | tee build.log
+          code=${PIPESTATUS[0]}
+          if [ "$code" != 0 ]; then
+            echo; echo "===== ERRORS ====="
+            grep -A6 'What went wrong' build.log | cut -c1-200 | head -14
+            grep -E '^e: ' build.log | cut -c1-200 | head -6
+            echo; echo "===== SIGNING ====="
+            grep -n -i -E 'signingConfig|keystore|keyAlias|storeFile' app/build.gradle.kts 2>/dev/null | cut -c1-200 | head -15
+            find . -name '*.jks' -o -name '*.keystore' | head -5
+          fi
+          exit $code
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Red3-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+
+      - name: Publish to Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp "$(ls app/build/outputs/apk/debug/*.apk | head -n1)" Red3.apk
+          gh release delete latest --cleanup-tag --yes || true
+          gh release create latest Red3.apk --title "Red3 build #${{ github.run_number }}" --notes "Debug APK"
