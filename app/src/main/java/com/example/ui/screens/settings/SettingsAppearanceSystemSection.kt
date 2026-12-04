@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.BrightnessAuto
@@ -16,7 +17,6 @@ import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.DataSaverOff
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
-import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PictureInPictureAlt
@@ -108,8 +108,8 @@ fun SettingsAppearanceSystemContent(
 
     // Floating Overlay + Quick Tile
     SettingSwitchRow(
-        title = "إظهار العداد العائم فوق التطبيقات",
-        subtitle = "نافذة مصغرة عائمة تعرض الرقم الحالي وآخر تغيير مع زر فحص سريع.",
+        title = "العداد العائم",
+        subtitle = "عرض القراءة فوق التطبيقات",
         checked = prefs.floatingOverlayEnabled && hasOverlayPermission,
         onCheckedChange = { wantEnabled ->
             if (wantEnabled && !hasOverlayPermission) {
@@ -126,7 +126,7 @@ fun SettingsAppearanceSystemContent(
             onClick = onRequestOverlayPermission,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(46.dp)
+                .height(48.dp)
                 .testTag("grant_overlay_permission_button"),
         ) {
             Icon(
@@ -135,7 +135,7 @@ fun SettingsAppearanceSystemContent(
                 modifier = Modifier.size(18.dp),
             )
             Spacer(modifier = Modifier.width(6.dp))
-            Text("منح إذن الظهور فوق التطبيقات")
+            Text("منح إذن العائم")
         }
     }
 
@@ -157,7 +157,7 @@ fun SettingsAppearanceSystemContent(
                 modifier = Modifier.size(20.dp),
             )
             Text(
-                text = "لوحة الإعدادات السريعة: اسحب شريط الإشعارات مرتين وأضف زر «عداد الأرقام» لتشغيل وإيقاف المراقبة بلمسة واحدة.",
+                text = "أضف زر «مراقب الأرقام» لشريط الإشعارات السريع.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -226,7 +226,7 @@ fun SettingsAppearanceSystemContent(
             .height(46.dp)
             .testTag("replay_onboarding_button"),
     ) {
-        Icon(imageVector = Icons.Filled.HelpOutline, contentDescription = null, modifier = Modifier.size(18.dp))
+        Icon(imageVector = Icons.AutoMirrored.Filled.HelpOutline, contentDescription = null, modifier = Modifier.size(18.dp))
         Spacer(modifier = Modifier.width(6.dp))
         Text(stringResource(R.string.settings_replay_onboarding))
     }
@@ -243,17 +243,11 @@ fun SettingsAppearanceSystemContent(
         )
         Spacer(modifier = Modifier.width(6.dp))
         Text(
-            text = "النسخ الاحتياطي المحلي (JSON)",
+            text = "النسخ الاحتياطي (JSON)",
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.Bold,
         )
     }
-
-    Text(
-        text = "احفظ إعداداتك والعدادات المخصصة وإعدادات كل عداد في ملف محلي على جهازك أو استعدها في أي وقت.",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
 
     Row(
         modifier = Modifier.fillMaxWidth(),

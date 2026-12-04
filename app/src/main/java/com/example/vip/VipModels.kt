@@ -93,11 +93,11 @@ enum class AcceptanceStatus(val arabicLabel: String) {
 }
 
 enum class ClassificationGroup(val code: String, val arabicName: String) {
-    GROUP_1("المجموعة ١", "الأولوية الأولى (P₃ / P₄ / AABBCCDD / P₅ المميز)"),
-    GROUP_2("المجموعة ٢", "الأولوية الثانية (بقية P₅ والنمط ٧ والنمط ١)"),
-    GROUP_3("المجموعة ٣", "الأولوية الثالثة (الأنماط ٣ و٢ و٦ و٥)"),
-    GROUP_4("المجموعة ٤", "العلاقات التتابعية والقفز (+١ و+١٠)"),
-    NONE("مستبعد", "خارج المعايير المعتمدة"),
+    GROUP_1("المجموعة ١", "الأولوية العليا"),
+    GROUP_2("المجموعة ٢", "الأولوية الوسطى"),
+    GROUP_3("المجموعة ٣", "الأنماط الهيكلية"),
+    GROUP_4("المجموعة ٤", "العلاقات (+١ / +١٠)"),
+    NONE("مستبعد", "خارج المواصفة"),
 }
 
 enum class ClassificationRule(

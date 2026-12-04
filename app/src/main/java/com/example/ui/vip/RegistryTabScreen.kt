@@ -1,29 +1,37 @@
 package com.example.ui.vip
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -43,7 +51,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -56,18 +68,18 @@ import com.example.vip.SpecAnalyzer
 import com.example.vip.VipAnalysisResult
 
 private enum class RegistryViewMode(val label: String) {
-    GROUPED("منظّم بالمجموعات"),
-    QUICK_LIST("قائمة سريعة"),
+    GROUPED("المجموعات"),
+    QUICK_LIST("القائمة"),
 }
 
 private enum class QuickFilter(val label: String) {
-    ALL("كل المقبول"),
+    ALL("الكل"),
     DUAL("مزدوج"),
-    REF_ONLY("مرجعي فقط"),
-    PATTERN_ONLY("نمطي فقط"),
-    GROUP_1("المجموعة ١"),
-    GROUP_2("المجموعة ٢"),
-    GROUP_3("المجموعة ٣"),
+    REF_ONLY("مرجعي"),
+    PATTERN_ONLY("نمطي"),
+    GROUP_1("م١"),
+    GROUP_2("م٢"),
+    GROUP_3("م٣"),
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -75,6 +87,7 @@ private enum class QuickFilter(val label: String) {
 fun RegistryTabScreen(
     analysisResult: VipAnalysisResult?,
     onInspectNumber: (AnalyzedNumber) -> Unit,
+    onCopied: (String) -> Unit = {},
 ) {
     if (analysisResult == null || analysisResult.analyzedNumbers.isEmpty()) {
         Box(
@@ -84,7 +97,7 @@ fun RegistryTabScreen(
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                text = "لا توجد أرقام محللة بعد. انتقل إلى «الاستخراج» لبدء سحب وفرز الأرقام.",
+                text = "لا توجد أرقام محللة بعد.",
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -92,6 +105,7 @@ fun RegistryTabScreen(
         return
     }
 
+    val clipboard = LocalClipboardManager.current
     var viewMode by remember { mutableStateOf(RegistryViewMode.GROUPED) }
     var quickFilter by remember { mutableStateOf(QuickFilter.ALL) }
     var searchQuery by remember { mutableStateOf("") }
@@ -129,6 +143,8 @@ fun RegistryTabScreen(
         }
     }
 
+    val displayedNumbers = if (viewMode == RegistryViewMode.QUICK_LIST) quickFiltered else filteredAccepted
+
     Box(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter,
@@ -140,6 +156,18 @@ fun RegistryTabScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    RegistryStatPill("المقبول", analysisResult.acceptedCount.toString(), MaterialTheme.colorScheme.primary, Modifier.weight(1f))
+                    RegistryStatPill("مزدوج", analysisResult.dualCount.toString(), VipColors.statusPalette(AcceptanceStatus.ACCEPTED_DUAL).content, Modifier.weight(1f))
+                    RegistryStatPill("مرجعي", analysisResult.referenceOnlyCount.toString(), VipColors.statusPalette(AcceptanceStatus.ACCEPTED_REFERENCE_ONLY).content, Modifier.weight(1f))
+                    RegistryStatPill("نمطي", analysisResult.patternOnlyCount.toString(), VipColors.statusPalette(AcceptanceStatus.ACCEPTED_PATTERN_ONLY).content, Modifier.weight(1f))
+                }
+            }
+
             item {
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                     RegistryViewMode.entries.forEachIndexed { index, mode ->
@@ -158,25 +186,51 @@ fun RegistryTabScreen(
             }
 
             item {
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it.filter { ch -> ch.isDigit() }.take(11) },
-                        placeholder = { Text("010...") },
-                        singleLine = true,
-                        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                        trailingIcon = {
-                            if (searchQuery.isNotEmpty()) {
-                                IconButton(onClick = { searchQuery = "" }) {
-                                    Icon(Icons.Filled.Close, contentDescription = "مسح البحث")
-                                }
-                            }
-                        },
-                        textStyle = MaterialTheme.typography.titleSmall.copy(
-                            fontFamily = JetBrainsMonoFamily,
-                        ),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(modifier = Modifier.weight(1f)) {
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            OutlinedTextField(
+                                value = searchQuery,
+                                onValueChange = { searchQuery = it.filter { ch -> ch.isDigit() }.take(11) },
+                                placeholder = { Text("010...") },
+                                singleLine = true,
+                                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                                trailingIcon = {
+                                    if (searchQuery.isNotEmpty()) {
+                                        IconButton(onClick = { searchQuery = "" }) {
+                                            Icon(Icons.Filled.Close, contentDescription = "مسح البحث")
+                                        }
+                                    }
+                                },
+                                textStyle = MaterialTheme.typography.titleSmall.copy(
+                                    fontFamily = JetBrainsMonoFamily,
+                                ),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+                    if (displayedNumbers.isNotEmpty()) {
+                        FilledTonalIconButton(
+                            onClick = {
+                                val text = displayedNumbers.joinToString("\n") { it.number }
+                                clipboard.setText(AnnotatedString(text))
+                                onCopied("تم نسخ ${displayedNumbers.size} رقم")
+                            },
+                            modifier = Modifier
+                                .size(52.dp)
+                                .testTag("registry_copy_all_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.ContentCopy,
+                                contentDescription = "نسخ جميع الأرقام",
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
                 }
             }
 
@@ -197,25 +251,28 @@ fun RegistryTabScreen(
                 }
 
                 if (quickFiltered.isEmpty()) {
-                    item {
-                        EmptyRegistryNotice()
-                    }
+                    item { EmptyRegistryNotice() }
                 } else {
                     items(quickFiltered, key = { it.number }) { item ->
-                        AnalyzedNumberCard(item = item, onClick = { onInspectNumber(item) })
+                        AnalyzedNumberCard(
+                            item = item,
+                            onClick = { onInspectNumber(item) },
+                            onCopy = {
+                                clipboard.setText(AnnotatedString(item.number))
+                                onCopied("تم نسخ ${item.number}")
+                            },
+                        )
                     }
                 }
             } else {
                 if (groupedSections.isEmpty()) {
-                    item {
-                        EmptyRegistryNotice()
-                    }
+                    item { EmptyRegistryNotice() }
                 } else {
                     groupedSections.forEach { section ->
                         val isExpanded = expandedGroups[section.group] ?: true
                         item(key = "group_${section.group.name}") {
                             CollapsibleGroupHeader(
-                                title = "${section.group.code} — ${section.group.arabicName} (${section.totalCount})",
+                                title = "${section.group.code} • ${section.group.arabicName} (${section.totalCount})",
                                 expanded = isExpanded,
                                 onToggle = { expandedGroups[section.group] = !isExpanded },
                             )
@@ -232,7 +289,14 @@ fun RegistryTabScreen(
                                     items = bucket.numbers,
                                     key = { "num_${bucket.rule.name}_${it.number}" },
                                 ) { item ->
-                                    AnalyzedNumberCard(item = item, onClick = { onInspectNumber(item) })
+                                    AnalyzedNumberCard(
+                                        item = item,
+                                        onClick = { onInspectNumber(item) },
+                                        onCopy = {
+                                            clipboard.setText(AnnotatedString(item.number))
+                                            onCopied("تم نسخ ${item.number}")
+                                        },
+                                    )
                                 }
                             }
                         }
@@ -246,6 +310,41 @@ fun RegistryTabScreen(
 }
 
 @Composable
+private fun RegistryStatPill(
+    label: String,
+    value: String,
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier,
+        shape = MaterialTheme.shapes.small,
+        color = color.copy(alpha = 0.11f),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 7.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontFamily = JetBrainsMonoFamily,
+                    fontWeight = FontWeight.Bold,
+                ),
+                color = color,
+                maxLines = 1,
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
 private fun EmptyRegistryNotice() {
     Surface(
         shape = MaterialTheme.shapes.medium,
@@ -253,7 +352,7 @@ private fun EmptyRegistryNotice() {
         modifier = Modifier.fillMaxWidth(),
     ) {
         Text(
-            text = "لا توجد أرقام مقبولة مطابقة ضمن المجموعات الثلاث الأولى.",
+            text = "لا توجد أرقام مطابقة.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(16.dp),
@@ -290,9 +389,11 @@ private fun RuleBucketHeader(
                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
             ) {
                 Text(
-                    text = "$count رقم",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
+                    text = "$count",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = JetBrainsMonoFamily,
+                        fontWeight = FontWeight.Bold,
+                    ),
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                 )
@@ -339,6 +440,7 @@ private fun CollapsibleGroupHeader(
 private fun AnalyzedNumberCard(
     item: AnalyzedNumber,
     onClick: () -> Unit,
+    onCopy: () -> Unit,
 ) {
     val palette = VipColors.statusPalette(item.acceptanceStatus)
     Card(
@@ -348,66 +450,92 @@ private fun AnalyzedNumberCard(
         border = BorderStroke(1.dp, palette.content.copy(alpha = 0.25f)),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
     ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+            Box(
+                modifier = Modifier
+                    .width(4.dp)
+                    .fillMaxHeight()
+                    .background(palette.content),
+            )
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                    Text(
-                        text = item.number,
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontFamily = JetBrainsMonoFamily,
-                            fontWeight = FontWeight.Bold,
-                        ),
-                    )
-                }
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = palette.container,
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        Text(
+                            text = item.number,
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontFamily = JetBrainsMonoFamily,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = palette.container,
+                    ) {
+                        Text(
+                            text = item.acceptanceStatus.arabicLabel,
+                            color = palette.content,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        )
+                    }
+                }
+
+                item.bestPartition?.let { part ->
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        Text(
+                            text = "P${part.order}: ${part.formatted}",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontFamily = JetBrainsMonoFamily,
+                            ),
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+
+                if (item.primaryRule != null || item.matchedPatterns.isNotEmpty() || item.group4Tags.isNotEmpty()) {
+                    val summary = remember(item) {
+                        buildList {
+                            item.primaryRule?.let { add("${it.code}: ${it.title}") }
+                            if (item.matchedPatterns.isNotEmpty()) {
+                                add(item.matchedPatterns.joinToString(" + ") { it.code })
+                            }
+                            if (item.group4Tags.isNotEmpty()) {
+                                add(item.group4Tags.first())
+                            }
+                        }.joinToString(" • ")
+                    }
                     Text(
-                        text = item.acceptanceStatus.arabicLabel,
-                        color = palette.content,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        text = summary,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
-
-            item.bestPartition?.let { part ->
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                    Text(
-                        text = "P${part.order}: ${part.formatted}",
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontFamily = JetBrainsMonoFamily,
-                        ),
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-            }
-
-            if (item.primaryRule != null || item.matchedPatterns.isNotEmpty() || item.group4Tags.isNotEmpty()) {
-                val desc = remember(item) {
-                    buildList {
-                        item.primaryRule?.let { add("قاعدة ${it.code}: ${it.title}") }
-                        if (item.matchedPatterns.isNotEmpty()) {
-                            add(item.matchedPatterns.joinToString(" + ") { it.title })
-                        }
-                        if (item.group4Tags.isNotEmpty()) {
-                            add(item.group4Tags.joinToString(" • "))
-                        }
-                    }.joinToString(" | ")
-                }
-                Text(
-                    text = desc,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+            IconButton(
+                onClick = onCopy,
+                modifier = Modifier.size(48.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.ContentCopy,
+                    contentDescription = "نسخ ${item.number}",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
                 )
             }
         }

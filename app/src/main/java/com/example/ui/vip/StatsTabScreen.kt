@@ -18,8 +18,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.FactCheck
+import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.FactCheck
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -41,21 +42,24 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.JetBrainsMonoFamily
+import com.example.ui.theme.SignalAmber
+import com.example.ui.theme.SignalEmerald
 import com.example.vip.VipAnalysisResult
 
 private enum class StatsSubTab(val label: String) {
     TABLE_20("جدول ٢٠ بندًا"),
     GROUP_4("المجموعة ٤"),
-    FULL_REPORT("التقرير الكامل"),
 }
 
 @Composable
@@ -71,11 +75,27 @@ fun StatsTabScreen(
                 .padding(24.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text(
-                text = "لا توجد إحصاءات بعد. قم بفرز واستخراج الأرقام أولًا.",
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Analytics,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
+                    modifier = Modifier.size(40.dp),
+                )
+                Text(
+                    text = "لا توجد إحصاءات بعد",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = "ابدأ الفرز من تبويب الاستخراج أولًا.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
         return
     }
@@ -83,6 +103,10 @@ fun StatsTabScreen(
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     var subTab by remember { mutableStateOf(StatsSubTab.TABLE_20) }
+
+    val statsSummaryText = remember(analysisResult) {
+        buildStatsSummaryText(analysisResult)
+    }
 
     Box(
         modifier = Modifier.fillMaxSize(),
@@ -95,39 +119,56 @@ fun StatsTabScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // Summary Action Card
+            // Compact KPI Strip + Actions
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = MaterialTheme.shapes.large,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)),
                     colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f),
+                        containerColor = MaterialTheme.colorScheme.surface,
                     ),
                 ) {
                     Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Text(
-                            text = "الملخص النهائي للتصنيف",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Text(
-                            text = analysisResult.finalSummaryLine,
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            StatsKpiPill(
+                                label = "الفريد",
+                                value = analysisResult.analyzedNumbers.size.toString(),
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.weight(1f),
+                            )
+                            StatsKpiPill(
+                                label = "المقبول",
+                                value = analysisResult.acceptedCount.toString(),
+                                color = SignalEmerald,
+                                modifier = Modifier.weight(1f),
+                            )
+                            StatsKpiPill(
+                                label = "المستبعد",
+                                value = analysisResult.rejectedCount.toString(),
+                                color = SignalAmber,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             OutlinedButton(
                                 onClick = onOpenSourceAudit,
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(44.dp),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.FactCheck,
+                                    imageVector = Icons.AutoMirrored.Filled.FactCheck,
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp),
                                 )
@@ -136,10 +177,12 @@ fun StatsTabScreen(
                             }
                             FilledTonalButton(
                                 onClick = {
-                                    clipboard.setText(AnnotatedString(analysisResult.markdownReport))
-                                    onCopiedReport("تم نسخ التقرير الكامل")
+                                    clipboard.setText(AnnotatedString(statsSummaryText))
+                                    onCopiedReport("تم نسخ ملخص الإحصاءات")
                                 },
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(44.dp),
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.ContentCopy,
@@ -147,19 +190,21 @@ fun StatsTabScreen(
                                     modifier = Modifier.size(16.dp),
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("نسخ التقرير", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("نسخ", maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             FilledTonalButton(
                                 onClick = {
                                     val shareIntent = Intent(Intent.ACTION_SEND).apply {
                                         type = "text/plain"
-                                        putExtra(Intent.EXTRA_TEXT, analysisResult.markdownReport)
+                                        putExtra(Intent.EXTRA_TEXT, statsSummaryText)
                                     }
                                     context.startActivity(
-                                        Intent.createChooser(shareIntent, "مشاركة تقرير الأرقام")
+                                        Intent.createChooser(shareIntent, "مشاركة إحصاءات الأرقام")
                                     )
                                 },
-                                modifier = Modifier.weight(0.9f),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(44.dp),
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.Share,
@@ -174,9 +219,13 @@ fun StatsTabScreen(
                 }
             }
 
-            // 3 Sub-tabs
+            // 2 Sub-tabs only: Table 20 & Group 4
             item {
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                SingleChoiceSegmentedButtonRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("stats_subtab_row"),
+                ) {
                     StatsSubTab.entries.forEachIndexed { idx, tab ->
                         SegmentedButton(
                             selected = subTab == tab,
@@ -185,6 +234,7 @@ fun StatsTabScreen(
                                 index = idx,
                                 count = StatsSubTab.entries.size,
                             ),
+                            modifier = Modifier.testTag("stats_subtab_${tab.name}"),
                         ) {
                             Text(tab.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
@@ -194,45 +244,86 @@ fun StatsTabScreen(
 
             when (subTab) {
                 StatsSubTab.TABLE_20 -> {
+                    val totalBase = analysisResult.analyzedNumbers.size.coerceAtLeast(1)
                     items(analysisResult.statsTable20, key = { it.index }) { row ->
+                        val ratio = if (row.index in 2..17) {
+                            (row.count.toFloat() / totalBase.toFloat()).coerceIn(0f, 1f)
+                        } else {
+                            0f
+                        }
                         Surface(
                             shape = MaterialTheme.shapes.small,
                             color = MaterialTheme.colorScheme.surface,
                             border = BorderStroke(
                                 1.dp,
-                                MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
+                                MaterialTheme.colorScheme.outline.copy(alpha = 0.28f),
                             ),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Row(
+                            Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "${row.index}. ${row.label}",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = if (row.index <= 10 || row.index >= 18) FontWeight.Bold else FontWeight.Normal,
-                                    )
-                                    if (row.note.isNotBlank()) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Surface(
+                                        shape = MaterialTheme.shapes.small,
+                                        color = MaterialTheme.colorScheme.surfaceVariant,
+                                    ) {
                                         Text(
-                                            text = row.note,
-                                            style = MaterialTheme.typography.labelSmall,
+                                            text = row.index.toString().padStart(2, '0'),
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontFamily = JetBrainsMonoFamily,
+                                                fontWeight = FontWeight.Bold,
+                                            ),
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                                        )
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = row.label,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = if (row.index <= 10 || row.index >= 18) FontWeight.Bold else FontWeight.Medium,
+                                        )
+                                        if (row.note.isNotBlank()) {
+                                            Text(
+                                                text = row.note,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                    }
+                                    Surface(
+                                        shape = MaterialTheme.shapes.small,
+                                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+                                    ) {
+                                        Text(
+                                            text = row.count.toString(),
+                                            style = MaterialTheme.typography.titleSmall.copy(
+                                                fontFamily = JetBrainsMonoFamily,
+                                                fontWeight = FontWeight.Bold,
+                                            ),
+                                            color = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                                         )
                                     }
                                 }
-                                Text(
-                                    text = row.count.toString(),
-                                    style = MaterialTheme.typography.titleMedium.copy(
-                                        fontFamily = JetBrainsMonoFamily,
-                                        fontWeight = FontWeight.Bold,
-                                    ),
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
+                                if (ratio > 0f) {
+                                    androidx.compose.material3.LinearProgressIndicator(
+                                        progress = { ratio },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(3.dp),
+                                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.75f),
+                                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                                    )
+                                }
                             }
                         }
                     }
@@ -241,7 +332,7 @@ fun StatsTabScreen(
                 StatsSubTab.GROUP_4 -> {
                     item {
                         Text(
-                            text = "السلاسل المتتالية (+١ بطول ≥ ٣): ${analysisResult.consecutiveChains.size}",
+                            text = "سلاسل +١ (${analysisResult.consecutiveChains.size})",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                         )
@@ -264,62 +355,96 @@ fun StatsTabScreen(
                     }
 
                     item {
-                        HorizontalDivider()
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+                        Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "الأزواج المتتالية (+١): ${analysisResult.consecutivePairs.size}",
+                            text = "أزواج +١ (${analysisResult.consecutivePairs.size})",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                         )
                     }
-                    items(analysisResult.consecutivePairs) { pair ->
-                        Group4Card(
-                            title = "زوج +١",
-                            body = "${pair.first}  →  ${pair.second}",
-                        )
+                    if (analysisResult.consecutivePairs.isEmpty()) {
+                        item {
+                            Text(
+                                text = "لا توجد أزواج +١.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    } else {
+                        items(analysisResult.consecutivePairs) { pair ->
+                            Group4Card(
+                                title = "زوج +١",
+                                body = "${pair.first}  →  ${pair.second}",
+                            )
+                        }
                     }
 
                     item {
-                        HorizontalDivider()
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+                        Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "متواليات القفز (+١٠): ${analysisResult.step10Sequences.size}",
+                            text = "قفز +١٠ (${analysisResult.step10Sequences.size})",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                         )
                     }
-                    items(analysisResult.step10Sequences) { seq ->
-                        Group4Card(
-                            title = "قفز +١٠ (طول ${seq.length})",
-                            body = seq.numbers.joinToString("  •  "),
-                        )
-                    }
-                }
-
-                StatsSubTab.FULL_REPORT -> {
-                    item {
-                        Surface(
-                            shape = MaterialTheme.shapes.medium,
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                            border = BorderStroke(
-                                1.dp,
-                                MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
-                            ),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                                Text(
-                                    text = analysisResult.markdownReport,
-                                    style = MaterialTheme.typography.bodySmall.copy(
-                                        fontFamily = JetBrainsMonoFamily,
-                                    ),
-                                    modifier = Modifier.padding(14.dp),
-                                )
-                            }
+                    if (analysisResult.step10Sequences.isEmpty()) {
+                        item {
+                            Text(
+                                text = "لا توجد متواليات +١٠.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    } else {
+                        items(analysisResult.step10Sequences) { seq ->
+                            Group4Card(
+                                title = "قفز +١٠ (طول ${seq.length})",
+                                body = seq.numbers.joinToString("  •  "),
+                            )
                         }
                     }
                 }
             }
 
             item { Spacer(modifier = Modifier.height(16.dp)) }
+        }
+    }
+}
+
+@Composable
+private fun StatsKpiPill(
+    label: String,
+    value: String,
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier,
+        shape = MaterialTheme.shapes.medium,
+        color = color.copy(alpha = 0.12f),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontFamily = JetBrainsMonoFamily,
+                    fontWeight = FontWeight.Bold,
+                ),
+                color = color,
+                maxLines = 1,
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
         }
     }
 }
@@ -332,7 +457,7 @@ private fun Group4Card(
     Surface(
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
@@ -354,5 +479,13 @@ private fun Group4Card(
                 )
             }
         }
+    }
+}
+
+private fun buildStatsSummaryText(result: VipAnalysisResult): String = buildString {
+    appendLine(result.finalSummaryLine)
+    appendLine()
+    result.statsTable20.forEach { row ->
+        appendLine("${row.index}. ${row.label}: ${row.count}")
     }
 }

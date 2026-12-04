@@ -28,6 +28,7 @@ val AppTypography = Typography(
         fontSize = 52.sp,
         lineHeight = 58.sp,
         letterSpacing = (-1).sp,
+        fontFeatureSettings = "tnum",
     ),
     headlineMedium = TextStyle(
         fontFamily = CairoFontFamily,
@@ -76,5 +77,6 @@ val AppTypography = Typography(
         fontWeight = FontWeight.Medium,
         fontSize = 11.sp,
         lineHeight = 16.sp,
+        fontFeatureSettings = "tnum",
     ),
 )

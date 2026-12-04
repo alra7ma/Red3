@@ -94,11 +94,6 @@ fun SettingsMonitoringContent(
             fontWeight = FontWeight.Bold,
         )
     }
-    Text(
-        text = "الفترة الافتراضية للفحص التلقائي ما لم يحدد العداد فترة خاصة به.",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -116,8 +111,8 @@ fun SettingsMonitoringContent(
     HorizontalDivider()
 
     SettingSwitchRow(
-        title = "مراقبة عدة عدادات في نفس الوقت",
-        subtitle = "فحص العدادات المحددة بالتوازي في الخلفية مع احترام فترة الفحص المستقلة لكل عداد",
+        title = "مراقبة متوازية للعدادات",
+        subtitle = "فحص عدة عدادات بالتوازي",
         checked = prefs.parallelMonitoringEnabled,
         onCheckedChange = onParallelMonitoringChange,
         testTag = "switch_parallel_monitoring",
@@ -131,8 +126,8 @@ fun SettingsMonitoringContent(
     redProfile?.let { profile ->
         CounterSelectorRow(
             profile = profile,
-            title = "مراقبة أرقام فودافون ريد",
-            subtitle = "فحص عداد أرقام ريد تلقائياً",
+            title = "فودافون ريد",
+            subtitle = null,
             badgeText = sniperBadgeText(profile.sniperRule) ?: "الأساسي",
             countBadge = profile.stats.lastKnownCount?.let { CountFormatter.formatCount(it) },
             ruleSummary = buildRuleSummary(profile, prefs.intervalSeconds, formatInterval),
@@ -171,8 +166,8 @@ fun SettingsMonitoringContent(
     flexProfile?.let { profile ->
         CounterSelectorRow(
             profile = profile,
-            title = "مراقبة أرقام فودافون فليكس",
-            subtitle = "فحص عداد أرقام فليكس تلقائياً",
+            title = "فودافون فليكس",
+            subtitle = null,
             badgeText = sniperBadgeText(profile.sniperRule),
             countBadge = profile.stats.lastKnownCount?.let { CountFormatter.formatCount(it) },
             ruleSummary = buildRuleSummary(profile, prefs.intervalSeconds, formatInterval),
@@ -326,14 +321,14 @@ private fun buildRuleSummary(
     formatInterval: (Int) -> String,
 ): String {
     val intervalStr = profile.config.intervalSecondsOverride?.let { formatInterval(it) }
-        ?: "${formatInterval(globalIntervalSeconds)} (عام)"
+        ?: formatInterval(globalIntervalSeconds)
     val minDeltaStr = CountFormatter.formatCount(profile.effectiveMinAlertDelta)
     val cdStr = if (profile.effectiveCooldownSeconds > 0) {
         " • تهدئة ${formatInterval(profile.effectiveCooldownSeconds)}"
     } else {
         ""
     }
-    return "الفحص: $intervalStr • تنبيه ≥ +$minDeltaStr$cdStr"
+    return "كل $intervalStr • ≥+$minDeltaStr$cdStr"
 }
 
 private fun sniperBadgeText(rule: SniperRule?): String? {
@@ -415,7 +410,7 @@ private fun CounterQuickActionsRow(
 private fun CounterSelectorRow(
     profile: CounterProfile,
     title: String,
-    subtitle: String,
+    subtitle: String?,
     badgeText: String?,
     countBadge: String?,
     ruleSummary: String,
@@ -499,14 +494,16 @@ private fun CounterSelectorRow(
                             }
                         }
                     }
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    if (!subtitle.isNullOrBlank()) {
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                     Text(
                         text = ruleSummary,
                         style = MaterialTheme.typography.labelSmall,

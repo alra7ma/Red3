@@ -60,7 +60,7 @@ fun CounterCategory.iconVector(): ImageVector = when (this) {
 @Composable
 fun SettingsAccordionCard(
     title: String,
-    subtitle: String,
+    subtitle: String? = null,
     icon: ImageVector,
     expanded: Boolean,
     onToggleExpand: () -> Unit,
@@ -71,6 +71,7 @@ fun SettingsAccordionCard(
 ) {
     val rotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
+        animationSpec = androidx.compose.animation.core.tween(durationMillis = 140),
         label = "accordion_chevron_$sectionTag",
     )
 
@@ -138,19 +139,21 @@ fun SettingsAccordionCard(
                             }
                         }
                     }
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    if (!subtitle.isNullOrBlank()) {
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
 
                 Icon(
                     imageVector = Icons.Filled.ExpandMore,
-                    contentDescription = if (expanded) "طي القسم" else "توسيع القسم",
+                    contentDescription = if (expanded) "طي" else "فتح",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.rotate(rotation),
                 )
@@ -158,8 +161,10 @@ fun SettingsAccordionCard(
 
             AnimatedVisibility(
                 visible = expanded,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut(),
+                enter = expandVertically(animationSpec = androidx.compose.animation.core.tween(140)) +
+                    fadeIn(animationSpec = androidx.compose.animation.core.tween(140)),
+                exit = shrinkVertically(animationSpec = androidx.compose.animation.core.tween(120)) +
+                    fadeOut(animationSpec = androidx.compose.animation.core.tween(120)),
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
@@ -179,7 +184,7 @@ fun SettingsAccordionCard(
 @Composable
 fun SettingSwitchRow(
     title: String,
-    subtitle: String,
+    subtitle: String? = null,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     testTag: String,
@@ -197,11 +202,13 @@ fun SettingSwitchRow(
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.SemiBold,
             )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
         Switch(
             checked = checked,

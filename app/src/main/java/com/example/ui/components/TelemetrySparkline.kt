@@ -18,8 +18,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ShowChart
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -180,7 +180,7 @@ fun TelemetrySparklineCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.ShowChart,
+                        imageVector = Icons.AutoMirrored.Filled.ShowChart,
                         contentDescription = null,
                         tint = accentColor,
                         modifier = Modifier.size(20.dp),
@@ -254,12 +254,12 @@ fun TelemetrySparklineCard(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(130.dp),
+                        .height(120.dp),
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
-                        text = "سيظهر المخطط البياني الدقيق بمجرد تسجيل قراءتين على الأقل في هذا النطاق.",
+                        text = "يلزم قراءتان على الأقل لعرض المخطط.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -282,7 +282,7 @@ fun TelemetrySparklineCard(
                     Spacer(modifier = Modifier.height(8.dp))
                 } else {
                     Text(
-                        text = "المس أو اسحب على المخطط لعرض القراءة الدقيقة والوقت لكل نقطة",
+                        text = "اسحب على المخطط لمعاينة أي قراءة",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -401,16 +401,45 @@ private fun PrecisionTelemetryCanvas(
         color = accentColor,
     )
 
-    val maxLabelWidthPx = remember(bounds, axisTextStyle) {
-        bounds.ticks.maxOfOrNull { tick ->
-            textMeasurer.measure(CountFormatter.formatCount(tick), axisTextStyle).size.width
-        } ?: 28
+    val tickLayouts = remember(bounds, axisTextStyle) {
+        bounds.ticks.map { tick ->
+            tick to textMeasurer.measure(CountFormatter.formatCount(tick), axisTextStyle)
+        }
+    }
+    val maxLabelWidthPx = remember(tickLayouts) {
+        tickLayouts.maxOfOrNull { it.second.size.width } ?: 28
     }
 
     val minTimeMs = points.first().timestampMs
     val maxTimeMs = points.last().timestampMs
     val timeSpanMs = (maxTimeMs - minTimeMs).coerceAtLeast(0L)
     val spansOverDay = timeSpanMs > 24 * 3600_000L
+
+    val avgLabel = remember(avg) {
+        if (avg % 1.0 == 0.0) CountFormatter.formatCount(avg.roundToLong())
+        else String.format(Locale.US, "%,.1f", avg)
+    }
+    val avgLayout = remember(avgLabel, avgBadgeStyle) {
+        textMeasurer.measure("μ $avgLabel", avgBadgeStyle)
+    }
+    val xAxisLayouts = remember(minTimeMs, maxTimeMs, timeSpanMs, spansOverDay, axisTextStyle) {
+        val fmt: (Long) -> String = { ts ->
+            if (spansOverDay) TimeFormatter.formatDateShortTime12h(ts)
+            else TimeFormatter.formatShortTime12h(ts)
+        }
+        val startL = textMeasurer.measure(fmt(minTimeMs), axisTextStyle)
+        val endL = textMeasurer.measure(fmt(maxTimeMs), axisTextStyle)
+        val midL = if (timeSpanMs > 60_000L) {
+            textMeasurer.measure(fmt(minTimeMs + timeSpanMs / 2L), axisTextStyle)
+        } else null
+        Triple(startL, midL, endL)
+    }
+
+    val gridDashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f) }
+    val avgDashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f) }
+    val crosshairDashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f) }
+    val fillPath = remember { Path() }
+    val segPath = remember { Path() }
 
     var cachedCoords by remember { mutableStateOf<List<Offset>>(emptyList()) }
 
@@ -460,17 +489,15 @@ private fun PrecisionTelemetryCanvas(
         }
 
         // 1. Horizontal grid lines + Y-axis labels
-        val dashEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
-        bounds.ticks.forEach { tick ->
+        tickLayouts.forEach { (tick, layout) ->
             val y = yForValue(tick.toDouble())
             drawLine(
                 color = gridColor,
                 start = Offset(leftPad, y),
                 end = Offset(size.width - rightPad, y),
                 strokeWidth = 1.dp.toPx(),
-                pathEffect = dashEffect,
+                pathEffect = gridDashEffect,
             )
-            val layout = textMeasurer.measure(CountFormatter.formatCount(tick), axisTextStyle)
             drawText(
                 textLayoutResult = layout,
                 topLeft = Offset(
@@ -487,14 +514,8 @@ private fun PrecisionTelemetryCanvas(
             start = Offset(leftPad, avgY),
             end = Offset(size.width - rightPad, avgY),
             strokeWidth = 1.25.dp.toPx(),
-            pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f),
+            pathEffect = avgDashEffect,
         )
-        val avgLabel = if (avg % 1.0 == 0.0) {
-            CountFormatter.formatCount(avg.roundToLong())
-        } else {
-            String.format(Locale.US, "%,.1f", avg)
-        }
-        val avgLayout = textMeasurer.measure("μ $avgLabel", avgBadgeStyle)
         drawText(
             textLayoutResult = avgLayout,
             topLeft = Offset(
@@ -518,31 +539,30 @@ private fun PrecisionTelemetryCanvas(
         cachedCoords = coords
 
         // 4. Area fill under curve
-        val fillPath = Path().apply {
-            coords.forEachIndexed { idx, pt ->
-                if (idx == 0) {
-                    moveTo(pt.x, pt.y)
-                } else {
-                    val prev = coords[idx - 1]
-                    when (plotStyle) {
-                        ChartPlotStyle.STEPPED -> {
-                            lineTo(pt.x, prev.y)
-                            lineTo(pt.x, pt.y)
-                        }
-                        ChartPlotStyle.LINEAR -> {
-                            lineTo(pt.x, pt.y)
-                        }
-                        ChartPlotStyle.SMOOTH -> {
-                            val midX = (prev.x + pt.x) * 0.5f
-                            cubicTo(midX, prev.y, midX, pt.y, pt.x, pt.y)
-                        }
+        fillPath.reset()
+        coords.forEachIndexed { idx, pt ->
+            if (idx == 0) {
+                fillPath.moveTo(pt.x, pt.y)
+            } else {
+                val prev = coords[idx - 1]
+                when (plotStyle) {
+                    ChartPlotStyle.STEPPED -> {
+                        fillPath.lineTo(pt.x, prev.y)
+                        fillPath.lineTo(pt.x, pt.y)
+                    }
+                    ChartPlotStyle.LINEAR -> {
+                        fillPath.lineTo(pt.x, pt.y)
+                    }
+                    ChartPlotStyle.SMOOTH -> {
+                        val midX = (prev.x + pt.x) * 0.5f
+                        fillPath.cubicTo(midX, prev.y, midX, pt.y, pt.x, pt.y)
                     }
                 }
             }
-            lineTo(coords.last().x, topPad + usableH)
-            lineTo(coords.first().x, topPad + usableH)
-            close()
         }
+        fillPath.lineTo(coords.last().x, topPad + usableH)
+        fillPath.lineTo(coords.first().x, topPad + usableH)
+        fillPath.close()
         drawPath(
             path = fillPath,
             brush = Brush.verticalGradient(
@@ -557,6 +577,11 @@ private fun PrecisionTelemetryCanvas(
 
         // 5. Color-coded segments for trend precision
         val strokeWidth = 2.8.dp.toPx()
+        val lineStroke = Stroke(
+            width = strokeWidth,
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round,
+        )
         for (i in 0 until coords.lastIndex) {
             val a = coords[i]
             val b = coords[i + 1]
@@ -567,30 +592,25 @@ private fun PrecisionTelemetryCanvas(
                 nextPt.count < points[i].count -> SignalAmber
                 else -> accentColor.copy(alpha = 0.65f)
             }
-            val segPath = Path().apply {
-                moveTo(a.x, a.y)
-                when (plotStyle) {
-                    ChartPlotStyle.STEPPED -> {
-                        lineTo(b.x, a.y)
-                        lineTo(b.x, b.y)
-                    }
-                    ChartPlotStyle.LINEAR -> {
-                        lineTo(b.x, b.y)
-                    }
-                    ChartPlotStyle.SMOOTH -> {
-                        val midX = (a.x + b.x) * 0.5f
-                        cubicTo(midX, a.y, midX, b.y, b.x, b.y)
-                    }
+            segPath.reset()
+            segPath.moveTo(a.x, a.y)
+            when (plotStyle) {
+                ChartPlotStyle.STEPPED -> {
+                    segPath.lineTo(b.x, a.y)
+                    segPath.lineTo(b.x, b.y)
+                }
+                ChartPlotStyle.LINEAR -> {
+                    segPath.lineTo(b.x, b.y)
+                }
+                ChartPlotStyle.SMOOTH -> {
+                    val midX = (a.x + b.x) * 0.5f
+                    segPath.cubicTo(midX, a.y, midX, b.y, b.x, b.y)
                 }
             }
             drawPath(
                 path = segPath,
                 color = segColor,
-                style = Stroke(
-                    width = strokeWidth,
-                    cap = StrokeCap.Round,
-                    join = StrokeJoin.Round,
-                ),
+                style = lineStroke,
             )
         }
 
@@ -602,7 +622,7 @@ private fun PrecisionTelemetryCanvas(
                 start = Offset(selPt.x, topPad),
                 end = Offset(selPt.x, topPad + usableH),
                 strokeWidth = 1.2.dp.toPx(),
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f),
+                pathEffect = crosshairDashEffect,
             )
         }
 
@@ -654,17 +674,12 @@ private fun PrecisionTelemetryCanvas(
 
         // 8. X-axis 12-hour time labels (start, mid, end)
         val axisY = topPad + usableH + 6.dp.toPx()
-        val formatAxisTime: (Long) -> String = { ts ->
-            if (spansOverDay) TimeFormatter.formatDateShortTime12h(ts)
-            else TimeFormatter.formatShortTime12h(ts)
-        }
-        val startLayout = textMeasurer.measure(formatAxisTime(minTimeMs), axisTextStyle)
+        val (startLayout, midLayout, endLayout) = xAxisLayouts
         drawText(
             textLayoutResult = startLayout,
             topLeft = Offset(leftPad, axisY),
         )
 
-        val endLayout = textMeasurer.measure(formatAxisTime(maxTimeMs), axisTextStyle)
         val endX = (size.width - rightPad - endLayout.size.width)
             .coerceAtLeast(leftPad + startLayout.size.width + 8.dp.toPx())
         if (endX + endLayout.size.width <= size.width) {
@@ -674,9 +689,7 @@ private fun PrecisionTelemetryCanvas(
             )
         }
 
-        if (timeSpanMs > 60_000L) {
-            val midMs = minTimeMs + timeSpanMs / 2L
-            val midLayout = textMeasurer.measure(formatAxisTime(midMs), axisTextStyle)
+        if (midLayout != null) {
             val midX = leftPad + usableW / 2f - midLayout.size.width / 2f
             val fitsBetween = midX > leftPad + startLayout.size.width + 10.dp.toPx() &&
                 midX + midLayout.size.width < endX - 10.dp.toPx()

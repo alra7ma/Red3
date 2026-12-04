@@ -125,7 +125,6 @@ fun SettingsAlertsContent(
 
     SettingSwitchRow(
         title = stringResource(R.string.settings_notify_increase),
-        subtitle = "تنبيه فوري عند تحقق حد الزيادة المضبوط للعداد المراقب",
         checked = prefs.notifyOnIncrease,
         onCheckedChange = onNotifyIncreaseChange,
         testTag = "switch_notify_increase",
@@ -133,7 +132,6 @@ fun SettingsAlertsContent(
     HorizontalDivider()
     SettingSwitchRow(
         title = stringResource(R.string.settings_notify_decrease),
-        subtitle = "إرسال إشعار فوري عند انخفاض العدد الإجمالي في العداد",
         checked = prefs.notifyOnDecrease,
         onCheckedChange = onNotifyDecreaseChange,
         testTag = "switch_notify_decrease",
@@ -141,7 +139,6 @@ fun SettingsAlertsContent(
     HorizontalDivider()
     SettingSwitchRow(
         title = stringResource(R.string.settings_persistent_notification),
-        subtitle = "عرض إشعار مستمر يعرض القراءة الحالية وأزرار التحكم أثناء تشغيل المراقبة",
         checked = prefs.showPersistentNotification,
         onCheckedChange = onPersistentNotificationChange,
         testTag = "switch_persistent_notification",
@@ -149,7 +146,6 @@ fun SettingsAlertsContent(
     HorizontalDivider()
     SettingSwitchRow(
         title = stringResource(R.string.settings_sound),
-        subtitle = "تشغيل نغمة إشعار عند استيفاء شرط التنبيه",
         checked = prefs.soundEnabled,
         onCheckedChange = onSoundChange,
         testTag = "switch_sound",
@@ -157,7 +153,6 @@ fun SettingsAlertsContent(
     HorizontalDivider()
     SettingSwitchRow(
         title = stringResource(R.string.settings_vibration),
-        subtitle = "تشغيل اهتزاز مميز عند التنبيه",
         checked = prefs.vibrationEnabled,
         onCheckedChange = onVibrationChange,
         testTag = "switch_vibration",
@@ -199,8 +194,8 @@ fun SettingsAlertsContent(
     }
 
     SettingSwitchRow(
-        title = "تفعيل وضع النوم الصامت",
-        subtitle = "تستمر المراقبة وتسجيل التغيرات بدون إزعاج أثناء النوم مع إرسال ملخص صباحي.",
+        title = "وضع النوم الصامت",
+        subtitle = "كتم التنبيهات ليلاً مع ملخص صباحي",
         checked = prefs.quietHoursEnabled,
         onCheckedChange = onQuietHoursEnabledChange,
         testTag = "switch_quiet_hours",
@@ -269,8 +264,7 @@ fun SettingsAlertsContent(
         }
 
         SettingSwitchRow(
-            title = "إشعار ملخص الساعة ${QuietHoursHelper.formatMinutes12h(prefs.quietEndMinutes)}",
-            subtitle = "إرسال إشعار صباحي شامل بالتغيرات التي حدثت أثناء النوم",
+            title = "ملخص ${QuietHoursHelper.formatMinutes12h(prefs.quietEndMinutes)}",
             checked = prefs.morningSummaryEnabled,
             onCheckedChange = onMorningSummaryEnabledChange,
             testTag = "switch_morning_summary",
@@ -283,7 +277,7 @@ fun SettingsAlertsContent(
                 .height(48.dp)
                 .testTag("test_morning_summary_button"),
         ) {
-            Text("اختبار إشعار ملخص الصباح الآن")
+            Text("تجربة ملخص الصباح")
         }
     }
 

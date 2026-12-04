@@ -614,6 +614,12 @@ fun RedCounterMonitorRoot(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(9.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isLive) SignalEmerald else activeAccent),
+                            )
                             Text(
                                 text = topBarTitle,
                                 fontWeight = FontWeight.Bold,
@@ -621,33 +627,6 @@ fun RedCounterMonitorRoot(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.testTag("top_bar_title"),
                             )
-                            Surface(
-                                shape = CircleShape,
-                                color = if (isLive) SignalEmerald.copy(alpha = 0.14f)
-                                else activeAccent.copy(alpha = 0.12f),
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(6.dp)
-                                            .clip(CircleShape)
-                                            .background(if (isLive) SignalEmerald else activeAccent),
-                                    )
-                                    Text(
-                                        text = if (isLive) {
-                                            stringResource(R.string.topbar_live_monitoring)
-                                        } else {
-                                            stringResource(R.string.topbar_standby)
-                                        },
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (isLive) SignalEmerald else activeAccent,
-                                    )
-                                }
-                            }
                         }
                     },
                     colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
@@ -705,7 +684,7 @@ fun RedCounterMonitorRoot(
                 Box(modifier = Modifier.weight(1f).fillMaxSize()) {
                     Crossfade(
                         targetState = currentTab,
-                        animationSpec = tween(durationMillis = 120),
+                        animationSpec = tween(durationMillis = 65),
                         label = "tab_crossfade",
                     ) { tab ->
                         when (tab) {

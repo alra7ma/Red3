@@ -101,7 +101,7 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
                         isRunning = true,
                         stagnantLimit = VipBatchScrollScript.STAGNANT_SCROLL_LIMIT,
                         targetCount = expectedTargetCount,
-                        statusText = "جاري تجهيز الأرقام وبدء الفرز تلقائيًا…",
+                        statusText = "جاري البدء تلقائيًا…",
                     )
                 } else {
                     state.progress.copy(
@@ -180,12 +180,13 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
         }
         _uiState.update {
             it.copy(
+                activeTab = VipTab.EXTRACT,
                 pageLoadPercent = 0,
                 progress = VipExtractionProgress(
                     isRunning = true,
                     stagnantLimit = VipBatchScrollScript.STAGNANT_SCROLL_LIMIT,
                     targetCount = expectedTargetCount,
-                    statusText = "جاري تحديث البيانات وبدء الفرز بأقصى سرعة…",
+                    statusText = "جاري التحديث والفرز…",
                 ),
                 webReloadToken = it.webReloadToken + 1,
             )
@@ -247,7 +248,7 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
                 it.copy(
                     progress = it.progress.copy(
                         isRunning = false,
-                        errorText = "محرك الاستخراج غير جاهز بعد، يرجى الانتظار لحظة ثم إعادة المحاولة.",
+                        errorText = "المحرك غير جاهز بعد، أعد المحاولة بعد لحظة.",
                     )
                 )
             }
@@ -262,7 +263,7 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
                         isRunning = true,
                         stagnantLimit = VipBatchScrollScript.STAGNANT_SCROLL_LIMIT,
                         targetCount = expectedTargetCount,
-                        statusText = "بانتظار جاهزية الصفحة ثم بدء الفرز بأقصى سرعة…",
+                        statusText = "بانتظار جاهزية الصفحة…",
                     )
                 )
             }
@@ -282,9 +283,9 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
                     detectedCount = 0,
                     targetCount = targetSnapshot,
                     statusText = if (targetSnapshot != null) {
-                        "جاري الاستخراج حتى الوصول لهدف العداد ($targetSnapshot رقمًا)…"
+                        "فرز نحو $targetSnapshot…"
                     } else {
-                        "جاري بدء الاستخراج التلقائي…"
+                        "جاري الفرز…"
                     },
                 )
             )
@@ -301,7 +302,7 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
             it.copy(
                 progress = it.progress.copy(
                     isRunning = false,
-                    statusText = "تم إيقاف الاستخراج فورًا",
+                    statusText = "تم إيقاف الاستخراج",
                 )
             )
         }
@@ -316,7 +317,7 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
                             progress = state.progress.copy(
                                 isRunning = false,
                                 completionNotice = if (state.analysisResult == null) {
-                                    "تم إيقاف الاستخراج قبل بدء التحليل."
+                                    "تم إيقاف الاستخراج"
                                 } else {
                                     state.progress.completionNotice
                                 },
@@ -360,16 +361,18 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
             val result = withContext(Dispatchers.Default) {
                 SpecAnalyzer.analyzeHtmlFast(html)
             }
+            val hasSortedNumbers = result.analyzedNumbers.isNotEmpty()
             _uiState.update { state ->
                 state.copy(
                     isAnalyzing = false,
-                    analysisResult = if (result.analyzedNumbers.isNotEmpty() || state.analysisResult == null) {
+                    activeTab = if (hasSortedNumbers) VipTab.REGISTRY else state.activeTab,
+                    analysisResult = if (hasSortedNumbers || state.analysisResult == null) {
                         result
                     } else {
                         state.analysisResult
                     },
                     pageParagraphCount = maxOf(state.pageParagraphCount, result.extraction.sourceParagraphCount),
-                    pageDetectedNumbersCount = if (result.analyzedNumbers.isNotEmpty()) {
+                    pageDetectedNumbersCount = if (hasSortedNumbers) {
                         result.analyzedNumbers.size
                     } else {
                         state.pageDetectedNumbersCount
@@ -377,8 +380,8 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
                     progress = state.progress.copy(
                         isRunning = false,
                         completionNotice = completionNotice,
-                        errorText = if (result.analyzedNumbers.isEmpty() && !stoppedManually) {
-                            "لم يتم العثور على أرقام 010xxxxxxxx في الصفحة."
+                        errorText = if (!hasSortedNumbers && !stoppedManually) {
+                            "لم يتم العثور على أرقام 010xxxxxxxx."
                         } else null,
                     ),
                 )

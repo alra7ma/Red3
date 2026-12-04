@@ -59,19 +59,9 @@ fun SettingsSniperSecurityContent(
     val profiles = prefs.checkoutProfiles
     val lockedOut = prefs.isCheckoutPatternEnabled && !isCheckoutUnlocked
 
-    Text(
-        text = "احفظ بيانات أكثر من شخص للتبديل بينهم بنقرة واحدة داخل متصفح الاقتناص السريع، مع حماية البيانات بقفل النقش.",
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-
     SettingSwitchRow(
-        title = "حماية البيانات بقفل النقش (النمط)",
-        subtitle = if (prefs.isCheckoutPatternEnabled) {
-            "قفل النقش مفعل لحماية الأسماء والأرقام القومية"
-        } else {
-            "اطلب رسم نقش من ٤ نقاط على الأقل قبل عرض أو استخدام بيانات الحجز"
-        },
+        title = "قفل النقش لبيانات الحجز",
+        subtitle = if (prefs.isCheckoutPatternEnabled) "مفعل" else "حماية بنقش ٤ نقاط",
         checked = prefs.isCheckoutPatternEnabled,
         onCheckedChange = { enable ->
             if (enable) onEnablePatternClick() else onDisablePatternClick()
@@ -140,7 +130,7 @@ fun SettingsSniperSecurityContent(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
-                    text = "تم إخفاء تفاصيل ${profiles.size} ملف بيانات حفاظاً على الخصوصية.",
+                    text = "تم إخفاء ${profiles.size} ملف للخصوصية",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -148,7 +138,7 @@ fun SettingsSniperSecurityContent(
                     onClick = onUnlockProfilesClick,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(44.dp)
+                        .height(48.dp)
                         .testTag("settings_unlock_profiles_button"),
                 ) {
                     Icon(
@@ -157,7 +147,7 @@ fun SettingsSniperSecurityContent(
                         modifier = Modifier.size(18.dp),
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("ارسم النقش لعرض وتعديل الملفات")
+                    Text("فك القفل")
                 }
             }
         }

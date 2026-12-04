@@ -15,8 +15,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.CompareArrows
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
-import androidx.compose.material.icons.filled.CompareArrows
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material3.AlertDialog
@@ -167,7 +167,7 @@ fun HistoryScreen(
                                 imageVector = if (mode == HistoryScreenMode.LOG) {
                                     Icons.Filled.History
                                 } else {
-                                    Icons.Filled.CompareArrows
+                                    Icons.AutoMirrored.Filled.CompareArrows
                                 },
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp),
@@ -275,14 +275,14 @@ fun HistoryScreen(
                     Column {
                         val minThresholdText = CountFormatter.formatCount(minAlertDelta)
                         Text(
-                            text = "إجمالي الزيادات: ${CountFormatter.formatCount(increaseEvents.size)} (تنبيه ≥$minThresholdText: ${CountFormatter.formatCount(alertIncreaseCount)})",
+                            text = "الزيادات: ${CountFormatter.formatCount(increaseEvents.size)} • تنبيه ≥$minThresholdText: ${CountFormatter.formatCount(alertIncreaseCount)}",
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
                         )
                         val lastIncreaseLabel = lastIncrease?.let {
                             val t = TimeFormatter.formatDateTime12h(it.timestampMs)
                             "آخر زيادة: $t (${CountFormatter.formatDelta(it.delta)})"
-                        } ?: "لم تُسجل أي زيادة بعد لهذا العداد"
+                        } ?: "لا توجد زيادات بعد"
                         Text(
                             text = lastIncreaseLabel,
                             style = MaterialTheme.typography.labelSmall.copy(

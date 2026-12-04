@@ -264,9 +264,9 @@ fun SettingsScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
                         text = if (isEditing) {
-                            "يمكنك تعديل اسم العداد أو رابط الصفحة الخاصة به."
+                            "تعديل الاسم أو الرابط"
                         } else {
-                            "أدخل اسماً ورابط الصفحة (يدعم العدادات الثابتة والأرقام المتغيرة مثل الساعة السكانية)، ثم حدد العنصر أو اتركه للاكتشاف التلقائي."
+                            "أدخل اسم العداد ورابط الصفحة"
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -384,7 +384,6 @@ fun SettingsScreen(
         item {
             SettingsAccordionCard(
                 title = stringResource(R.string.settings_section_monitoring_title),
-                subtitle = stringResource(R.string.settings_section_monitoring_sub),
                 icon = Icons.Filled.Layers,
                 expanded = SettingsAccordionSection.MONITORING in expandedSections,
                 onToggleExpand = { toggleSection(SettingsAccordionSection.MONITORING) },
@@ -427,7 +426,6 @@ fun SettingsScreen(
             val alertsBadge = if (prefs.quietHoursEnabled) "كتم النوم" else null
             SettingsAccordionCard(
                 title = stringResource(R.string.settings_section_alerts_title),
-                subtitle = stringResource(R.string.settings_section_alerts_sub),
                 icon = Icons.Filled.NotificationsActive,
                 expanded = SettingsAccordionSection.ALERTS in expandedSections,
                 onToggleExpand = { toggleSection(SettingsAccordionSection.ALERTS) },
@@ -462,7 +460,6 @@ fun SettingsScreen(
             }
             SettingsAccordionCard(
                 title = stringResource(R.string.settings_section_security_title),
-                subtitle = stringResource(R.string.settings_section_security_sub),
                 icon = Icons.Filled.Lock,
                 expanded = SettingsAccordionSection.SECURITY in expandedSections,
                 onToggleExpand = { toggleSection(SettingsAccordionSection.SECURITY) },
@@ -506,7 +503,6 @@ fun SettingsScreen(
         item {
             SettingsAccordionCard(
                 title = stringResource(R.string.settings_section_system_title),
-                subtitle = stringResource(R.string.settings_section_system_sub),
                 icon = Icons.Filled.Tune,
                 expanded = SettingsAccordionSection.SYSTEM in expandedSections,
                 onToggleExpand = { toggleSection(SettingsAccordionSection.SYSTEM) },

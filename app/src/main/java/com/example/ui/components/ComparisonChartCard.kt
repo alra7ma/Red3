@@ -18,9 +18,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.CompareArrows
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.CompareArrows
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -175,7 +175,7 @@ fun ComparisonChartCard(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.CompareArrows,
+                            imageVector = Icons.AutoMirrored.Filled.CompareArrows,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
                         )
@@ -199,7 +199,7 @@ fun ComparisonChartCard(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = stringResource(R.string.chart_comparison_subtitle),
                     style = MaterialTheme.typography.bodySmall,
@@ -294,8 +294,8 @@ fun ComparisonChartCard(
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
                     ) {
                         Text(
-                            text = "قم بتشغيل المراقبة أو فحص العدادات لتجميع قراءتين على الأقل وعرض خط المقارنة.",
-                            modifier = Modifier.padding(20.dp),
+                            text = "يلزم قراءتان على الأقل لعرض المقارنة.",
+                            modifier = Modifier.padding(16.dp),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -354,13 +354,13 @@ fun ComparisonChartCard(
 
                 if (syncBursts.isEmpty()) {
                     Text(
-                        text = "لم يُرصد ارتفاع متزامن في أكثر من عداد خلال نفس النافذة الزمنية (١٠ دقائق) ضمن البيانات المعروضة.",
+                        text = "لا يوجد ارتفاع متزامن خلال آخر ١٠ دقائق.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 } else {
                     Text(
-                        text = "أوقات ارتفع فيها عدادان أو أكثر في نفس التوقيت تقريباً:",
+                        text = "أوقات ارتفاع أكثر من عداد معاً:",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -565,8 +565,8 @@ private fun MultiSeriesCanvas(
     }
 
     val steps = 4
-    val maxLabelWidthPx = remember(scaleMode, globalMin, globalMax, labelStyle) {
-        (0..steps).maxOfOrNull { i ->
+    val yTickLayouts = remember(scaleMode, globalMin, globalMax, labelStyle) {
+        (0..steps).map { i ->
             val frac = i / steps.toFloat()
             val label = if (scaleMode == CompareScaleMode.NORMALIZED) {
                 "${(frac * 100).roundToInt()}%"
@@ -574,9 +574,19 @@ private fun MultiSeriesCanvas(
                 val v = globalMin + (globalMax - globalMin) * frac.toDouble()
                 CountFormatter.formatCount(v.roundToLong())
             }
-            textMeasurer.measure(label, labelStyle).size.width
-        } ?: 48
+            frac to textMeasurer.measure(label, labelStyle)
+        }
     }
+    val maxLabelWidthPx = remember(yTickLayouts) {
+        yTickLayouts.maxOfOrNull { it.second.size.width } ?: 48
+    }
+    val xTickLayouts = remember(minTs, maxTs, labelStyle) {
+        val ticks = listOf(minTs, minTs + (maxTs - minTs) / 2L, maxTs)
+        ticks.map { ts -> ts to textMeasurer.measure(TimeFormatter.formatTime12h(ts), labelStyle) }
+    }
+    val gridDashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f) }
+    val crosshairDashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(5f, 4f), 0f) }
+    val seriesPath = remember { Path() }
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Canvas(
@@ -613,24 +623,15 @@ private fun MultiSeriesCanvas(
             val plotHeight = (size.height - topPad - bottomPad).coerceAtLeast(1f)
             val spanMs = (maxTs - minTs).coerceAtLeast(1L).toFloat()
 
-            val steps = 4
-            for (i in 0..steps) {
-                val frac = i / steps.toFloat()
+            yTickLayouts.forEach { (frac, measured) ->
                 val y = topPad + plotHeight * (1f - frac)
                 drawLine(
                     color = gridColor,
                     start = Offset(leftPad, y),
                     end = Offset(leftPad + plotWidth, y),
                     strokeWidth = 1.dp.toPx(),
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f),
+                    pathEffect = gridDashEffect,
                 )
-                val label = if (scaleMode == CompareScaleMode.NORMALIZED) {
-                    "${(frac * 100).roundToInt()}%"
-                } else {
-                    val v = globalMin + (globalMax - globalMin) * frac.toDouble()
-                    CountFormatter.formatCount(v.roundToLong())
-                }
-                val measured = textMeasurer.measure(label, labelStyle)
                 drawText(
                     textLayoutResult = measured,
                     topLeft = Offset(
@@ -640,11 +641,8 @@ private fun MultiSeriesCanvas(
                 )
             }
 
-            val xTicks = listOf(minTs, minTs + (maxTs - minTs) / 2L, maxTs)
-            xTicks.forEachIndexed { idx, ts ->
+            xTickLayouts.forEachIndexed { idx, (ts, measured) ->
                 val x = leftPad + ((ts - minTs) / spanMs) * plotWidth
-                val txt = TimeFormatter.formatTime12h(ts)
-                val measured = textMeasurer.measure(txt, labelStyle)
                 val xPos = when (idx) {
                     0 -> leftPad
                     1 -> (x - measured.size.width / 2f).coerceIn(leftPad, leftPad + plotWidth - measured.size.width)
@@ -655,6 +653,12 @@ private fun MultiSeriesCanvas(
                     topLeft = Offset(xPos, topPad + plotHeight + 6.dp.toPx()),
                 )
             }
+
+            val lineStroke = Stroke(
+                width = 2.4.dp.toPx(),
+                cap = StrokeCap.Round,
+                join = StrokeJoin.Round,
+            )
 
             series.forEach { s ->
                 val counts = s.points.mapNotNull { it.currentCount }
@@ -672,7 +676,7 @@ private fun MultiSeriesCanvas(
                     return topPad + plotHeight * (1f - norm.coerceIn(0f, 1f))
                 }
 
-                val path = Path()
+                seriesPath.reset()
                 var prevX: Float? = null
                 var prevY: Float? = null
 
@@ -680,27 +684,27 @@ private fun MultiSeriesCanvas(
                     val valLong = snap.currentCount ?: return@forEachIndexed
                     val x = leftPad + ((snap.timestampMs - minTs) / spanMs) * plotWidth
                     val y = normalizeY(valLong)
-                    if (idx == 0 || prevX == null || prevY == null) {
-                        path.moveTo(x, y)
+                    val xVal = prevX
+                    val yVal = prevY
+                    if (idx == 0 || xVal == null || yVal == null) {
+                        seriesPath.moveTo(x, y)
                     } else {
-                        path.lineTo(x, prevY!!)
-                        path.lineTo(x, y)
+                        seriesPath.lineTo(x, yVal)
+                        seriesPath.lineTo(x, y)
                     }
                     prevX = x
                     prevY = y
                 }
-                if (prevX != null && prevY != null && prevX!! < leftPad + plotWidth) {
-                    path.lineTo(leftPad + plotWidth, prevY!!)
+                val lastX = prevX
+                val lastY = prevY
+                if (lastX != null && lastY != null && lastX < leftPad + plotWidth) {
+                    seriesPath.lineTo(leftPad + plotWidth, lastY)
                 }
 
                 drawPath(
-                    path = path,
+                    path = seriesPath,
                     color = s.color,
-                    style = Stroke(
-                        width = 2.4.dp.toPx(),
-                        cap = StrokeCap.Round,
-                        join = StrokeJoin.Round,
-                    ),
+                    style = lineStroke,
                 )
 
                 s.points.forEach { snap ->
@@ -722,7 +726,7 @@ private fun MultiSeriesCanvas(
                     start = Offset(x, topPad),
                     end = Offset(x, topPad + plotHeight),
                     strokeWidth = 1.4.dp.toPx(),
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(5f, 4f), 0f),
+                    pathEffect = crosshairDashEffect,
                 )
             }
         }

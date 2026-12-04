@@ -32,10 +32,12 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ListAlt
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.TravelExplore
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -293,7 +295,7 @@ fun VipNumbersOverlay(
                 CenterAlignedTopAppBar(
                     title = {
                         Text(
-                            text = "الأرقام المميزة • $counterTitle",
+                            text = counterTitle,
                             fontWeight = FontWeight.Bold,
                             style = MaterialTheme.typography.titleMedium,
                         )
@@ -305,7 +307,7 @@ fun VipNumbersOverlay(
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "رجوع للعداد",
+                                contentDescription = "رجوع",
                             )
                         }
                     },
@@ -315,8 +317,8 @@ fun VipNumbersOverlay(
                             modifier = Modifier.testTag("vip_spec_reference_button"),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.MenuBook,
-                                contentDescription = "مرجع الوحدات والأنماط",
+                                imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                                contentDescription = "مرجع المواصفة",
                             )
                         }
                     },
@@ -327,16 +329,32 @@ fun VipNumbersOverlay(
             },
             bottomBar = {
                 if (!useRail) {
+                    val acceptedBadge = uiState.analysisResult?.acceptedCount ?: 0
                     NavigationBar {
                         VipTab.entries.forEach { tab ->
                             NavigationBarItem(
                                 selected = uiState.activeTab == tab,
                                 onClick = { vipViewModel.setActiveTab(tab) },
                                 icon = {
-                                    Icon(
-                                        imageVector = tab.iconVector(),
-                                        contentDescription = tab.arabicTitle,
-                                    )
+                                    if (tab == VipTab.REGISTRY && acceptedBadge > 0) {
+                                        BadgedBox(
+                                            badge = {
+                                                Badge {
+                                                    Text(text = if (acceptedBadge > 999) "999+" else acceptedBadge.toString())
+                                                }
+                                            },
+                                        ) {
+                                            Icon(
+                                                imageVector = tab.iconVector(),
+                                                contentDescription = tab.arabicTitle,
+                                            )
+                                        }
+                                    } else {
+                                        Icon(
+                                            imageVector = tab.iconVector(),
+                                            contentDescription = tab.arabicTitle,
+                                        )
+                                    }
                                 },
                                 label = { Text(tab.arabicTitle) },
                                 modifier = Modifier.testTag("vip_tab_${tab.name}"),
@@ -352,16 +370,32 @@ fun VipNumbersOverlay(
                     .padding(innerPadding),
             ) {
                 if (useRail) {
+                    val acceptedBadge = uiState.analysisResult?.acceptedCount ?: 0
                     NavigationRail(modifier = Modifier.fillMaxHeight()) {
                         VipTab.entries.forEach { tab ->
                             NavigationRailItem(
                                 selected = uiState.activeTab == tab,
                                 onClick = { vipViewModel.setActiveTab(tab) },
                                 icon = {
-                                    Icon(
-                                        imageVector = tab.iconVector(),
-                                        contentDescription = tab.arabicTitle,
-                                    )
+                                    if (tab == VipTab.REGISTRY && acceptedBadge > 0) {
+                                        BadgedBox(
+                                            badge = {
+                                                Badge {
+                                                    Text(text = if (acceptedBadge > 999) "999+" else acceptedBadge.toString())
+                                                }
+                                            },
+                                        ) {
+                                            Icon(
+                                                imageVector = tab.iconVector(),
+                                                contentDescription = tab.arabicTitle,
+                                            )
+                                        }
+                                    } else {
+                                        Icon(
+                                            imageVector = tab.iconVector(),
+                                            contentDescription = tab.arabicTitle,
+                                        )
+                                    }
                                 },
                                 label = { Text(tab.arabicTitle) },
                                 modifier = Modifier.testTag("vip_tab_${tab.name}"),
@@ -386,7 +420,7 @@ fun VipNumbersOverlay(
                         AnimatedContent(
                             targetState = uiState.activeTab,
                             transitionSpec = {
-                                fadeIn(tween(120)) togetherWith fadeOut(tween(100))
+                                fadeIn(tween(60)) togetherWith fadeOut(tween(45))
                             },
                             label = "vip_tab_transition",
                         ) { current ->
@@ -400,6 +434,9 @@ fun VipNumbersOverlay(
                                 VipTab.REGISTRY -> RegistryTabScreen(
                                     analysisResult = uiState.analysisResult,
                                     onInspectNumber = { inspectedNumber = it },
+                                    onCopied = { msg ->
+                                        coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
+                                    },
                                 )
 
                                 VipTab.STATS -> StatsTabScreen(

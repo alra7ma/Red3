@@ -5,7 +5,7 @@ enum class ExtractionMode(
     val badge: String,
 ) {
     BATCH28_UPWARD_SCROLL(
-        arabicTitle = "سحب جميع الأرقام تلقائيًا (دفعات ٢٨ رقمًا)",
+        arabicTitle = "بدء الفرز الفوري",
         badge = "دفعات ٢٨",
     ),
 }
@@ -198,12 +198,14 @@ object VipBatchScrollScript {
                 if (html.indexOf('<') === -1) {
                     return '<p>' + html + '</p>';
                 }
-                var safe = html
+                var plain = html
                     .replace(/<svg\b[\s\S]*?<\/svg>/gi, '')
                     .replace(/<!--[\s\S]*?-->/g, '')
                     .replace(/<br\s*\/?>/gi, ' ')
-                    .replace(/<\/?p\b[^>]*>/gi, ' ');
-                return '<p>' + safe + '</p>';
+                    .replace(/<[^>]+>/g, '')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;');
+                return '<p>' + plain + '</p>';
             }
 
             function detectVirtualized() {
@@ -409,24 +411,24 @@ object VipBatchScrollScript {
                     if (attempt === 1 || attempt === 4 || attempt === 9 || attempt === 18) {
                         __scrollOverNumbersUpward();
                     }
-                    if (attempt % 15 === 0 && bridge && bridge.onProgress) {
+                    if (attempt % 20 === 0 && bridge && bridge.onProgress) {
                         bridge.onProgress(
                             1,
                             0,
                             0,
                             0,
                             lastParagraphCount,
-                            'بانتظار تحميل قائمة الأرقام من الموقع…'
+                            'جاري تهيئة القائمة…'
                         );
                     }
-                    await sleepOrWake(25);
+                    await sleepOrWake(16);
                 }
             }
 
             async function waitBatchSettle(prevUniqueCount, scrollInfo) {
                 var atBottom = scrollInfo.targets.some(isNearBottom);
                 if (!atBottom && scrollInfo.moved && !hasActiveNetworkOrLoader()) {
-                    await sleepOrWake(10);
+                    await sleepOrWake(6);
                     collectParagraphs(false);
                     return;
                 }
@@ -434,19 +436,19 @@ object VipBatchScrollScript {
                 var hasGoal = Number(window.__vipTargetCount || 0) > 0;
                 var nearTarget = hasNearTargetTolerance();
                 var maxWaitMs = hasActiveNetworkOrLoader()
-                    ? 1200
+                    ? 1000
                     : (nearTarget && stagnant >= 1
-                        ? 80
+                        ? 60
                         : (hasGoal
-                            ? Math.min(320, 85 + stagnant * 22)
-                            : (stagnant >= 2 ? 55 : 130)));
+                            ? Math.min(260, 65 + stagnant * 18)
+                            : (stagnant >= 2 ? 45 : 100)));
                 var deadline = Date.now() + maxWaitMs;
                 var lastGainSeenAt = 0;
 
                 while (!window.__vipStopRequested && !hasReachedTarget()) {
                     var remaining = deadline - Date.now();
                     if (remaining <= 0) break;
-                    await sleepOrWake(Math.min(25, remaining));
+                    await sleepOrWake(Math.min(16, remaining));
                     collectParagraphs(false);
                     if (hasReachedTarget() || window.__vipStopRequested) return;
 
@@ -457,11 +459,11 @@ object VipBatchScrollScript {
                     if (gained > 0) {
                         if (lastGainSeenAt === 0) {
                             lastGainSeenAt = Date.now();
-                        } else if ((Date.now() - lastGainSeenAt) >= 24 && !hasActiveNetworkOrLoader()) {
+                        } else if ((Date.now() - lastGainSeenAt) >= 18 && !hasActiveNetworkOrLoader()) {
                             return;
                         }
-                    } else if (hasActiveNetworkOrLoader() && remaining < 90) {
-                        deadline = Math.min(deadline + 360, Date.now() + 850);
+                    } else if (hasActiveNetworkOrLoader() && remaining < 80) {
+                        deadline = Math.min(deadline + 320, Date.now() + 750);
                     }
                 }
             }
@@ -471,8 +473,8 @@ object VipBatchScrollScript {
                 if (bridge && bridge.onProgress) {
                     var activeTarget = Number(window.__vipTargetCount || 0);
                     var statusMsg = activeTarget > 0
-                        ? ('الدفعة ' + batch + ' • سحبة ' + scrollCount + ' • تم رصد ' + uniqueNumbers.size + ' / ' + activeTarget + ' رقمًا')
-                        : ('الدفعة ' + batch + ' • سحبة ' + scrollCount + ' (ثبات ' + stagnant + '/' + stagnantLimit + ') • تم رصد ' + uniqueNumbers.size + ' رقمًا');
+                        ? ('تم رصد ' + uniqueNumbers.size + ' / ' + activeTarget)
+                        : ('تم رصد ' + uniqueNumbers.size + ' • ثبات ' + stagnant + '/' + stagnantLimit);
                     bridge.onProgress(
                         batch,
                         scrollCount,
@@ -585,7 +587,7 @@ object VipBatchScrollScript {
                         if (hasTargetGoal() || stagnant > 0 || scrollCount % 2 === 1 || uniqueNumbers.size - before >= batchSize) {
                             reportProgress(batch);
                         }
-                        if (hasNearTargetTolerance() && stagnant >= 3 && !hasActiveNetworkOrLoader()) {
+                        if (hasNearTargetTolerance() && stagnant >= 2 && !hasActiveNetworkOrLoader()) {
                             break;
                         }
                         if (scrollCount >= 5000) break;

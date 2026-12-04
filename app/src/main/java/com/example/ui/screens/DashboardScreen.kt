@@ -103,8 +103,10 @@ import com.example.ui.MonitorUiState
 import com.example.ui.components.SnapshotRowCard
 import com.example.ui.components.TelemetrySparklineCard
 import com.example.ui.screens.settings.iconVector
+import com.example.ui.theme.GeminiCosmicDark
+import com.example.ui.theme.GeminiSapphire
+import com.example.ui.theme.GeminiViolet
 import com.example.ui.theme.JetBrainsMonoFamily
-import com.example.ui.theme.ObsidianBg
 import com.example.ui.theme.SignalAmber
 import com.example.ui.theme.SignalEmerald
 import com.example.util.CountFormatter
@@ -168,21 +170,16 @@ fun DashboardScreen(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        if (!hasNotificationPermission) {
+        if (!hasNotificationPermission || !isIgnoringBatteryOptimizations || !isBackgroundDataUnrestricted) {
             item {
-                NotificationPermissionBanner(onRequestPermission = onRequestNotificationPermission)
-            }
-        }
-
-        if (!isIgnoringBatteryOptimizations) {
-            item {
-                BatteryOptimizationBanner(onRequest = onRequestIgnoreBatteryOptimizations)
-            }
-        }
-
-        if (!isBackgroundDataUnrestricted) {
-            item {
-                UnrestrictedDataBanner(onRequest = onRequestUnrestrictedData)
+                SystemPermissionsStrip(
+                    hasNotificationPermission = hasNotificationPermission,
+                    isIgnoringBatteryOptimizations = isIgnoringBatteryOptimizations,
+                    isBackgroundDataUnrestricted = isBackgroundDataUnrestricted,
+                    onRequestNotificationPermission = onRequestNotificationPermission,
+                    onRequestIgnoreBatteryOptimizations = onRequestIgnoreBatteryOptimizations,
+                    onRequestUnrestrictedData = onRequestUnrestrictedData,
+                )
             }
         }
 
@@ -314,18 +311,18 @@ fun DashboardScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(20.dp),
+                            .padding(16.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Text(
                             text = stringResource(R.string.empty_history_title),
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
                         )
-                        Spacer(modifier = Modifier.height(6.dp))
+                        Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = stringResource(R.string.empty_history_tip),
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -355,136 +352,90 @@ private fun computeRatePerMinute(points: List<MonitorSnapshotEntity>): Double? {
     return if (minutes > 0.0) diff.toDouble() / minutes else null
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun NotificationPermissionBanner(onRequestPermission: () -> Unit) {
-    Card(
+private fun SystemPermissionsStrip(
+    hasNotificationPermission: Boolean,
+    isIgnoringBatteryOptimizations: Boolean,
+    isBackgroundDataUnrestricted: Boolean,
+    onRequestNotificationPermission: () -> Unit,
+    onRequestIgnoreBatteryOptimizations: () -> Unit,
+    onRequestUnrestrictedData: () -> Unit,
+) {
+    Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer,
-        ),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)),
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Icon(
-                imageVector = Icons.Filled.NotificationsActive,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier.size(28.dp),
+            Text(
+                text = "صلاحيات مطلوبة للتشغيل السريع",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
             )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.perm_notif_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                )
-                Text(
-                    text = stringResource(R.string.perm_notif_desc),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
-                )
-            }
-            Button(
-                onClick = onRequestPermission,
-                modifier = Modifier.testTag("grant_notifications_button"),
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Text(text = stringResource(R.string.perm_notif_action))
-            }
-        }
-    }
-}
-
-@Composable
-private fun BatteryOptimizationBanner(onRequest: () -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-        ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Filled.BatteryChargingFull,
-                contentDescription = null,
-                tint = SignalEmerald,
-                modifier = Modifier.size(28.dp),
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.perm_battery_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    text = stringResource(R.string.perm_battery_desc),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            FilledTonalButton(
-                onClick = onRequest,
-                modifier = Modifier.testTag("grant_battery_unrestricted_button"),
-            ) {
-                Text(text = stringResource(R.string.perm_battery_action))
-            }
-        }
-    }
-}
-
-@Composable
-private fun UnrestrictedDataBanner(onRequest: () -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-        ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Filled.DataSaverOff,
-                contentDescription = null,
-                tint = SignalAmber,
-                modifier = Modifier.size(28.dp),
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.perm_data_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    text = stringResource(R.string.perm_data_desc),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            FilledTonalButton(
-                onClick = onRequest,
-                modifier = Modifier.testTag("grant_data_unrestricted_button"),
-            ) {
-                Text(text = stringResource(R.string.perm_data_action))
+                if (!hasNotificationPermission) {
+                    Button(
+                        onClick = onRequestNotificationPermission,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier
+                            .height(40.dp)
+                            .testTag("grant_notifications_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.NotificationsActive,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(text = "الإشعارات", style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+                if (!isIgnoringBatteryOptimizations) {
+                    FilledTonalButton(
+                        onClick = onRequestIgnoreBatteryOptimizations,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier
+                            .height(40.dp)
+                            .testTag("grant_battery_unrestricted_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.BatteryChargingFull,
+                            contentDescription = null,
+                            tint = SignalEmerald,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(text = "البطارية", style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+                if (!isBackgroundDataUnrestricted) {
+                    FilledTonalButton(
+                        onClick = onRequestUnrestrictedData,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier
+                            .height(40.dp)
+                            .testTag("grant_data_unrestricted_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.DataSaverOff,
+                            contentDescription = null,
+                            tint = SignalAmber,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(text = "البيانات", style = MaterialTheme.typography.labelMedium)
+                    }
+                }
             }
         }
     }
@@ -626,11 +577,24 @@ private fun HeroCounterCard(
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.extraLarge,
-        colors = CardDefaults.cardColors(containerColor = ObsidianBg),
+        colors = CardDefaults.cardColors(containerColor = GeminiCosmicDark),
         border = BorderStroke(
             width = 1.dp,
-            color = if (isMonitoringActive) accentColor.copy(alpha = 0.65f)
-            else Color.White.copy(alpha = 0.14f),
+            brush = if (isMonitoringActive) {
+                Brush.linearGradient(
+                    colors = listOf(
+                        SignalEmerald.copy(alpha = 0.7f),
+                        GeminiSapphire.copy(alpha = 0.6f),
+                    )
+                )
+            } else {
+                Brush.linearGradient(
+                    colors = listOf(
+                        GeminiSapphire.copy(alpha = 0.42f),
+                        GeminiViolet.copy(alpha = 0.36f),
+                    )
+                )
+            },
         ),
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
@@ -640,17 +604,17 @@ private fun HeroCounterCard(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .matchParentSize()
-                    .alpha(0.28f),
+                    .alpha(0.24f),
             )
             Box(
                 modifier = Modifier
                     .matchParentSize()
                     .background(
-                        Brush.verticalGradient(
+                        Brush.linearGradient(
                             colors = listOf(
-                                accentColor.copy(alpha = 0.14f),
-                                Color(0xD8101116),
-                                Color(0xF0101116),
+                                accentColor.copy(alpha = 0.22f),
+                                GeminiSapphire.copy(alpha = 0.14f),
+                                Color(0xEB0A0D16),
                             )
                         )
                     )
@@ -827,8 +791,8 @@ private fun HeroCounterCard(
                     AnimatedContent(
                         targetState = formattedHeroValue,
                         transitionSpec = {
-                            (slideInVertically(tween(260)) { -it / 2 } + fadeIn(tween(220)))
-                                .togetherWith(slideOutVertically(tween(220)) { it / 2 } + fadeOut(tween(180)))
+                            (slideInVertically(tween(110)) { -it / 2 } + fadeIn(tween(95)))
+                                .togetherWith(slideOutVertically(tween(90)) { it / 2 } + fadeOut(tween(75)))
                         },
                         label = "counterNumberRoll",
                         modifier = Modifier.align(Alignment.CenterVertically),
@@ -970,21 +934,6 @@ private fun HeroCounterCard(
                                 color = if (isFloatingActive) SignalEmerald else Color(0xFFD0D5E0),
                             )
                         }
-                    }
-
-                    Surface(
-                        shape = MaterialTheme.shapes.small,
-                        color = Color.White.copy(alpha = 0.06f),
-                    ) {
-                        Text(
-                            text = stringResource(
-                                R.string.hero_alert_threshold_chip,
-                                CountFormatter.formatCount(minAlertDelta),
-                            ),
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFFB8BECC),
-                        )
                     }
                 }
 
@@ -1138,11 +1087,17 @@ private fun HeroCounterCard(
                         onClick = onOpenVipNumbers,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(48.dp)
+                            .height(50.dp)
+                            .clip(MaterialTheme.shapes.medium)
+                            .background(
+                                Brush.linearGradient(
+                                    colors = listOf(GeminiSapphire, GeminiViolet)
+                                )
+                            )
                             .testTag("hero_vip_numbers_button"),
                         shape = MaterialTheme.shapes.medium,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFFB71C1C),
+                            containerColor = Color.Transparent,
                             contentColor = Color.White,
                         ),
                     ) {

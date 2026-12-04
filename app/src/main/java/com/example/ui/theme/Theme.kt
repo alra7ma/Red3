@@ -82,7 +82,7 @@ fun RedCounterTheme(
 ) {
     val animatedAccent by animateColorAsState(
         targetValue = accentColor,
-        animationSpec = tween(durationMillis = 360),
+        animationSpec = tween(durationMillis = 140),
         label = "theme_accent",
     )
 

@@ -289,14 +289,9 @@ fun SpecReferenceBottomSheet(onDismiss: () -> Unit) {
         ) {
             item {
                 Text(
-                    text = "المرجع التنفيذي الكامل (٩٨ وحدة + ٧ أنماط)",
+                    text = "المرجع التنفيذي (٩٨ وحدة + ٧ أنماط)",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    text = "يُستخرج كل رقم نصيًا بطول ١١ خانة تبدأ بـ 010 من وسوم <p> فقط دون تعديل أو حذف أصفار.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
 
@@ -427,21 +422,16 @@ fun SourceAuditBottomSheet(
         ) {
             item {
                 Text(
-                    text = "تدقيق مصدر <p> (${records.size} فقرة مطابقة من $totalParagraphsScanned)",
+                    text = "تدقيق المصدر (${records.size} / $totalParagraphsScanned)",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    text = "يعرض نص وسوم <p> المنظّف والأرقام الحرفية المستخرجة منها فقط.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
 
             if (records.isEmpty()) {
                 item {
                     Text(
-                        text = "لا توجد سجلات فقرات <p> للعرض بعد.",
+                        text = "لا توجد سجلات بعد.",
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.padding(vertical = 20.dp),
                     )

@@ -25,7 +25,7 @@ object SpecAnalyzer {
         val extraction = HtmlParagraphExtractor.extract(rawHtml)
         val unique = extraction.uniqueNumbers
         if (unique.size < 180) {
-            return@coroutineScope analyzeExtraction(extraction)
+            return@coroutineScope analyzeExtraction(extraction, includeMarkdown = false)
         }
         val workerCount = Runtime.getRuntime().availableProcessors().coerceIn(2, 6)
         val chunkSize = (unique.size + workerCount - 1) / workerCount
@@ -38,7 +38,7 @@ object SpecAnalyzer {
             }
         }.awaitAll().flatten()
 
-        finalizeAnalysis(extraction, baseAnalyzed)
+        finalizeAnalysis(extraction, baseAnalyzed, includeMarkdown = false)
     }
 
     fun analyzeSingleNumber(rawInput: String): AnalyzedNumber? {
@@ -89,17 +89,21 @@ object SpecAnalyzer {
         }
     }
 
-    fun analyzeExtraction(extraction: HtmlParagraphExtractionResult): VipAnalysisResult {
+    fun analyzeExtraction(
+        extraction: HtmlParagraphExtractionResult,
+        includeMarkdown: Boolean = true,
+    ): VipAnalysisResult {
         val baseAnalyzed = extraction.uniqueNumbers.map { num ->
             val firstIdx = extraction.firstOccurrenceIndexByNumber[num] ?: 0
             analyzeSingleString(num, firstIdx)
         }
-        return finalizeAnalysis(extraction, baseAnalyzed)
+        return finalizeAnalysis(extraction, baseAnalyzed, includeMarkdown = includeMarkdown)
     }
 
     private fun finalizeAnalysis(
         extraction: HtmlParagraphExtractionResult,
         baseAnalyzed: List<AnalyzedNumber>,
+        includeMarkdown: Boolean = true,
     ): VipAnalysisResult {
         // Section 8: Group 4 applies strictly to ACCEPTED unique numbers (Groups 1–3 combined)
         val acceptedUniqueNumbers = baseAnalyzed.asSequence()
@@ -233,7 +237,11 @@ object SpecAnalyzer {
             acceptedCount = acceptedCount,
             rejectedCount = rejectedCount,
         )
-        return prelim.copy(markdownReport = SpecReportFormatter.formatMarkdown(prelim))
+        return if (includeMarkdown) {
+            prelim.copy(markdownReport = SpecReportFormatter.formatMarkdown(prelim))
+        } else {
+            prelim
+        }
     }
 
     internal fun analyzeSingleString(number: String, firstOccurrenceIndex: Int): AnalyzedNumber {

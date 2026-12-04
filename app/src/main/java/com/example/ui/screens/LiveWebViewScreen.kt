@@ -311,8 +311,8 @@ fun LiveWebViewScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     val modeLabel = when (monitorPreset) {
-                        MonitorPreset.VODAFONE_RED -> "الوضع الأساسي: مراقبة أرقام فودافون ريد"
-                        MonitorPreset.VODAFONE_FLEX -> "الوضع: مراقبة أرقام فودافون فليكس"
+                        MonitorPreset.VODAFONE_RED -> "فودافون ريد"
+                        MonitorPreset.VODAFONE_FLEX -> "فودافون فليكس"
                         MonitorPreset.CUSTOM -> if (customCssSelector.isNotBlank()) {
                             stringResource(R.string.mode_locked_label)
                         } else {
@@ -449,7 +449,7 @@ fun LiveWebViewScreen(
                     ) {
                         Text(
                             text = if (autoEnablePickerOnLoad && !pickerMode) {
-                                "الخطوة ٢ من ٢: بعد اكتمال تحميل الصفحة، المس العداد المطلوب مباشرة لتحديده."
+                                "المس العداد على الصفحة"
                             } else {
                                 stringResource(R.string.picker_instruction)
                             },
@@ -487,11 +487,11 @@ fun LiveWebViewScreen(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = if (detectedRawText.isNotBlank()) {
-                            "العداد المكتشف: \"$detectedRawText\""
+                            "العداد: \"$detectedRawText\""
                         } else if (isCustomMode) {
-                            "مرّر للوصول إلى العداد ثم اضغط «اكتشاف العداد» أو «تحديد يدوي»"
+                            "اختر «تحديد يدوي» ثم المس العداد"
                         } else {
-                            "جاري قراءة العداد المراقب من الصفحة…"
+                            "جاري القراءة…"
                         },
                         style = MaterialTheme.typography.labelSmall,
                         maxLines = 1,

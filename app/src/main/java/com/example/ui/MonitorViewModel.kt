@@ -103,11 +103,13 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
 
     fun startMonitoring() {
         val showNotif = uiState.value.prefs.showPersistentNotification
+        repository.setServiceRunning(true)
         RedMonitorService.start(app, showNotif)
-        _messages.tryEmit("تم تفعيل المراقبة المستمرة في الخلفية")
+        _messages.tryEmit("تم تفعيل المراقبة")
     }
 
     fun stopMonitoring() {
+        repository.setServiceRunning(false)
         RedMonitorService.cancelWatchdog(app)
         RedMonitorService.stop(app)
         viewModelScope.launch {
@@ -217,12 +219,12 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun selectCounter(counterKey: String) {
+        val chosenTitle = uiState.value.counters.firstOrNull { it.key == counterKey }?.title
         viewModelScope.launch {
             repository.selectCounter(counterKey)
-            val chosen = repository.getCountersSnapshot().firstOrNull { it.key == counterKey }
-            if (chosen != null) {
-                _messages.tryEmit("تم التبديل إلى: ${chosen.title}")
-            }
+        }
+        if (chosenTitle != null) {
+            _messages.tryEmit("العداد النشط: $chosenTitle")
         }
     }
 

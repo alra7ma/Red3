@@ -126,7 +126,10 @@ fun OnboardingDialog(
 
                 AnimatedContent(
                     targetState = currentIndex,
-                    transitionSpec = { fadeIn() togetherWith fadeOut() },
+                    transitionSpec = {
+                        fadeIn(androidx.compose.animation.core.tween(120)) togetherWith
+                            fadeOut(androidx.compose.animation.core.tween(100))
+                    },
                     label = "onboarding_step",
                 ) { idx ->
                     val activeStep = steps[idx]
@@ -136,17 +139,25 @@ fun OnboardingDialog(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(76.dp)
+                                .size(82.dp)
                                 .clip(CircleShape)
-                                .background(activeStep.accent.copy(alpha = 0.14f)),
+                                .background(activeStep.accent.copy(alpha = 0.10f)),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(
-                                imageVector = activeStep.icon,
-                                contentDescription = null,
-                                tint = activeStep.accent,
-                                modifier = Modifier.size(38.dp),
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(62.dp)
+                                    .clip(CircleShape)
+                                    .background(activeStep.accent.copy(alpha = 0.18f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = activeStep.icon,
+                                    contentDescription = null,
+                                    tint = activeStep.accent,
+                                    modifier = Modifier.size(32.dp),
+                                )
+                            }
                         }
                         Spacer(modifier = Modifier.height(20.dp))
                         Text(
