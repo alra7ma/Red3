@@ -63,11 +63,18 @@ import com.example.data.parser.CounterTextParser
 import com.example.data.web.VodafoneCounterScript
 import com.example.data.web.WebResourceBlocker
 import com.example.model.MonitorPreset
+import com.example.ui.theme.GeminiViolet
 import com.example.ui.theme.JetBrainsMonoFamily
+import com.example.ui.theme.SignalAmber
 import com.example.ui.theme.SignalEmerald
 import com.example.util.CountFormatter
+import com.example.vip.ClassificationGroup
+import com.example.vip.SpecAnalyzer
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 
 private class PickerJsBridge(
@@ -105,10 +112,14 @@ fun LiveWebViewScreen(
     var lastSyncAtMs by remember { mutableStateOf(0L) }
     var webViewGeneration by remember { mutableIntStateOf(0) }
     var webViewAlive by remember(webViewGeneration) { mutableStateOf(true) }
+    var vipHighlightEnabled by remember { mutableStateOf(false) }
+    var highlightedVipCount by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(monitorPreset, targetUrl) {
         isLoading = true
         pickerMode = false
+        vipHighlightEnabled = false
+        highlightedVipCount = 0
         detectedRawText = ""
         detectedCount = null
         detectedSelector = ""
@@ -199,6 +210,76 @@ fun LiveWebViewScreen(
         }
     }
 
+    fun runVipPageHighlighter(enable: Boolean) {
+        if (!webViewAlive) return
+        if (!enable) {
+            highlightedVipCount = 0
+            runCatching {
+                webView.evaluateJavascript(VodafoneCounterScript.buildClearVipHighlightsJs(), null)
+            }
+            return
+        }
+        runCatching {
+            webView.evaluateJavascript(VodafoneCounterScript.buildCollectParagraphsForVipJs()) { rawJson ->
+                if (!webViewAlive || rawJson == null || rawJson == "null") return@evaluateJavascript
+                scope.launch {
+                    val payload = withContext(Dispatchers.Default) {
+                        runCatching {
+                            val unquoted = JSONObject("{\"v\":$rawJson}").getString("v")
+                            val arr = JSONArray(unquoted)
+                            val applyArr = JSONArray()
+                            val re = Regex("""010(?:[-.\s\u00A0]*\d){8}""")
+                            for (i in 0 until arr.length()) {
+                                val obj = arr.optJSONObject(i) ?: continue
+                                val idx = obj.optInt("idx", -1)
+                                val txt = obj.optString("text", "")
+                                if (idx < 0 || txt.isBlank()) continue
+                                val matchedNums = re.findAll(txt).map { m ->
+                                    m.value.filter { it in '0'..'9' }
+                                }.filter { it.length == 11 && it.startsWith("010") }.toList()
+                                if (matchedNums.isEmpty()) continue
+                                var bestGroup: ClassificationGroup? = null
+                                var bestRuleCode = ""
+                                for (num in matchedNums) {
+                                    val analyzed = SpecAnalyzer.analyzeSingleNumber(num) ?: continue
+                                    if (analyzed.isAccepted) {
+                                        if (bestGroup == null || analyzed.primaryGroup.ordinal < bestGroup.ordinal) {
+                                            bestGroup = analyzed.primaryGroup
+                                            bestRuleCode = analyzed.primaryRule?.code.orEmpty()
+                                        }
+                                    }
+                                }
+                                if (bestGroup != null && bestGroup != ClassificationGroup.NONE) {
+                                    val (color, bg, label) = when (bestGroup) {
+                                        ClassificationGroup.GROUP_1 -> Triple("#FFB300", "rgba(255, 179, 0, 0.14)", "💎 م١ • $bestRuleCode")
+                                        ClassificationGroup.GROUP_2 -> Triple("#1A73E8", "rgba(26, 115, 232, 0.12)", "★ م٢ • $bestRuleCode")
+                                        ClassificationGroup.GROUP_3 -> Triple("#7C4DFF", "rgba(124, 77, 255, 0.12)", "◆ م٣ • $bestRuleCode")
+                                        else -> continue
+                                    }
+                                    applyArr.put(
+                                        JSONObject()
+                                            .put("idx", idx)
+                                            .put("color", color)
+                                            .put("bg", bg)
+                                            .put("label", label)
+                                    )
+                                }
+                            }
+                            applyArr.toString() to applyArr.length()
+                        }.getOrNull()
+                    }
+                    if (payload != null && webViewAlive && vipHighlightEnabled) {
+                        highlightedVipCount = payload.second
+                        webView.evaluateJavascript(
+                            VodafoneCounterScript.buildApplyVipHighlightsJs(payload.first),
+                            null,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
     DisposableEffect(webView, targetUrl) {
         webViewAlive = true
         containerLayout.removeAllViews()
@@ -252,14 +333,19 @@ fun LiveWebViewScreen(
                         delay(1500L)
                         ticks += 1
                         if (!webViewAlive || pickerMode || isLoading) continue
+                        if (vipHighlightEnabled) {
+                            runVipPageHighlighter(true)
+                        }
                         val shouldPoll = detectedCount == null || isCustomMode
-                        if (!shouldPoll && ticks >= 5) break
-                        val selectorToWatch = customCssSelector.ifBlank { detectedSelector }
-                        runInspectAndHighlight(
-                            activeSelector = selectorToWatch,
-                            forceSyncReading = false,
-                            highlightElement = ticks == 1 || detectedCount == null,
-                        )
+                        if (!shouldPoll && ticks >= 5 && !vipHighlightEnabled) break
+                        if (shouldPoll || ticks < 5) {
+                            val selectorToWatch = customCssSelector.ifBlank { detectedSelector }
+                            runInspectAndHighlight(
+                                activeSelector = selectorToWatch,
+                                forceSyncReading = false,
+                                highlightElement = ticks == 1 || detectedCount == null,
+                            )
+                        }
                     }
                 }
             }
@@ -397,6 +483,41 @@ fun LiveWebViewScreen(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
+                    }
+
+                    if (!isCustomMode) {
+                        FilledTonalButton(
+                            onClick = {
+                                val next = !vipHighlightEnabled
+                                vipHighlightEnabled = next
+                                runVipPageHighlighter(next)
+                            },
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("webview_vip_highlight_button"),
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = if (vipHighlightEnabled) GeminiViolet else MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = if (vipHighlightEnabled) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onSecondaryContainer,
+                            ),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.AutoAwesome,
+                                contentDescription = "تمييز الأرقام المميزة",
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = if (vipHighlightEnabled && highlightedVipCount > 0) {
+                                    "VIP ($highlightedVipCount)"
+                                } else if (vipHighlightEnabled) {
+                                    "تمييز نشط"
+                                } else {
+                                    "تمييز VIP"
+                                },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
 
                     if (isCustomMode) {

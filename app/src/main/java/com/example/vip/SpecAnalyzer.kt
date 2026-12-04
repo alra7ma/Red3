@@ -21,23 +21,65 @@ object SpecAnalyzer {
         return analyzeExtraction(extraction)
     }
 
-    suspend fun analyzeHtmlFast(rawHtml: String): VipAnalysisResult = coroutineScope {
+    suspend fun analyzeHtmlFast(
+        rawHtml: String,
+        onProgress: ((VipAnalysisTelemetry) -> Unit)? = null,
+    ): VipAnalysisResult = coroutineScope {
+        val startMs = System.currentTimeMillis()
         val extraction = HtmlParagraphExtractor.extract(rawHtml)
         val unique = extraction.uniqueNumbers
-        if (unique.size < 180) {
+        val total = unique.size
+        if (total == 0) {
+            onProgress?.invoke(VipAnalysisTelemetry(0, 0, 0, 0L))
             return@coroutineScope analyzeExtraction(extraction, includeMarkdown = false)
         }
+        onProgress?.invoke(VipAnalysisTelemetry(0, total, 0, 0L))
+
+        if (total < 48) {
+            val res = analyzeExtraction(extraction, includeMarkdown = false)
+            val elapsed = (System.currentTimeMillis() - startMs).coerceAtLeast(1L)
+            val rate = ((total * 1000L) / elapsed).toInt()
+            onProgress?.invoke(VipAnalysisTelemetry(total, total, rate, 0L))
+            return@coroutineScope res
+        }
+
         val workerCount = Runtime.getRuntime().availableProcessors().coerceIn(2, 6)
-        val chunkSize = (unique.size + workerCount - 1) / workerCount
-        val baseAnalyzed = unique.chunked(chunkSize).map { chunk ->
+        val microBatchSize = (total / (workerCount * 4)).coerceIn(24, 120)
+        val completed = java.util.concurrent.atomic.AtomicInteger(0)
+        val chunks = unique.chunked(microBatchSize)
+        val workerBuckets = List(workerCount) { mutableListOf<List<String>>() }
+        chunks.forEachIndexed { idx, chunk ->
+            workerBuckets[idx % workerCount].add(chunk)
+        }
+
+        val analyzedParts = workerBuckets.map { bucket ->
             async(Dispatchers.Default) {
-                chunk.map { num ->
-                    val firstIdx = extraction.firstOccurrenceIndexByNumber[num] ?: 0
-                    analyzeSingleString(num, firstIdx)
+                val out = ArrayList<AnalyzedNumber>(bucket.sumOf { it.size })
+                for (subChunk in bucket) {
+                    for (num in subChunk) {
+                        val firstIdx = extraction.firstOccurrenceIndexByNumber[num] ?: 0
+                        out.add(analyzeSingleString(num, firstIdx))
+                    }
+                    val done = completed.addAndGet(subChunk.size).coerceAtMost(total)
+                    val elapsedMs = (System.currentTimeMillis() - startMs).coerceAtLeast(1L)
+                    val itemsPerSec = ((done * 1000L) / elapsedMs).toInt()
+                    val remaining = (total - done).coerceAtLeast(0)
+                    val etaMs = if (itemsPerSec > 0) (remaining * 1000L) / itemsPerSec else 0L
+                    onProgress?.invoke(
+                        VipAnalysisTelemetry(
+                            analyzedCount = done,
+                            totalCount = total,
+                            itemsPerSecond = itemsPerSec,
+                            estimatedRemainingMs = etaMs,
+                        )
+                    )
                 }
+                out
             }
         }.awaitAll().flatten()
 
+        // Preserve exact original encounter order by firstOccurrenceIndex
+        val baseAnalyzed = analyzedParts.sortedBy { it.firstOccurrenceIndex }
         finalizeAnalysis(extraction, baseAnalyzed, includeMarkdown = false)
     }
 

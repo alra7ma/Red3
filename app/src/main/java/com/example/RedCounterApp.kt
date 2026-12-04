@@ -39,6 +39,10 @@ class AppContainer(context: Context) {
         WebViewCounterFetcher(appContext)
     }
 
+    val vipRunArchiveStore: com.example.vip.VipRunArchiveStore by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        com.example.vip.VipRunArchiveStore(appContext)
+    }
+
     val repository: MonitorRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         MonitorRepository(
             snapshotDao = database.monitorSnapshotDao(),
@@ -47,6 +51,7 @@ class AppContainer(context: Context) {
             notificationHelper = notificationHelper,
             customCounterDao = database.customCounterDao(),
             sniperAlarmController = sniperAlarmController,
+            vipRunArchiveStore = vipRunArchiveStore,
             onStateChanged = {
                 CounterWidgetUpdater.enqueueRefresh(appContext)
                 MonitorQuickTileService.requestRefresh(appContext)

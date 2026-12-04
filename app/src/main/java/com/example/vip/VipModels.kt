@@ -210,6 +210,16 @@ data class VipExtractionProgress(
     val errorText: String? = null,
 )
 
+data class VipAnalysisTelemetry(
+    val analyzedCount: Int = 0,
+    val totalCount: Int = 0,
+    val itemsPerSecond: Int = 0,
+    val estimatedRemainingMs: Long = 0L,
+) {
+    val fraction: Float
+        get() = if (totalCount <= 0) 0f else (analyzedCount.toFloat() / totalCount.toFloat()).coerceIn(0f, 1f)
+}
+
 enum class VipTab(val arabicTitle: String) {
     EXTRACT("الاستخراج"),
     REGISTRY("السجل"),

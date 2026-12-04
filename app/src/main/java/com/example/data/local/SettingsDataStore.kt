@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.model.AppThemeMode
+import com.example.model.AppThemePalette
 import com.example.model.ChangeDirection
 import com.example.model.CheckoutAutofillProfile
 import com.example.model.CounterCategory
@@ -67,6 +68,9 @@ class SettingsDataStore(private val context: Context) {
         val ALERT_TONE_URI = stringPreferencesKey("alert_tone_uri")
         val ALERT_TONE_TITLE = stringPreferencesKey("alert_tone_title")
         val THEME_MODE = stringPreferencesKey("theme_mode")
+        val THEME_PALETTE = stringPreferencesKey("theme_palette")
+        val AUTO_VIP_SNAPSHOT_ON_DROP = booleanPreferencesKey("auto_vip_snapshot_on_drop")
+        val ALERTS_SNOOZED_UNTIL_MS = longPreferencesKey("alerts_snoozed_until_ms")
         val SHOW_PERSISTENT_NOTIFICATION = booleanPreferencesKey("show_persistent_notification")
         val MONITORING_ENABLED = booleanPreferencesKey("monitoring_enabled")
         val LEGACY_CUSTOM_MIGRATED = booleanPreferencesKey("legacy_custom_migrated")
@@ -162,6 +166,11 @@ class SettingsDataStore(private val context: Context) {
             themeMode = prefs[Keys.THEME_MODE]?.let {
                 runCatching { AppThemeMode.valueOf(it) }.getOrNull()
             } ?: AppThemeMode.SYSTEM,
+            themePalette = prefs[Keys.THEME_PALETTE]?.let {
+                runCatching { AppThemePalette.valueOf(it) }.getOrNull()
+            } ?: AppThemePalette.GEMINI_SAPPHIRE,
+            autoVipSnapshotOnDropEnabled = prefs[Keys.AUTO_VIP_SNAPSHOT_ON_DROP] ?: false,
+            alertsSnoozedUntilMs = prefs[Keys.ALERTS_SNOOZED_UNTIL_MS] ?: 0L,
             showPersistentNotification = prefs[Keys.SHOW_PERSISTENT_NOTIFICATION] ?: true,
             isMonitoringEnabled = prefs[Keys.MONITORING_ENABLED] ?: false,
             lastKnownCount = stats.lastKnownCount,
@@ -171,6 +180,7 @@ class SettingsDataStore(private val context: Context) {
             lastRawText = stats.lastRawText,
             lastExtractionSource = stats.lastExtractionSource,
             lastCheckTimestampMs = stats.lastCheckTimestampMs,
+            lastChangedTimestampMs = stats.lastChangedTimestampMs,
             lastErrorMessage = stats.lastErrorMessage,
             totalChecksCount = stats.totalChecksCount,
             increaseAlertsCount = stats.increaseAlertsCount,
@@ -212,6 +222,9 @@ class SettingsDataStore(private val context: Context) {
             lastExtractionSource = prefs[stringStatKey(counterKey, "last_source")]
                 ?: if (isRed) (prefs[Keys.LAST_SOURCE] ?: "") else "",
             lastCheckTimestampMs = prefs[longStatKey(counterKey, "last_check_ms")]
+                ?: if (isRed) prefs[Keys.LAST_CHECK_MS] else null,
+            lastChangedTimestampMs = prefs[longStatKey(counterKey, "last_changed_ms")]
+                ?: prefs[longStatKey(counterKey, "last_check_ms")]
                 ?: if (isRed) prefs[Keys.LAST_CHECK_MS] else null,
             lastAlertTimestampMs = prefs[longStatKey(counterKey, "last_alert_ms")],
             lastErrorMessage = prefs[stringStatKey(counterKey, "last_error")]
@@ -684,6 +697,8 @@ class SettingsDataStore(private val context: Context) {
             prefs[Keys.SHOW_PERSISTENT_NOTIFICATION] = payload.showPersistentNotification
             prefs[Keys.AUTO_LOCK_CHECKOUT_ON_BG] = payload.autoLockCheckoutOnBackground
             prefs[Keys.THEME_MODE] = payload.themeMode.name
+            prefs[Keys.THEME_PALETTE] = payload.themePalette.name
+            prefs[Keys.AUTO_VIP_SNAPSHOT_ON_DROP] = payload.autoVipSnapshotOnDropEnabled
 
             val mergedRules = readSniperRules(prefs).toMutableMap()
             mergedRules.putAll(payload.sniperRules)
@@ -739,6 +754,18 @@ class SettingsDataStore(private val context: Context) {
         context.monitorDataStore.edit { it[Keys.THEME_MODE] = mode.name }
     }
 
+    suspend fun setThemePalette(palette: AppThemePalette) {
+        context.monitorDataStore.edit { it[Keys.THEME_PALETTE] = palette.name }
+    }
+
+    suspend fun setAutoVipSnapshotOnDropEnabled(enabled: Boolean) {
+        context.monitorDataStore.edit { it[Keys.AUTO_VIP_SNAPSHOT_ON_DROP] = enabled }
+    }
+
+    suspend fun setAlertsSnoozedUntilMs(untilMs: Long) {
+        context.monitorDataStore.edit { it[Keys.ALERTS_SNOOZED_UNTIL_MS] = untilMs }
+    }
+
     suspend fun setShowPersistentNotification(enabled: Boolean) {
         context.monitorDataStore.edit { it[Keys.SHOW_PERSISTENT_NOTIFICATION] = enabled }
     }
@@ -788,6 +815,11 @@ class SettingsDataStore(private val context: Context) {
             prefs[stringStatKey(counterKey, "last_raw_text")] = rawText
             prefs[stringStatKey(counterKey, "last_source")] = source
             prefs[longStatKey(counterKey, "last_check_ms")] = timestampMs
+            if (direction != ChangeDirection.UNCHANGED ||
+                prefs[longStatKey(counterKey, "last_changed_ms")] == null
+            ) {
+                prefs[longStatKey(counterKey, "last_changed_ms")] = timestampMs
+            }
             prefs.remove(stringStatKey(counterKey, "last_error"))
             prefs[totalKey] = prevTotal + 1
             if (direction == ChangeDirection.INCREASED) {
@@ -862,6 +894,7 @@ class SettingsDataStore(private val context: Context) {
         prefs.remove(stringStatKey(counterKey, "last_raw_text"))
         prefs.remove(stringStatKey(counterKey, "last_source"))
         prefs.remove(longStatKey(counterKey, "last_check_ms"))
+        prefs.remove(longStatKey(counterKey, "last_changed_ms"))
         prefs.remove(longStatKey(counterKey, "last_alert_ms"))
         prefs.remove(stringStatKey(counterKey, "last_error"))
         prefs[intStatKey(counterKey, "total_checks")] = 0

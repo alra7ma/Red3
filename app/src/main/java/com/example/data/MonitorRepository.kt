@@ -8,6 +8,7 @@ import com.example.data.local.SettingsDataStore
 import com.example.data.web.CounterFetcher
 import com.example.model.ActiveSniperAlarm
 import com.example.model.AppThemeMode
+import com.example.model.AppThemePalette
 import com.example.model.ChangeDirection
 import com.example.model.CheckoutAutofillProfile
 import com.example.model.CounterConfig
@@ -71,6 +72,7 @@ class MonitorRepository(
     private val notificationHelper: NotificationHelper,
     private val customCounterDao: CustomCounterDao? = null,
     private val sniperAlarmController: SniperAlarmController? = null,
+    private val vipRunArchiveStore: com.example.vip.VipRunArchiveStore? = null,
     private val onStateChanged: () -> Unit = {},
 ) {
     private val checkMutex = Mutex()
@@ -107,6 +109,7 @@ class MonitorRepository(
             lastRawText = stats.lastRawText,
             lastExtractionSource = stats.lastExtractionSource,
             lastCheckTimestampMs = stats.lastCheckTimestampMs,
+            lastChangedTimestampMs = stats.lastChangedTimestampMs,
             lastErrorMessage = stats.lastErrorMessage,
             totalChecksCount = stats.totalChecksCount,
             increaseAlertsCount = stats.increaseAlertsCount,
@@ -370,7 +373,15 @@ class MonitorRepository(
         target: CounterProfile,
         globalPrefs: MonitorPreferences,
     ): CheckOutcome {
-        return when (val fetchResult = counterFetcher.fetchCounter(target.url, target.cssSelector)) {
+        val shouldCaptureVipSnapshot = globalPrefs.autoVipSnapshotOnDropEnabled &&
+            (target.preset == MonitorPreset.VODAFONE_RED || target.preset == MonitorPreset.VODAFONE_FLEX)
+        val (fetchResult, capturedParagraphsHtml) = counterFetcher.fetchCounterWithSnapshotOnIncrease(
+            url = target.url,
+            customSelector = target.cssSelector,
+            previousCount = target.stats.lastKnownCount,
+            captureOnIncrease = shouldCaptureVipSnapshot,
+        )
+        return when (fetchResult) {
             is FetchCounterResult.Success -> {
                 val reading = fetchResult.reading
                 val latestStats = target.stats
@@ -408,6 +419,25 @@ class MonitorRepository(
                             extractionSource = reading.extractionSource,
                         )
                     )
+                }
+
+                val archiveStore = vipRunArchiveStore
+                if (shouldCaptureVipSnapshot &&
+                    direction == ChangeDirection.INCREASED &&
+                    !capturedParagraphsHtml.isNullOrBlank() &&
+                    archiveStore != null
+                ) {
+                    runCatching {
+                        val vipResult = com.example.vip.SpecAnalyzer.analyzeHtmlFast(capturedParagraphsHtml)
+                        if (vipResult.acceptedCount > 0) {
+                            archiveStore.saveRun(
+                                result = vipResult,
+                                sourceTitle = "${target.title} (لقطة تلقائية)",
+                                sourceUrl = target.url,
+                                isAutoSnapshot = true,
+                            )
+                        }
+                    }
                 }
 
                 handleAlertForCounter(
@@ -513,6 +543,8 @@ class MonitorRepository(
             prefs.notifyOnDecrease
 
         if (!shouldNotifyIncrease && !shouldNotifyDecrease) return
+
+        if (isAlertSnoozed(prefs.alertsSnoozedUntilMs, timestampMs)) return
 
         // Enforce per-counter cooldown window to avoid notification floods on live-ticking counters
         val cooldownAllowed = isFlashDrop || isAlertAllowedByCooldown(
@@ -1108,6 +1140,22 @@ class MonitorRepository(
 
     suspend fun setThemeMode(mode: AppThemeMode) = settingsStore.setThemeMode(mode)
 
+    suspend fun setThemePalette(palette: AppThemePalette) = settingsStore.setThemePalette(palette)
+
+    suspend fun setAutoVipSnapshotOnDropEnabled(enabled: Boolean) =
+        settingsStore.setAutoVipSnapshotOnDropEnabled(enabled)
+
+    suspend fun snoozeAlertsForMinutes(minutes: Int, nowMs: Long = System.currentTimeMillis()) {
+        val until = nowMs + (minutes.coerceAtLeast(1).toLong() * 60_000L)
+        settingsStore.setAlertsSnoozedUntilMs(until)
+        onStateChanged()
+    }
+
+    suspend fun clearAlertSnooze() {
+        settingsStore.setAlertsSnoozedUntilMs(0L)
+        onStateChanged()
+    }
+
     suspend fun setShowPersistentNotification(enabled: Boolean) {
         settingsStore.setShowPersistentNotification(enabled)
         onStateChanged()
@@ -1124,6 +1172,11 @@ class MonitorRepository(
     }
 
     companion object {
+        fun isAlertSnoozed(
+            snoozedUntilMs: Long,
+            nowMs: Long = System.currentTimeMillis(),
+        ): Boolean = snoozedUntilMs > 0L && nowMs < snoozedUntilMs
+
         fun isAlertAllowedByCooldown(
             lastAlertTimestampMs: Long?,
             nowMs: Long,

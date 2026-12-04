@@ -207,6 +207,7 @@ class MainActivity : ComponentActivity() {
                 darkTheme = useDarkTheme,
                 oledMode = useOledMode,
                 accentColor = activeAccentColor,
+                themePalette = state.prefs.themePalette,
             ) {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                     RedCounterMonitorRoot(
@@ -843,7 +844,10 @@ fun RedCounterMonitorRoot(
                                 onNotifyDecreaseChange = viewModel::setNotifyOnDecrease,
                                 onFlashDropAlertChange = viewModel::setFlashDropAlertEnabled,
                                 onFlashDropMinDeltaChange = viewModel::setFlashDropMinDelta,
+                                onAutoVipSnapshotChange = viewModel::setAutoVipSnapshotOnDropEnabled,
                                 onPersistentNotificationChange = viewModel::setShowPersistentNotification,
+                                onSnoozeAlerts = { mins -> viewModel.snoozeAlertsForMinutes(mins) },
+                                onClearAlertSnooze = viewModel::clearAlertSnooze,
                                 onQuietHoursEnabledChange = viewModel::setQuietHoursEnabled,
                                 onQuietStartMinutesChange = viewModel::setQuietStartMinutes,
                                 onQuietEndMinutesChange = viewModel::setQuietEndMinutes,
@@ -853,6 +857,7 @@ fun RedCounterMonitorRoot(
                                 onVibrationChange = viewModel::setVibrationEnabled,
                                 onSelectAlertTone = viewModel::setAlertTone,
                                 onThemeModeChange = viewModel::setThemeMode,
+                                onThemePaletteChange = viewModel::setThemePalette,
                                 onRequestIgnoreBatteryOptimizations = ::openBatteryExemptionSettings,
                                 onRequestUnrestrictedData = ::openUnrestrictedDataSettings,
                                 onFloatingOverlayChange = viewModel::setFloatingOverlayEnabled,

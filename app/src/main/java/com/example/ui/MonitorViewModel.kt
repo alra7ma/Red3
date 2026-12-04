@@ -11,6 +11,7 @@ import com.example.data.local.MonitorSnapshotEntity
 import com.example.data.parser.CounterTextParser
 import com.example.model.ActiveSniperAlarm
 import com.example.model.AppThemeMode
+import com.example.model.AppThemePalette
 import com.example.model.ChangeDirection
 import com.example.model.CheckoutAutofillProfile
 import com.example.model.CounterConfig
@@ -23,6 +24,8 @@ import com.example.model.SniperRule
 import com.example.service.FloatingCounterOverlayService
 import com.example.service.RedMonitorService
 import com.example.util.CountFormatter
+import com.example.util.DropCadenceAnalyzer
+import com.example.util.DropCadenceReport
 import com.example.util.QuietHoursHelper
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -43,6 +46,7 @@ data class MonitorUiState(
     val chartPoints: List<MonitorSnapshotEntity> = emptyList(),
     val activeSniperAlarm: ActiveSniperAlarm? = null,
     val isCheckoutUnlocked: Boolean = true,
+    val cadenceReport: DropCadenceReport? = null,
 )
 
 class MonitorViewModel(application: Application) : AndroidViewModel(application) {
@@ -85,6 +89,7 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
         repository.chartSeriesFlow,
     ) { base, history, allHistory, chart ->
         val unlocked = !base.prefs.isCheckoutPatternEnabled || base.sessionUnlocked
+        val cadence = DropCadenceAnalyzer.analyze(history)
         MonitorUiState(
             prefs = base.prefs,
             runtime = base.runtime,
@@ -94,6 +99,7 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
             chartPoints = chart,
             activeSniperAlarm = base.sniperAlarm,
             isCheckoutUnlocked = unlocked,
+            cadenceReport = cadence,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -556,6 +562,37 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
 
     fun setThemeMode(mode: AppThemeMode) {
         viewModelScope.launch { repository.setThemeMode(mode) }
+    }
+
+    fun setThemePalette(palette: AppThemePalette) {
+        viewModelScope.launch {
+            repository.setThemePalette(palette)
+            _messages.tryEmit("تم تطبيق مظهر «${palette.arabicName}»")
+        }
+    }
+
+    fun setAutoVipSnapshotOnDropEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.setAutoVipSnapshotOnDropEnabled(enabled)
+            _messages.tryEmit(
+                if (enabled) "تم تفعيل الفرز الخلفي التلقائي عند القفزات"
+                else "تم إيقاف الفرز الخلفي التلقائي"
+            )
+        }
+    }
+
+    fun snoozeAlertsForMinutes(minutes: Int = 15) {
+        viewModelScope.launch {
+            repository.snoozeAlertsForMinutes(minutes)
+            _messages.tryEmit("تم كتم التنبيهات مؤقتاً لمدة $minutes دقيقة")
+        }
+    }
+
+    fun clearAlertSnooze() {
+        viewModelScope.launch {
+            repository.clearAlertSnooze()
+            _messages.tryEmit("تم إنهاء الكتم واستعادة التنبيهات")
+        }
     }
 
     fun setShowPersistentNotification(enabled: Boolean) {

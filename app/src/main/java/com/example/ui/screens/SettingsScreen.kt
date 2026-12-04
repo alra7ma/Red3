@@ -34,6 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.model.AppThemeMode
+import com.example.model.AppThemePalette
 import com.example.model.CheckoutAutofillProfile
 import com.example.model.CounterAccentPalette
 import com.example.model.CounterCategory
@@ -84,7 +85,10 @@ fun SettingsScreen(
     onNotifyDecreaseChange: (Boolean) -> Unit,
     onFlashDropAlertChange: (Boolean) -> Unit,
     onFlashDropMinDeltaChange: (Long) -> Unit,
+    onAutoVipSnapshotChange: (Boolean) -> Unit,
     onPersistentNotificationChange: (Boolean) -> Unit,
+    onSnoozeAlerts: (Int) -> Unit,
+    onClearAlertSnooze: () -> Unit,
     onQuietHoursEnabledChange: (Boolean) -> Unit,
     onQuietStartMinutesChange: (Int) -> Unit,
     onQuietEndMinutesChange: (Int) -> Unit,
@@ -94,6 +98,7 @@ fun SettingsScreen(
     onVibrationChange: (Boolean) -> Unit,
     onSelectAlertTone: (uri: String, title: String) -> Unit,
     onThemeModeChange: (AppThemeMode) -> Unit,
+    onThemePaletteChange: (AppThemePalette) -> Unit,
     onRequestIgnoreBatteryOptimizations: () -> Unit,
     onRequestUnrestrictedData: () -> Unit,
     onFloatingOverlayChange: (Boolean) -> Unit,
@@ -441,7 +446,10 @@ fun SettingsScreen(
                     onNotifyDecreaseChange = onNotifyDecreaseChange,
                     onFlashDropAlertChange = onFlashDropAlertChange,
                     onFlashDropMinDeltaChange = onFlashDropMinDeltaChange,
+                    onAutoVipSnapshotChange = onAutoVipSnapshotChange,
                     onPersistentNotificationChange = onPersistentNotificationChange,
+                    onSnoozeAlerts = onSnoozeAlerts,
+                    onClearAlertSnooze = onClearAlertSnooze,
                     onQuietHoursEnabledChange = onQuietHoursEnabledChange,
                     onQuietStartMinutesChange = onQuietStartMinutesChange,
                     onQuietEndMinutesChange = onQuietEndMinutesChange,
@@ -519,6 +527,7 @@ fun SettingsScreen(
                     isBackgroundDataUnrestricted = isBackgroundDataUnrestricted,
                     hasOverlayPermission = hasOverlayPermission,
                     onThemeModeChange = onThemeModeChange,
+                    onThemePaletteChange = onThemePaletteChange,
                     onRequestIgnoreBatteryOptimizations = onRequestIgnoreBatteryOptimizations,
                     onRequestUnrestrictedData = onRequestUnrestrictedData,
                     onFloatingOverlayChange = onFloatingOverlayChange,

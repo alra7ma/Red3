@@ -452,4 +452,78 @@ object VodafoneCounterScript {
         })();
         """.trimIndent()
     }
+
+    /**
+     * #2: Strictly collects <p> elements ONLY from the rendered page so Kotlin SpecAnalyzer
+     * can classify them accurately according to the PDF specification.
+     */
+    fun buildCollectParagraphsForVipJs(): String = """
+        (function() {
+            var ps = document.querySelectorAll('p');
+            var out = [];
+            var lim = Math.min(ps.length, 450);
+            for (var i = 0; i < lim; i++) {
+                var el = ps[i];
+                var txt = (el.textContent || el.innerText || '').trim();
+                if (!txt || txt.indexOf('010') === -1 && txt.indexOf('01') === -1) continue;
+                el.setAttribute('data-vip-idx', String(i));
+                out.push({ idx: i, text: txt });
+            }
+            return JSON.stringify(out);
+        })();
+    """.trimIndent()
+
+    /**
+     * #2: Applies exact Kotlin SpecAnalyzer group badges onto <p> elements.
+     */
+    fun buildApplyVipHighlightsJs(itemsJson: String): String {
+        val quoted = JSONObject.quote(itemsJson)
+        return """
+        (function() {
+            var items = [];
+            try { items = JSON.parse($quoted); } catch(e) { return 0; }
+            var oldBadges = document.querySelectorAll('.__vip_live_badge');
+            for (var b = 0; b < oldBadges.length; b++) oldBadges[b].remove();
+            var prevEls = document.querySelectorAll('[data-vip-styled="1"]');
+            for (var p = 0; p < prevEls.length; p++) {
+                prevEls[p].style.outline = '';
+                prevEls[p].style.borderRadius = '';
+                prevEls[p].style.backgroundColor = '';
+                prevEls[p].removeAttribute('data-vip-styled');
+            }
+            var applied = 0;
+            for (var i = 0; i < items.length; i++) {
+                var item = items[i];
+                var el = document.querySelector('p[data-vip-idx="' + item.idx + '"]');
+                if (!el) continue;
+                el.setAttribute('data-vip-styled', '1');
+                el.style.outline = '2px solid ' + item.color;
+                el.style.borderRadius = '8px';
+                el.style.backgroundColor = item.bg;
+                var badge = document.createElement('span');
+                badge.className = '__vip_live_badge';
+                badge.textContent = item.label;
+                badge.style.cssText = 'display:inline-block;margin:0 6px;padding:1px 7px;border-radius:10px;font-size:11px;font-weight:700;color:#FFFFFF;background:' + item.color + ';vertical-align:middle;pointer-events:none;';
+                el.appendChild(badge);
+                applied++;
+            }
+            return applied;
+        })();
+        """.trimIndent()
+    }
+
+    fun buildClearVipHighlightsJs(): String = """
+        (function() {
+            var oldBadges = document.querySelectorAll('.__vip_live_badge');
+            for (var b = 0; b < oldBadges.length; b++) oldBadges[b].remove();
+            var prevEls = document.querySelectorAll('[data-vip-styled="1"]');
+            for (var p = 0; p < prevEls.length; p++) {
+                prevEls[p].style.outline = '';
+                prevEls[p].style.borderRadius = '';
+                prevEls[p].style.backgroundColor = '';
+                prevEls[p].removeAttribute('data-vip-styled');
+            }
+            return 1;
+        })();
+    """.trimIndent()
 }

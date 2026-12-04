@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.FactCheck
@@ -28,6 +29,7 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -59,10 +61,19 @@ import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.SignalAmber
 import com.example.ui.theme.SignalEmerald
 import com.example.vip.VipAnalysisResult
+import com.example.vip.VipMetricsCalculator
 
 private enum class StatsSubTab(val label: String) {
     TABLE_20("جدول ٢٠ بندًا"),
-    GROUP_4("المجموعة ٤"),
+    GROUP_4("مستكشف العائلات"),
+}
+
+private enum class FamilyStepFilter(val label: String) {
+    ALL("الكل"),
+    STEP_1("+1"),
+    STEP_10("+10"),
+    STEP_100("+100"),
+    STEP_1000("+1000"),
 }
 
 @Composable
@@ -107,10 +118,21 @@ fun StatsTabScreen(
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     var subTab by remember { mutableStateOf(StatsSubTab.TABLE_20) }
+    var familyStepFilter by remember { mutableStateOf(FamilyStepFilter.ALL) }
 
     val statsSummaryText = remember(analysisResult) {
         buildStatsSummaryText(analysisResult)
     }
+    val extendedFamilies = remember(analysisResult) {
+        val acceptedNums = analysisResult.analyzedNumbers
+            .asSequence()
+            .filter { it.isAccepted }
+            .map { it.number }
+            .toList()
+        VipMetricsCalculator.computeExtendedFamilySequences(acceptedNums)
+    }
+    val step100Seqs = remember(extendedFamilies) { extendedFamilies.filter { it.step == 100L } }
+    val step1000Seqs = remember(extendedFamilies) { extendedFamilies.filter { it.step == 1000L } }
 
     Box(
         modifier = Modifier.fillMaxSize(),
@@ -335,102 +357,199 @@ fun StatsTabScreen(
 
                 StatsSubTab.GROUP_4 -> {
                     item {
-                        Text(
-                            text = "سلاسل +١ (${analysisResult.consecutiveChains.size})",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                    if (analysisResult.consecutiveChains.isEmpty()) {
-                        item {
-                            Text(
-                                text = "لا توجد سلاسل +١ بطول ٣ فأكثر.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    } else {
-                        items(analysisResult.consecutiveChains) { chain ->
-                            Group4Card(
-                                title = "سلسلة بطول ${chain.length}",
-                                numbers = chain.numbers,
-                                onReserve = { num ->
-                                    clipboard.setText(AnnotatedString(num))
-                                    onReserveNumber(num)
-                                },
-                                onCopy = { num ->
-                                    clipboard.setText(AnnotatedString(num))
-                                    onCopiedReport("تم نسخ $num")
-                                },
-                            )
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            items(FamilyStepFilter.entries) { filter ->
+                                FilterChip(
+                                    selected = familyStepFilter == filter,
+                                    onClick = { familyStepFilter = filter },
+                                    label = { Text(filter.label) },
+                                    modifier = Modifier.testTag("family_filter_${filter.name}"),
+                                )
+                            }
                         }
                     }
 
-                    item {
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "أزواج +١ (${analysisResult.consecutivePairs.size})",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                    if (analysisResult.consecutivePairs.isEmpty()) {
+                    if (familyStepFilter == FamilyStepFilter.ALL || familyStepFilter == FamilyStepFilter.STEP_1) {
                         item {
                             Text(
-                                text = "لا توجد أزواج +١.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                text = "سلاسل +١ (${analysisResult.consecutiveChains.size})",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
                             )
                         }
-                    } else {
-                        items(analysisResult.consecutivePairs) { pair ->
-                            Group4Card(
-                                title = "زوج +١",
-                                numbers = listOf(pair.first, pair.second),
-                                onReserve = { num ->
-                                    clipboard.setText(AnnotatedString(num))
-                                    onReserveNumber(num)
-                                },
-                                onCopy = { num ->
-                                    clipboard.setText(AnnotatedString(num))
-                                    onCopiedReport("تم نسخ $num")
-                                },
+                        if (analysisResult.consecutiveChains.isEmpty()) {
+                            item {
+                                Text(
+                                    text = "لا توجد سلاسل +١ بطول ٣ فأكثر.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        } else {
+                            items(analysisResult.consecutiveChains) { chain ->
+                                Group4Card(
+                                    title = "سلسلة +١ (طول ${chain.length})",
+                                    numbers = chain.numbers,
+                                    onReserve = { num ->
+                                        clipboard.setText(AnnotatedString(num))
+                                        onReserveNumber(num)
+                                    },
+                                    onCopy = { num ->
+                                        clipboard.setText(AnnotatedString(num))
+                                        onCopiedReport("تم نسخ $num")
+                                    },
+                                )
+                            }
+                        }
+
+                        item {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "أزواج +١ (${analysisResult.consecutivePairs.size})",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
                             )
+                        }
+                        if (analysisResult.consecutivePairs.isEmpty()) {
+                            item {
+                                Text(
+                                    text = "لا توجد أزواج +١.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        } else {
+                            items(analysisResult.consecutivePairs) { pair ->
+                                Group4Card(
+                                    title = "زوج +١",
+                                    numbers = listOf(pair.first, pair.second),
+                                    onReserve = { num ->
+                                        clipboard.setText(AnnotatedString(num))
+                                        onReserveNumber(num)
+                                    },
+                                    onCopy = { num ->
+                                        clipboard.setText(AnnotatedString(num))
+                                        onCopiedReport("تم نسخ $num")
+                                    },
+                                )
+                            }
                         }
                     }
 
-                    item {
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "قفز +١٠ (${analysisResult.step10Sequences.size})",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                    if (analysisResult.step10Sequences.isEmpty()) {
+                    if (familyStepFilter == FamilyStepFilter.ALL || familyStepFilter == FamilyStepFilter.STEP_10) {
                         item {
+                            if (familyStepFilter == FamilyStepFilter.ALL) {
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+                                Spacer(modifier = Modifier.height(4.dp))
+                            }
                             Text(
-                                text = "لا توجد متواليات +١٠.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                text = "قفز +١٠ (${analysisResult.step10Sequences.size})",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
                             )
                         }
-                    } else {
-                        items(analysisResult.step10Sequences) { seq ->
-                            Group4Card(
-                                title = "قفز +١٠ (طول ${seq.length})",
-                                numbers = seq.numbers,
-                                onReserve = { num ->
-                                    clipboard.setText(AnnotatedString(num))
-                                    onReserveNumber(num)
-                                },
-                                onCopy = { num ->
-                                    clipboard.setText(AnnotatedString(num))
-                                    onCopiedReport("تم نسخ $num")
-                                },
+                        if (analysisResult.step10Sequences.isEmpty()) {
+                            item {
+                                Text(
+                                    text = "لا توجد متواليات +١٠.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        } else {
+                            items(analysisResult.step10Sequences) { seq ->
+                                Group4Card(
+                                    title = "قفز +١٠ (طول ${seq.length})",
+                                    numbers = seq.numbers,
+                                    onReserve = { num ->
+                                        clipboard.setText(AnnotatedString(num))
+                                        onReserveNumber(num)
+                                    },
+                                    onCopy = { num ->
+                                        clipboard.setText(AnnotatedString(num))
+                                        onCopiedReport("تم نسخ $num")
+                                    },
+                                )
+                            }
+                        }
+                    }
+
+                    if (familyStepFilter == FamilyStepFilter.ALL || familyStepFilter == FamilyStepFilter.STEP_100) {
+                        item {
+                            if (familyStepFilter == FamilyStepFilter.ALL) {
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+                                Spacer(modifier = Modifier.height(4.dp))
+                            }
+                            Text(
+                                text = "عائلات +١٠٠ (${step100Seqs.size})",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
                             )
+                        }
+                        if (step100Seqs.isEmpty()) {
+                            item {
+                                Text(
+                                    text = "لا توجد متواليات +١٠٠.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        } else {
+                            items(step100Seqs) { seq ->
+                                Group4Card(
+                                    title = "عائلة +١٠٠ (${seq.length} أرقام)",
+                                    numbers = seq.numbers,
+                                    onReserve = { num ->
+                                        clipboard.setText(AnnotatedString(num))
+                                        onReserveNumber(num)
+                                    },
+                                    onCopy = { num ->
+                                        clipboard.setText(AnnotatedString(num))
+                                        onCopiedReport("تم نسخ $num")
+                                    },
+                                )
+                            }
+                        }
+                    }
+
+                    if (familyStepFilter == FamilyStepFilter.ALL || familyStepFilter == FamilyStepFilter.STEP_1000) {
+                        item {
+                            if (familyStepFilter == FamilyStepFilter.ALL) {
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+                                Spacer(modifier = Modifier.height(4.dp))
+                            }
+                            Text(
+                                text = "عائلات +١٠٠٠ (${step1000Seqs.size})",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                        if (step1000Seqs.isEmpty()) {
+                            item {
+                                Text(
+                                    text = "لا توجد متواليات +١٠٠٠.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        } else {
+                            items(step1000Seqs) { seq ->
+                                Group4Card(
+                                    title = "عائلة +١٠٠٠ (${seq.length} أرقام)",
+                                    numbers = seq.numbers,
+                                    onReserve = { num ->
+                                        clipboard.setText(AnnotatedString(num))
+                                        onReserveNumber(num)
+                                    },
+                                    onCopy = { num ->
+                                        clipboard.setText(AnnotatedString(num))
+                                        onCopiedReport("تم نسخ $num")
+                                    },
+                                )
+                            }
                         }
                     }
                 }

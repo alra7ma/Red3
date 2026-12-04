@@ -32,6 +32,13 @@ import kotlin.coroutines.resume
 
 interface CounterFetcher {
     suspend fun fetchCounter(url: String, customSelector: String): FetchCounterResult
+
+    suspend fun fetchCounterWithSnapshotOnIncrease(
+        url: String,
+        customSelector: String,
+        previousCount: Long?,
+        captureOnIncrease: Boolean,
+    ): Pair<FetchCounterResult, String?> = fetchCounter(url, customSelector) to null
 }
 
 internal object WebResourceBlocker {
@@ -171,8 +178,22 @@ class WebViewCounterFetcher(private val context: Context) : CounterFetcher {
     }
 
     override suspend fun fetchCounter(url: String, customSelector: String): FetchCounterResult {
+        return fetchCounterWithSnapshotOnIncrease(
+            url = url,
+            customSelector = customSelector,
+            previousCount = null,
+            captureOnIncrease = false,
+        ).first
+    }
+
+    override suspend fun fetchCounterWithSnapshotOnIncrease(
+        url: String,
+        customSelector: String,
+        previousCount: Long?,
+        captureOnIncrease: Boolean,
+    ): Pair<FetchCounterResult, String?> {
         if (!hasNetworkConnection()) {
-            return FetchCounterResult.Failure("لا يوجد اتصال بالإنترنت حالياً")
+            return FetchCounterResult.Failure("لا يوجد اتصال بالإنترنت حالياً") to null
         }
 
         return fetchMutex.withLock {
@@ -180,9 +201,15 @@ class WebViewCounterFetcher(private val context: Context) : CounterFetcher {
                 val webView = obtainOrCreateWebView()
                 try {
                     val outcome = withTimeoutOrNull(TOTAL_TIMEOUT_MS) {
-                        executeOnWebView(webView, url, customSelector)
+                        executeOnWebView(
+                            webView = webView,
+                            url = url,
+                            customSelector = customSelector,
+                            previousCount = previousCount,
+                            captureOnIncrease = captureOnIncrease,
+                        )
                     }
-                    outcome ?: FetchCounterResult.Failure("انتهت مهلة تحميل الصفحة والعداد من الموقع")
+                    outcome ?: (FetchCounterResult.Failure("انتهت مهلة تحميل الصفحة والعداد من الموقع") to null)
                 } finally {
                     progressListener = null
                     parkWebViewIdle(webView)
@@ -288,7 +315,9 @@ class WebViewCounterFetcher(private val context: Context) : CounterFetcher {
         webView: WebView,
         url: String,
         customSelector: String,
-    ): FetchCounterResult {
+        previousCount: Long?,
+        captureOnIncrease: Boolean,
+    ): Pair<FetchCounterResult, String?> {
         var rendererGone = false
         val pageHost = runCatching { Uri.parse(url).host?.lowercase() }.getOrNull()
 
@@ -304,10 +333,10 @@ class WebViewCounterFetcher(private val context: Context) : CounterFetcher {
             },
         )
         if (rendererGone) {
-            return FetchCounterResult.Failure("أعاد محرك المتصفح التشغيل أثناء التحميل، سيتم المحاولة تلقائياً")
+            return FetchCounterResult.Failure("أعاد محرك المتصفح التشغيل أثناء التحميل، سيتم المحاولة تلقائياً") to null
         }
         if (pageLoadError != null) {
-            return FetchCounterResult.Failure(pageLoadError)
+            return FetchCounterResult.Failure(pageLoadError) to null
         }
 
         val script = VodafoneCounterScript.buildExtractCounterJs(
@@ -318,13 +347,34 @@ class WebViewCounterFetcher(private val context: Context) : CounterFetcher {
 
         for (attempt in 0 until MAX_POLL_ATTEMPTS) {
             if (rendererGone || reusableWebView !== webView) {
-                return FetchCounterResult.Failure("أعاد محرك المتصفح التشغيل أثناء الفحص، سيتم المحاولة مجدداً")
+                return FetchCounterResult.Failure("أعاد محرك المتصفح التشغيل أثناء الفحص، سيتم المحاولة مجدداً") to null
             }
             val rawJson = evaluateJs(webView, script)
             if (rawJson != null) {
                 val parsed = parseJsEvaluationResult(rawJson, url, customSelector.isNotBlank())
                 if (parsed is FetchCounterResult.Success) {
-                    return parsed
+                    val snapshotHtml = if (
+                        captureOnIncrease &&
+                        previousCount != null &&
+                        parsed.reading.totalCount > previousCount
+                    ) {
+                        val rawSnap = evaluateJs(
+                            webView,
+                            """
+                            (function(){
+                              var list = document.querySelectorAll('p');
+                              var out = '';
+                              var lim = Math.min(list.length, 400);
+                              for (var i = 0; i < lim; i++) {
+                                out += list[i].outerHTML + '\n';
+                              }
+                              return out;
+                            })();
+                            """.trimIndent()
+                        )
+                        rawSnap?.let { unquoteJsString(it) }?.takeIf { it.isNotBlank() }
+                    } else null
+                    return parsed to snapshotHtml
                 }
                 if (parsed is FetchCounterResult.Failure && parsed.rawSnippet.isNotBlank()) {
                     lastDiagSource = parsed.rawSnippet
@@ -340,7 +390,7 @@ class WebViewCounterFetcher(private val context: Context) : CounterFetcher {
         } else {
             "لم يظهر عداد الأرقام في الصفحة خلال المهلة، سيتم إعادة المحاولة تلقائياً."
         }
-        return FetchCounterResult.Failure(hint)
+        return FetchCounterResult.Failure(hint) to null
     }
 
     private suspend fun awaitPageLoad(

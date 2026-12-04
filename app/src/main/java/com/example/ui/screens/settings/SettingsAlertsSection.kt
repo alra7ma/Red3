@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Stop
@@ -38,6 +39,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -55,9 +57,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.MonitorRepository
 import com.example.model.MonitorPreferences
 import com.example.ui.theme.SignalAmber
 import com.example.util.QuietHoursHelper
+import com.example.util.TimeFormatter
 
 @Composable
 fun SettingsAlertsContent(
@@ -66,7 +70,10 @@ fun SettingsAlertsContent(
     onNotifyDecreaseChange: (Boolean) -> Unit,
     onFlashDropAlertChange: (Boolean) -> Unit,
     onFlashDropMinDeltaChange: (Long) -> Unit,
+    onAutoVipSnapshotChange: (Boolean) -> Unit,
     onPersistentNotificationChange: (Boolean) -> Unit,
+    onSnoozeAlerts: (Int) -> Unit,
+    onClearAlertSnooze: () -> Unit,
     onQuietHoursEnabledChange: (Boolean) -> Unit,
     onQuietStartMinutesChange: (Int) -> Unit,
     onQuietEndMinutesChange: (Int) -> Unit,
@@ -174,6 +181,14 @@ fun SettingsAlertsContent(
     }
     HorizontalDivider()
     SettingSwitchRow(
+        title = "الفرز الخلفي التلقائي عند القفزات",
+        subtitle = "التقاط الأرقام المميزة وحفظها بالأرشيف تلقائياً عند كل زيادة",
+        checked = prefs.autoVipSnapshotOnDropEnabled,
+        onCheckedChange = onAutoVipSnapshotChange,
+        testTag = "switch_auto_vip_snapshot",
+    )
+    HorizontalDivider()
+    SettingSwitchRow(
         title = stringResource(R.string.settings_persistent_notification),
         checked = prefs.showPersistentNotification,
         onCheckedChange = onPersistentNotificationChange,
@@ -194,21 +209,84 @@ fun SettingsAlertsContent(
         testTag = "switch_vibration",
     )
 
-    Button(
-        onClick = onTestAlert,
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(48.dp)
-            .testTag("test_alert_button"),
-        shape = MaterialTheme.shapes.medium,
+    val isSnoozed = MonitorRepository.isAlertSnoozed(prefs.alertsSnoozedUntilMs)
+    if (isSnoozed) {
+        Surface(
+            shape = MaterialTheme.shapes.medium,
+            color = SignalAmber.copy(alpha = 0.16f),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.NotificationsOff,
+                        contentDescription = null,
+                        tint = SignalAmber,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text = "الإشعارات مكتومة حتى ${TimeFormatter.formatTime12h(prefs.alertsSnoozedUntilMs)}",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = SignalAmber,
+                    )
+                }
+                TextButton(
+                    onClick = onClearAlertSnooze,
+                    modifier = Modifier.testTag("clear_alert_snooze_button"),
+                ) {
+                    Text("إلغاء الكتم")
+                }
+            }
+        }
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Icon(
-            imageVector = Icons.Filled.NotificationsActive,
-            contentDescription = null,
-            modifier = Modifier.size(18.dp),
-        )
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(text = stringResource(R.string.btn_test_alert))
+        Button(
+            onClick = onTestAlert,
+            modifier = Modifier
+                .weight(1f)
+                .height(48.dp)
+                .testTag("test_alert_button"),
+            shape = MaterialTheme.shapes.medium,
+        ) {
+            Icon(
+                imageVector = Icons.Filled.NotificationsActive,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(text = stringResource(R.string.btn_test_alert), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        OutlinedButton(
+            onClick = { onSnoozeAlerts(15) },
+            modifier = Modifier
+                .weight(1f)
+                .height(48.dp)
+                .testTag("snooze_15m_button"),
+            shape = MaterialTheme.shapes.medium,
+        ) {
+            Icon(
+                imageVector = Icons.Filled.NotificationsOff,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(text = "كتم ١٥ د", maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 
     HorizontalDivider()

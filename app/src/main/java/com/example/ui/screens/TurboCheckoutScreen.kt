@@ -663,11 +663,12 @@ fun TurboCheckoutScreen(
                                     .fillMaxWidth()
                                     .padding(horizontal = 10.dp, vertical = 7.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 Row(
+                                    modifier = Modifier.weight(1f),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
                                     Icon(
                                         imageVector = Icons.Filled.Phone,
@@ -685,11 +686,18 @@ fun TurboCheckoutScreen(
                                                 fontWeight = FontWeight.Bold,
                                             ),
                                             color = Color.White,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
                                     }
                                 }
                                 FilledTonalButton(
-                                    onClick = { injectTargetPhoneNumber(targetPhoneNumber) },
+                                    onClick = {
+                                        injectTargetPhoneNumber(targetPhoneNumber)
+                                        if (checkoutProfile.hasAnyField && (!isPatternEnabled || isUnlocked)) {
+                                            triggerSmartAutofill()
+                                        }
+                                    },
                                     contentPadding = androidx.compose.foundation.layout.PaddingValues(
                                         horizontal = 12.dp,
                                         vertical = 4.dp,
@@ -709,9 +717,14 @@ fun TurboCheckoutScreen(
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Text(
-                                        text = "إدخال وبحث",
+                                        text = if (checkoutProfile.hasAnyField && (!isPatternEnabled || isUnlocked)) {
+                                            "بحث وتعبئة فورية"
+                                        } else {
+                                            "إدخال وبحث"
+                                        },
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
                                     )
                                 }
                             }

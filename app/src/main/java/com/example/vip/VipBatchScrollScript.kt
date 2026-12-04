@@ -40,14 +40,19 @@ object VipBatchScrollScript {
         })();
     """.trimIndent()
 
-    fun buildBatch28ScrollJs(targetCount: Long? = null): String {
+    fun buildBatch28ScrollJs(
+        targetCount: Long? = null,
+        liteMode: Boolean = false,
+    ): String {
         val normalizedTarget = targetCount?.takeIf { it > 0L } ?: 0L
+        val liteFlag = if (liteMode) "true" else "false"
         return """
         (function() {
             if (window.__vipBatchRunning) return;
             window.__vipBatchRunning = true;
             window.__vipStopRequested = false;
             window.__vipTargetCount = $normalizedTarget;
+            var isLiteMode = $liteFlag;
             if (typeof window.__vipInFlightRequests !== 'number') {
                 window.__vipInFlightRequests = 0;
             }
@@ -67,9 +72,13 @@ object VipBatchScrollScript {
             var watchedParagraphs = [];
             var isVirtualizedList = false;
             var rollingLatencyMs = 28;
-            var lastSpeedLabel = 'توربو';
+            var lastSpeedLabel = isLiteMode ? 'وضع خفيف فائق' : 'توربو';
 
             function computeAdaptiveThrottleMs() {
+                if (isLiteMode) {
+                    if (rollingLatencyMs <= 45) return 2;
+                    return 4;
+                }
                 if (rollingLatencyMs <= 32) return 4;
                 if (rollingLatencyMs <= 95) return 6;
                 return 10;
@@ -153,7 +162,9 @@ object VipBatchScrollScript {
                         if (host) {
                             var fastStyle = document.createElement('style');
                             fastStyle.id = '__vip_fast_scroll_style';
-                            fastStyle.textContent = 'html, body, * { scroll-behavior: auto !important; animation-duration: 0.001s !important; transition-duration: 0.001s !important; }';
+                            fastStyle.textContent = isLiteMode
+                                ? 'html, body, * { scroll-behavior: auto !important; animation-duration: 0.001s !important; transition-duration: 0.001s !important; box-shadow: none !important; text-shadow: none !important; filter: none !important; backdrop-filter: none !important; background-image: none !important; } img, svg, video, picture { visibility: hidden !important; }'
+                                : 'html, body, * { scroll-behavior: auto !important; animation-duration: 0.001s !important; transition-duration: 0.001s !important; }';
                             host.appendChild(fastStyle);
                         }
                     }
@@ -539,6 +550,10 @@ object VipBatchScrollScript {
                 window.__vipSetTargetCount = null;
                 window.__vipForceStopNow = null;
                 window.__vipBatchRunning = false;
+                var fastStyleNode = document.getElementById('__vip_fast_scroll_style');
+                if (fastStyleNode && isLiteMode) {
+                    try { fastStyleNode.remove(); } catch (e) {}
+                }
                 collectParagraphs(true);
                 var htmlChunks = Array.from(collectedChunks.values()).join('\n');
                 if (bridge && bridge.onFinished) {

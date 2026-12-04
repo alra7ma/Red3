@@ -242,17 +242,27 @@ class NotificationHelper(private val context: Context) {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-        val openBrowserIntent = PendingIntent.getActivity(
-            context,
-            21 + (counterKey.hashCode() and 0xFF),
-            Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or
-                    Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                    Intent.FLAG_ACTIVITY_CLEAR_TOP
-                putExtra(SniperAlarmController.EXTRA_SNIPER_OPEN_URL, targetUrl)
-                putExtra(SniperAlarmController.EXTRA_SNIPER_COUNTER_TITLE, counterTitle)
-            },
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        val resolvedPreset = resolveVipPreset(counterKey, targetUrl)
+        val vipIntent = buildVipPendingIntent(
+            requestCode = 300 + (counterKey.hashCode() and 0xFF),
+            resolvedPreset = resolvedPreset,
+            targetUrl = targetUrl,
+            counterTitle = counterTitle,
+            newCount = newCount,
+        )
+        val turboIntent = buildTurboPendingIntent(
+            requestCode = 400 + (counterKey.hashCode() and 0xFF),
+            targetUrl = targetUrl,
+            counterTitle = counterTitle,
+        )
+
+        val notifId = ALERT_NOTIFICATION_BASE_ID +
+            ((counterKey.hashCode() and 0x3FF)) +
+            ((System.currentTimeMillis() % 100).toInt())
+
+        val snoozeIntent = buildSnoozePendingIntent(
+            requestCode = 500 + (notifId and 0xFF),
+            notifId = notifId,
         )
 
         val channelId = if (soundEnabled) {
@@ -271,7 +281,13 @@ class NotificationHelper(private val context: Context) {
             .setColor(0xFFE60000.toInt())
             .setAutoCancel(true)
             .setContentIntent(openAppIntent)
-            .addAction(0, context.getString(R.string.notif_action_open_site), openBrowserIntent)
+            .apply {
+                if (resolvedPreset != null) {
+                    addAction(0, "⚡ فرز المميز", vipIntent)
+                }
+            }
+            .addAction(0, "🚀 حجز سريع", turboIntent)
+            .addAction(0, "🔕 كتم ١٥ د", snoozeIntent)
 
         if (vibrationEnabled) {
             builder.setVibrate(longArrayOf(0, 350, 150, 450, 150, 450))
@@ -280,9 +296,6 @@ class NotificationHelper(private val context: Context) {
             builder.setSound(resolveToneUri(alertToneUriString))
         }
 
-        val notifId = ALERT_NOTIFICATION_BASE_ID +
-            ((counterKey.hashCode() and 0x3FF)) +
-            ((System.currentTimeMillis() % 100).toInt())
         NotificationManagerCompat.from(context).notify(notifId, builder.build())
     }
 
@@ -353,6 +366,15 @@ class NotificationHelper(private val context: Context) {
         val shortText = "قفز من $prevFormatted إلى $newFormatted • اضغط لبدء الفرز فوراً"
         val bigText = "تم رصد ضخ مفاجئ بمقدار $deltaFormatted في $counterTitle (من $prevFormatted إلى $newFormatted). افتح الفرز الفوري لاقتناص الأرقام الجديدة قبل نفادها."
 
+        val notifId = ALERT_NOTIFICATION_BASE_ID + 1000 +
+            ((counterKey.hashCode() and 0x3FF)) +
+            ((System.currentTimeMillis() % 100).toInt())
+
+        val snoozeIntent = buildSnoozePendingIntent(
+            requestCode = 600 + (notifId and 0xFF),
+            notifId = notifId,
+        )
+
         val builder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(android.R.drawable.stat_notify_more)
             .setContentTitle(title)
@@ -365,10 +387,11 @@ class NotificationHelper(private val context: Context) {
             .setContentIntent(vipIntent)
             .addAction(
                 0,
-                if (resolvedPreset != null) "⚡ فرز VIP فوراً" else "فتح واقتناص",
+                if (resolvedPreset != null) "⚡ فرز المميز" else "فتح واقتناص",
                 vipIntent,
             )
-            .addAction(0, context.getString(R.string.notif_action_open_site), openBrowserIntent)
+            .addAction(0, "🚀 حجز سريع", openBrowserIntent)
+            .addAction(0, "🔕 كتم ١٥ د", snoozeIntent)
 
         if (vibrationEnabled) {
             builder.setVibrate(longArrayOf(0, 400, 120, 400, 120, 500))
@@ -377,9 +400,6 @@ class NotificationHelper(private val context: Context) {
             builder.setSound(resolveToneUri(alertToneUriString))
         }
 
-        val notifId = ALERT_NOTIFICATION_BASE_ID + 1000 +
-            ((counterKey.hashCode() and 0x3FF)) +
-            ((System.currentTimeMillis() % 100).toInt())
         NotificationManagerCompat.from(context).notify(notifId, builder.build())
     }
 
@@ -430,6 +450,14 @@ class NotificationHelper(private val context: Context) {
             CHANNEL_ALERT_SILENT_ID
         }
 
+        val notifId = ALERT_NOTIFICATION_BASE_ID + 2000 +
+            ((counterKey.hashCode() and 0x3FF)) +
+            ((System.currentTimeMillis() % 100).toInt())
+        val snoozeIntent = buildSnoozePendingIntent(
+            requestCode = 700 + (notifId and 0xFF),
+            notifId = notifId,
+        )
+
         val builder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(android.R.drawable.stat_notify_more)
             .setContentTitle(title)
@@ -440,7 +468,8 @@ class NotificationHelper(private val context: Context) {
             .setColor(0xFFFF9800.toInt())
             .setAutoCancel(true)
             .setContentIntent(openAppIntent)
-            .addAction(0, context.getString(R.string.notif_action_open_site), openBrowserIntent)
+            .addAction(0, "🚀 حجز سريع", openBrowserIntent)
+            .addAction(0, "🔕 كتم ١٥ د", snoozeIntent)
 
         if (vibrationEnabled) {
             builder.setVibrate(longArrayOf(0, 250, 120, 250))
@@ -449,11 +478,71 @@ class NotificationHelper(private val context: Context) {
             builder.setSound(resolveToneUri(alertToneUriString))
         }
 
-        val notifId = ALERT_NOTIFICATION_BASE_ID + 2000 +
-            ((counterKey.hashCode() and 0x3FF)) +
-            ((System.currentTimeMillis() % 100).toInt())
         NotificationManagerCompat.from(context).notify(notifId, builder.build())
     }
+
+    private fun resolveVipPreset(counterKey: String, targetUrl: String): MonitorPreset? = when {
+        counterKey == MonitorTarget.KEY_FLEX || targetUrl.contains("/flex/", ignoreCase = true) ->
+            MonitorPreset.VODAFONE_FLEX
+        counterKey == MonitorTarget.KEY_RED || targetUrl.contains("/red/", ignoreCase = true) ->
+            MonitorPreset.VODAFONE_RED
+        else -> null
+    }
+
+    private fun buildVipPendingIntent(
+        requestCode: Int,
+        resolvedPreset: MonitorPreset?,
+        targetUrl: String,
+        counterTitle: String,
+        newCount: Long,
+    ): PendingIntent = PendingIntent.getActivity(
+        context,
+        requestCode,
+        Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP
+            if (resolvedPreset != null) {
+                putExtra(MainActivity.EXTRA_OPEN_VIP_PRESET, resolvedPreset.name)
+                putExtra(MainActivity.EXTRA_AUTO_START_VIP, true)
+                putExtra(MainActivity.EXTRA_VIP_TARGET_COUNT, newCount)
+            } else {
+                putExtra(SniperAlarmController.EXTRA_SNIPER_OPEN_URL, targetUrl)
+                putExtra(SniperAlarmController.EXTRA_SNIPER_COUNTER_TITLE, counterTitle)
+            }
+        },
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+
+    private fun buildTurboPendingIntent(
+        requestCode: Int,
+        targetUrl: String,
+        counterTitle: String,
+    ): PendingIntent = PendingIntent.getActivity(
+        context,
+        requestCode,
+        Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(SniperAlarmController.EXTRA_SNIPER_OPEN_URL, targetUrl)
+            putExtra(SniperAlarmController.EXTRA_SNIPER_COUNTER_TITLE, counterTitle)
+        },
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+
+    private fun buildSnoozePendingIntent(
+        requestCode: Int,
+        notifId: Int,
+    ): PendingIntent = PendingIntent.getBroadcast(
+        context,
+        requestCode,
+        Intent(context, NotificationActionReceiver::class.java).apply {
+            action = NotificationActionReceiver.ACTION_SNOOZE_15M
+            putExtra(NotificationActionReceiver.EXTRA_NOTIF_ID, notifId)
+        },
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
 
     fun showMorningSummaryNotification(
         title: String,

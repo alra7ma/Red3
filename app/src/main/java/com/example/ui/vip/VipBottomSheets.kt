@@ -35,6 +35,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -47,17 +48,21 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.JetBrainsMonoFamily
+import com.example.ui.theme.SignalAmber
 import com.example.vip.AnalyzedNumber
 import com.example.vip.ClassificationGroup
 import com.example.vip.MatchedParagraphRecord
 import com.example.vip.PatternId
 import com.example.vip.ReferenceRepository
 import com.example.vip.ReferenceUnitCategory
+import com.example.vip.VipMetricsCalculator
+import com.example.vip.VipNumberMetrics
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun NumberInspectorBottomSheet(
     item: AnalyzedNumber,
+    metrics: VipNumberMetrics? = null,
     isStarred: Boolean = false,
     onToggleStar: (AnalyzedNumber) -> Unit = {},
     onDismiss: () -> Unit,
@@ -66,6 +71,12 @@ fun NumberInspectorBottomSheet(
 ) {
     val clipboard = LocalClipboardManager.current
     val palette = VipColors.statusPalette(item.acceptanceStatus)
+    val resolvedMetrics = remember(item, metrics) {
+        metrics ?: if (item.isAccepted) VipMetricsCalculator.computeMetrics(item) else null
+    }
+    val mirroredIndices = remember(resolvedMetrics) {
+        resolvedMetrics?.mirrorPairs?.flatMapTo(HashSet()) { listOf(it.first, it.second) }.orEmpty()
+    }
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         LazyColumn(
@@ -156,6 +167,77 @@ fun NumberInspectorBottomSheet(
                 }
             }
 
+            // #8 Rarity + #47 Phonetic + #15 Prominent Reserve CTA
+            if (resolvedMetrics != null) {
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Surface(
+                            modifier = Modifier.weight(1f),
+                            shape = MaterialTheme.shapes.medium,
+                            color = SignalAmber.copy(alpha = 0.12f),
+                            border = BorderStroke(1.dp, SignalAmber.copy(alpha = 0.35f)),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = "مؤشر الندرة",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text(
+                                    text = "${resolvedMetrics.rarityScore} / 100",
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontFamily = JetBrainsMonoFamily,
+                                        fontWeight = FontWeight.Bold,
+                                    ),
+                                    color = SignalAmber,
+                                )
+                                Text(
+                                    text = resolvedMetrics.rarityTierLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = SignalAmber,
+                                )
+                            }
+                        }
+                        Surface(
+                            modifier = Modifier.weight(1f),
+                            shape = MaterialTheme.shapes.medium,
+                            color = VipColors.GeminiSapphire.copy(alpha = 0.12f),
+                            border = BorderStroke(1.dp, VipColors.GeminiSapphire.copy(alpha = 0.35f)),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = "الإيقاع الصوتي",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text(
+                                    text = "${resolvedMetrics.phoneticScore}%",
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontFamily = JetBrainsMonoFamily,
+                                        fontWeight = FontWeight.Bold,
+                                    ),
+                                    color = VipColors.GeminiSapphire,
+                                )
+                                Text(
+                                    text = resolvedMetrics.phoneticLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = VipColors.GeminiSapphire,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             // Visual Anatomy Breakdown (LTR)
             item {
                 Text(
@@ -171,10 +253,14 @@ fun NumberInspectorBottomSheet(
                 )
             }
 
-            // Digit Ruler 0..10 (LTR)
+            // Digit Ruler 0..10 (LTR) + Mirror Lens Highlight (#46)
             item {
                 Text(
-                    text = "مسطرة الخانات (0 إلى 10)",
+                    text = if (mirroredIndices.isNotEmpty()) {
+                        "مسطرة الخانات + عدسة التناظر (${resolvedMetrics?.mirrorSummary.orEmpty()})"
+                    } else {
+                        "مسطرة الخانات (0 إلى 10)"
+                    },
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                 )
@@ -185,11 +271,18 @@ fun NumberInspectorBottomSheet(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         item.number.forEachIndexed { idx, ch ->
+                            val isMirrored = idx in mirroredIndices
                             Surface(
                                 modifier = Modifier.weight(1f),
                                 shape = RoundedCornerShape(8.dp),
-                                color = if (idx < 3) MaterialTheme.colorScheme.primaryContainer
-                                else MaterialTheme.colorScheme.surfaceVariant,
+                                color = when {
+                                    isMirrored -> VipColors.GeminiViolet.copy(alpha = 0.18f)
+                                    idx < 3 -> MaterialTheme.colorScheme.primaryContainer
+                                    else -> MaterialTheme.colorScheme.surfaceVariant
+                                },
+                                border = if (isMirrored) {
+                                    BorderStroke(1.2.dp, VipColors.GeminiViolet)
+                                } else null,
                             ) {
                                 Column(
                                     modifier = Modifier.padding(vertical = 6.dp),
@@ -201,8 +294,11 @@ fun NumberInspectorBottomSheet(
                                             fontFamily = JetBrainsMonoFamily,
                                             fontWeight = FontWeight.Bold,
                                         ),
-                                        color = if (idx < 3) MaterialTheme.colorScheme.onPrimaryContainer
-                                        else MaterialTheme.colorScheme.onSurface,
+                                        color = when {
+                                            isMirrored -> VipColors.GeminiViolet
+                                            idx < 3 -> MaterialTheme.colorScheme.onPrimaryContainer
+                                            else -> MaterialTheme.colorScheme.onSurface
+                                        },
                                     )
                                     Text(
                                         text = idx.toString(),
@@ -210,6 +306,30 @@ fun NumberInspectorBottomSheet(
                                             fontFamily = JetBrainsMonoFamily,
                                         ),
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    if (resolvedMetrics != null && resolvedMetrics.mirrorPairs.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            resolvedMetrics.mirrorPairs.forEach { (a, b) ->
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = VipColors.GeminiViolet.copy(alpha = 0.14f),
+                                ) {
+                                    Text(
+                                        text = "[$a]=${item.number[a]} ↔ [$b]=${item.number[b]}",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontFamily = JetBrainsMonoFamily,
+                                            fontWeight = FontWeight.Bold,
+                                        ),
+                                        color = VipColors.GeminiViolet,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                     )
                                 }
                             }

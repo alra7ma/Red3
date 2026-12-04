@@ -34,6 +34,16 @@ enum class AppThemeMode {
     OLED,
 }
 
+enum class AppThemePalette(
+    val arabicName: String,
+    val description: String,
+) {
+    GEMINI_SAPPHIRE("أزرق جيميناي", "أزرق وبنفسجي عصري"),
+    ROYAL_GOLD("الذهبي الملكي", "فخامة الذهب والأسود العميق"),
+    CARBON_DARK("كربون زمردي", "تباين حاد ولمسة زمردية"),
+    CRYSTAL_DAY("كريستال ناصع", "نقاء أزرق فائق الوضوح"),
+}
+
 enum class ChangeDirection {
     BASELINE,
     INCREASED,
@@ -105,6 +115,7 @@ data class CounterStats(
     val lastRawText: String = "",
     val lastExtractionSource: String = "",
     val lastCheckTimestampMs: Long? = null,
+    val lastChangedTimestampMs: Long? = null,
     val lastAlertTimestampMs: Long? = null,
     val lastErrorMessage: String? = null,
     val totalChecksCount: Int = 0,
@@ -241,6 +252,9 @@ data class MonitorPreferences(
     val alertToneUri: String = "",
     val alertToneTitle: String = "النغمة الافتراضية",
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
+    val themePalette: AppThemePalette = AppThemePalette.GEMINI_SAPPHIRE,
+    val autoVipSnapshotOnDropEnabled: Boolean = false,
+    val alertsSnoozedUntilMs: Long = 0L,
     val showPersistentNotification: Boolean = true,
     val isMonitoringEnabled: Boolean = false,
     val lastKnownCount: Long? = null,
@@ -250,6 +264,7 @@ data class MonitorPreferences(
     val lastRawText: String = "",
     val lastExtractionSource: String = "",
     val lastCheckTimestampMs: Long? = null,
+    val lastChangedTimestampMs: Long? = null,
     val lastErrorMessage: String? = null,
     val totalChecksCount: Int = 0,
     val increaseAlertsCount: Int = 0,

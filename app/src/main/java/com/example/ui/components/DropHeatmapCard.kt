@@ -18,6 +18,7 @@ import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -36,10 +37,13 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.example.data.local.MonitorSnapshotEntity
 import com.example.model.ChangeDirection
+import com.example.ui.theme.GeminiSapphire
 import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.SignalAmber
 import com.example.ui.theme.SignalEmerald
 import com.example.util.CountFormatter
+import com.example.util.DropCadenceAnalyzer
+import com.example.util.TimeFormatter
 import java.time.Instant
 import java.time.ZoneId
 import java.util.Locale
@@ -122,6 +126,7 @@ fun DropHeatmapCard(
     modifier: Modifier = Modifier,
 ) {
     val summary = remember(snapshots) { DropHeatmapCalculator.compute(snapshots) }
+    val cadence = remember(snapshots) { DropCadenceAnalyzer.analyze(snapshots) }
     val peak = summary.peakHourBucket
 
     Card(
@@ -281,6 +286,70 @@ fun DropHeatmapCard(
                 )
             } else {
                 Spacer(modifier = Modifier.height(0.dp))
+            }
+
+            if (cadence.hasPrediction || cadence.topRecurringMinutes.isNotEmpty()) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (cadence.hasPrediction && cadence.predictedNextDropMs != null && cadence.medianGapMs != null) {
+                        val windowText = if (cadence.windowStartMs != null && cadence.windowEndMs != null) {
+                            "${TimeFormatter.formatTime12h(cadence.windowStartMs)} – ${TimeFormatter.formatTime12h(cadence.windowEndMs)}"
+                        } else {
+                            TimeFormatter.formatTime12h(cadence.predictedNextDropMs)
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "الضخ المتوقع: $windowText",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = GeminiSapphire,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = GeminiSapphire.copy(alpha = 0.14f),
+                            ) {
+                                Text(
+                                    text = "${cadence.confidenceLabel} (${cadence.confidenceScore}%)",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = GeminiSapphire,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                                )
+                            }
+                        }
+                        Text(
+                            text = "متوسط الفاصل الزمني: ${DropCadenceAnalyzer.formatDurationCompact(cadence.medianGapMs)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (cadence.topRecurringMinutes.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "الدقائق الذهبية: ${DropCadenceAnalyzer.formatMinutesList(cadence.topRecurringMinutes)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = SignalEmerald,
+                                modifier = Modifier.weight(1f),
+                            )
+                            cadence.peak5MinSlotLabel?.let { slot ->
+                                Text(
+                                    text = "نطاق $slot (${cadence.peak5MinSharePercent}%)",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFamily),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }

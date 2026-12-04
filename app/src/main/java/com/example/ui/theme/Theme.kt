@@ -19,44 +19,118 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.example.model.AppThemePalette
 
 val LocalIsDarkTheme = compositionLocalOf { false }
 val LocalOledProMode = compositionLocalOf { false }
+val LocalThemePalette = compositionLocalOf { AppThemePalette.GEMINI_SAPPHIRE }
 
-private fun buildDarkColorScheme(accent: Color) = darkColorScheme(
-    primary = accent,
+private data class PaletteAccentBundle(
+    val primary: Color,
+    val secondary: Color,
+    val tertiary: Color,
+    val darkBg: Color,
+    val darkSurface: Color,
+    val darkSurfaceHigh: Color,
+    val darkOutline: Color,
+    val lightBg: Color,
+    val lightSurface: Color,
+    val lightSurfaceHigh: Color,
+    val lightOutline: Color,
+)
+
+private fun resolvePaletteBundle(
+    palette: AppThemePalette,
+    counterAccent: Color,
+): PaletteAccentBundle = when (palette) {
+    AppThemePalette.GEMINI_SAPPHIRE -> PaletteAccentBundle(
+        primary = counterAccent,
+        secondary = SignalEmerald,
+        tertiary = GeminiViolet,
+        darkBg = ObsidianBg,
+        darkSurface = ObsidianSurface,
+        darkSurfaceHigh = ObsidianSurfaceHigh,
+        darkOutline = ObsidianOutline,
+        lightBg = AlabasterBg,
+        lightSurface = AlabasterSurface,
+        lightSurfaceHigh = AlabasterSurfaceHigh,
+        lightOutline = AlabasterOutline,
+    )
+    AppThemePalette.ROYAL_GOLD -> PaletteAccentBundle(
+        primary = Color(0xFFD99B00),
+        secondary = Color(0xFF00C853),
+        tertiary = Color(0xFFF5C451),
+        darkBg = Color(0xFF0D0B07),
+        darkSurface = Color(0xFF16130C),
+        darkSurfaceHigh = Color(0xFF221D13),
+        darkOutline = Color(0xFF3A3120),
+        lightBg = Color(0xFFFDFBF5),
+        lightSurface = Color(0xFFFFFFFF),
+        lightSurfaceHigh = Color(0xFFF5EFE0),
+        lightOutline = Color(0xFFE3D8BD),
+    )
+    AppThemePalette.CARBON_DARK -> PaletteAccentBundle(
+        primary = Color(0xFF00B86B),
+        secondary = Color(0xFF00BCD4),
+        tertiary = Color(0xFFFF9100),
+        darkBg = Color(0xFF0B0E11),
+        darkSurface = Color(0xFF12171D),
+        darkSurfaceHigh = Color(0xFF1A222B),
+        darkOutline = Color(0xFF283442),
+        lightBg = Color(0xFFF4F8F7),
+        lightSurface = Color(0xFFFFFFFF),
+        lightSurfaceHigh = Color(0xFFE8F0EE),
+        lightOutline = Color(0xFFCFDDD9),
+    )
+    AppThemePalette.CRYSTAL_DAY -> PaletteAccentBundle(
+        primary = Color(0xFF0284C7),
+        secondary = Color(0xFF1A73E8),
+        tertiary = Color(0xFF7C4DFF),
+        darkBg = Color(0xFF09101B),
+        darkSurface = Color(0xFF101928),
+        darkSurfaceHigh = Color(0xFF18253A),
+        darkOutline = Color(0xFF273955),
+        lightBg = Color(0xFFF2F7FF),
+        lightSurface = Color(0xFFFFFFFF),
+        lightSurfaceHigh = Color(0xFFE6EFFD),
+        lightOutline = Color(0xFFCDDDF7),
+    )
+}
+
+private fun buildDarkColorScheme(bundle: PaletteAccentBundle) = darkColorScheme(
+    primary = bundle.primary,
     onPrimary = Color.White,
-    primaryContainer = lerp(Color(0xFF191B23), accent, 0.34f),
-    onPrimaryContainer = lerp(accent, Color.White, 0.72f),
-    secondary = SignalEmerald,
+    primaryContainer = lerp(bundle.darkSurfaceHigh, bundle.primary, 0.34f),
+    onPrimaryContainer = lerp(bundle.primary, Color.White, 0.72f),
+    secondary = bundle.secondary,
     onSecondary = Color.Black,
     secondaryContainer = SignalEmeraldDark,
     onSecondaryContainer = SignalEmeraldContainer,
-    tertiary = SignalAmber,
+    tertiary = bundle.tertiary,
     onTertiary = Color.Black,
     tertiaryContainer = SignalAmberDark,
     onTertiaryContainer = SignalAmberContainer,
-    background = ObsidianBg,
+    background = bundle.darkBg,
     onBackground = TextPrimaryDark,
-    surface = ObsidianSurface,
+    surface = bundle.darkSurface,
     onSurface = TextPrimaryDark,
-    surfaceVariant = ObsidianSurfaceHigh,
+    surfaceVariant = bundle.darkSurfaceHigh,
     onSurfaceVariant = TextSecondaryDark,
-    outline = ObsidianOutline,
+    outline = bundle.darkOutline,
     error = Color(0xFFFF5252),
     onError = Color.Black,
 )
 
-private fun buildOledColorScheme(accent: Color) = darkColorScheme(
-    primary = accent,
+private fun buildOledColorScheme(bundle: PaletteAccentBundle) = darkColorScheme(
+    primary = bundle.primary,
     onPrimary = Color.White,
-    primaryContainer = lerp(Color(0xFF0A0D16), accent, 0.34f),
-    onPrimaryContainer = lerp(accent, Color.White, 0.78f),
-    secondary = SignalEmerald,
+    primaryContainer = lerp(Color(0xFF0A0D16), bundle.primary, 0.34f),
+    onPrimaryContainer = lerp(bundle.primary, Color.White, 0.78f),
+    secondary = bundle.secondary,
     onSecondary = Color.Black,
     secondaryContainer = SignalEmeraldDark,
     onSecondaryContainer = SignalEmeraldContainer,
-    tertiary = SignalAmber,
+    tertiary = bundle.tertiary,
     onTertiary = Color.Black,
     tertiaryContainer = SignalAmberDark,
     onTertiaryContainer = SignalAmberContainer,
@@ -71,26 +145,26 @@ private fun buildOledColorScheme(accent: Color) = darkColorScheme(
     onError = Color.Black,
 )
 
-private fun buildLightColorScheme(accent: Color) = lightColorScheme(
-    primary = accent,
+private fun buildLightColorScheme(bundle: PaletteAccentBundle) = lightColorScheme(
+    primary = bundle.primary,
     onPrimary = Color.White,
-    primaryContainer = lerp(Color.White, accent, 0.14f),
-    onPrimaryContainer = lerp(accent, Color.Black, 0.42f),
-    secondary = Color(0xFF008738),
+    primaryContainer = lerp(Color.White, bundle.primary, 0.14f),
+    onPrimaryContainer = lerp(bundle.primary, Color.Black, 0.42f),
+    secondary = lerp(bundle.secondary, Color.Black, 0.22f),
     onSecondary = Color.White,
     secondaryContainer = SignalEmeraldContainer,
     onSecondaryContainer = Color(0xFF00210B),
-    tertiary = Color(0xFFC75B00),
+    tertiary = lerp(bundle.tertiary, Color.Black, 0.15f),
     onTertiary = Color.White,
     tertiaryContainer = SignalAmberContainer,
     onTertiaryContainer = Color(0xFF331500),
-    background = AlabasterBg,
+    background = bundle.lightBg,
     onBackground = TextPrimaryLight,
-    surface = AlabasterSurface,
+    surface = bundle.lightSurface,
     onSurface = TextPrimaryLight,
-    surfaceVariant = AlabasterSurfaceHigh,
+    surfaceVariant = bundle.lightSurfaceHigh,
     onSurfaceVariant = TextSecondaryLight,
-    outline = AlabasterOutline,
+    outline = bundle.lightOutline,
     error = VodafoneDeepRed,
     onError = Color.White,
 )
@@ -108,28 +182,32 @@ fun RedCounterTheme(
     oledMode: Boolean = false,
     dynamicColor: Boolean = false,
     accentColor: Color = VodafoneCrimson,
+    themePalette: AppThemePalette = AppThemePalette.GEMINI_SAPPHIRE,
     content: @Composable () -> Unit,
 ) {
     val effectiveDark = darkTheme || oledMode
+    val bundle = resolvePaletteBundle(themePalette, accentColor)
     val animatedAccent by animateColorAsState(
-        targetValue = accentColor,
+        targetValue = bundle.primary,
         animationSpec = tween(durationMillis = 120),
         label = "theme_accent",
     )
+    val animatedBundle = bundle.copy(primary = animatedAccent)
 
     val colorScheme = when {
-        oledMode -> buildOledColorScheme(animatedAccent)
+        oledMode -> buildOledColorScheme(animatedBundle)
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             val context = LocalContext.current
             if (effectiveDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
-        effectiveDark -> buildDarkColorScheme(animatedAccent)
-        else -> buildLightColorScheme(animatedAccent)
+        effectiveDark -> buildDarkColorScheme(animatedBundle)
+        else -> buildLightColorScheme(animatedBundle)
     }
 
     CompositionLocalProvider(
         LocalIsDarkTheme provides effectiveDark,
         LocalOledProMode provides oledMode,
+        LocalThemePalette provides themePalette,
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

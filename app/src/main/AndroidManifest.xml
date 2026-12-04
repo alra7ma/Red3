@@ -96,6 +96,11 @@
             android:exported="false" />
 
         <receiver
+            android:name=".notifications.NotificationActionReceiver"
+            android:enabled="true"
+            android:exported="false" />
+
+        <receiver
             android:name=".widget.CounterCompactWidgetProvider"
             android:exported="true"
             android:label="@string/widget_compact_label">

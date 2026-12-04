@@ -52,8 +52,10 @@ import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -110,6 +112,8 @@ import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.SignalAmber
 import com.example.ui.theme.SignalEmerald
 import com.example.util.CountFormatter
+import com.example.util.DropCadenceAnalyzer
+import com.example.util.DropCadenceReport
 import com.example.util.QuietHoursHelper
 import com.example.util.TimeFormatter
 import kotlinx.coroutines.delay
@@ -143,9 +147,12 @@ fun DashboardScreen(
     val runtime = state.runtime
     val isActive = runtime.isServiceRunning || prefs.isMonitoringEnabled
 
+    val needSecondTicker = isActive ||
+        prefs.lastChangedTimestampMs != null ||
+        state.cadenceReport?.hasPrediction == true
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(isActive, runtime.nextCheckTimestampMs) {
-        while (isActive) {
+    LaunchedEffect(needSecondTicker, runtime.nextCheckTimestampMs, prefs.lastChangedTimestampMs) {
+        while (needSecondTicker) {
             nowMs = System.currentTimeMillis()
             delay(1000L)
         }
@@ -252,6 +259,20 @@ fun DashboardScreen(
                     context.startActivity(intent)
                 },
             )
+        }
+
+        if (prefs.lastChangedTimestampMs != null ||
+            state.cadenceReport?.hasPrediction == true ||
+            state.cadenceReport?.topRecurringMinutes?.isNotEmpty() == true
+        ) {
+            item {
+                CadenceAndStopwatchStrip(
+                    lastChangedTimestampMs = prefs.lastChangedTimestampMs,
+                    cadenceReport = state.cadenceReport,
+                    nowMs = nowMs,
+                    accentColor = activeAccentColor,
+                )
+            }
         }
 
         item {
@@ -1141,6 +1162,150 @@ private fun HeroCounterCard(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CadenceAndStopwatchStrip(
+    lastChangedTimestampMs: Long?,
+    cadenceReport: DropCadenceReport?,
+    nowMs: Long,
+    accentColor: Color,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("cadence_stopwatch_strip"),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (lastChangedTimestampMs != null) {
+            val quietMs = (nowMs - lastChangedTimestampMs).coerceAtLeast(0L)
+            val quietLabel = DropCadenceAnalyzer.formatDurationCompact(quietMs)
+            Card(
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("quiet_stretch_stopwatch_card"),
+                shape = MaterialTheme.shapes.medium,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Timer,
+                            contentDescription = null,
+                            tint = accentColor,
+                            modifier = Modifier.size(15.dp),
+                        )
+                        Text(
+                            text = "منذ آخر تغيّر",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Text(
+                        text = quietLabel,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontFamily = JetBrainsMonoFamily,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                    )
+                    Text(
+                        text = TimeFormatter.formatTime12h(lastChangedTimestampMs),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+
+        if (cadenceReport != null && (cadenceReport.hasPrediction || cadenceReport.topRecurringMinutes.isNotEmpty())) {
+            val predictedMs = cadenceReport.predictedNextDropMs
+            val primaryText = if (predictedMs != null) {
+                val deltaMs = predictedMs - nowMs
+                if (deltaMs > 0L) {
+                    "خلال ${DropCadenceAnalyzer.formatDurationCompact(deltaMs)}"
+                } else {
+                    "مستحق الآن"
+                }
+            } else {
+                cadenceReport.peak5MinSlotLabel ?: "قيد التحليل"
+            }
+            val subText = buildList {
+                if (predictedMs != null) add(TimeFormatter.formatTime12h(predictedMs))
+                if (cadenceReport.topRecurringMinutes.isNotEmpty()) {
+                    add(
+                        cadenceReport.topRecurringMinutes.take(2)
+                            .joinToString(" • ") { String.format(java.util.Locale.US, ":%02d", it.minuteOfHour) }
+                    )
+                }
+            }.joinToString(" • ").ifBlank { cadenceReport.confidenceLabel }
+
+            Card(
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("next_drop_prediction_card"),
+                shape = MaterialTheme.shapes.medium,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(
+                    1.dp,
+                    if (predictedMs != null && predictedMs <= nowMs) SignalEmerald.copy(alpha = 0.65f)
+                    else GeminiSapphire.copy(alpha = 0.45f),
+                ),
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Schedule,
+                            contentDescription = null,
+                            tint = if (predictedMs != null && predictedMs <= nowMs) SignalEmerald else GeminiSapphire,
+                            modifier = Modifier.size(15.dp),
+                        )
+                        Text(
+                            text = if (cadenceReport.hasPrediction) "توقع الضخ القادم" else "إيقاع الدقائق",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Text(
+                        text = primaryText,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontFamily = JetBrainsMonoFamily,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                        color = if (predictedMs != null && predictedMs <= nowMs) SignalEmerald else GeminiSapphire,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = subText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }

@@ -1,6 +1,7 @@
 package com.example.util
 
 import com.example.model.AppThemeMode
+import com.example.model.AppThemePalette
 import com.example.model.CounterCategory
 import com.example.model.CounterConfig
 import com.example.model.MonitorPreferences
@@ -36,6 +37,8 @@ data class LocalBackupPayload(
     val showPersistentNotification: Boolean,
     val autoLockCheckoutOnBackground: Boolean = true,
     val themeMode: AppThemeMode,
+    val themePalette: AppThemePalette = AppThemePalette.GEMINI_SAPPHIRE,
+    val autoVipSnapshotOnDropEnabled: Boolean = false,
     val customCounters: List<BackupCustomCounter>,
     val sniperRules: Map<String, SniperRule>,
     val counterConfigs: Map<String, CounterConfig> = emptyMap(),
@@ -72,6 +75,8 @@ object LocalBackupHelper {
             put("showPersistentNotification", prefs.showPersistentNotification)
             put("autoLockCheckoutOnBackground", prefs.autoLockCheckoutOnBackground)
             put("themeMode", prefs.themeMode.name)
+            put("themePalette", prefs.themePalette.name)
+            put("autoVipSnapshotOnDropEnabled", prefs.autoVipSnapshotOnDropEnabled)
 
             val countersArray = JSONArray()
             customCounters.forEach { c ->
@@ -199,6 +204,9 @@ object LocalBackupHelper {
             val theme = runCatching {
                 AppThemeMode.valueOf(root.optString("themeMode", AppThemeMode.SYSTEM.name))
             }.getOrDefault(AppThemeMode.SYSTEM)
+            val palette = runCatching {
+                AppThemePalette.valueOf(root.optString("themePalette", AppThemePalette.GEMINI_SAPPHIRE.name))
+            }.getOrDefault(AppThemePalette.GEMINI_SAPPHIRE)
 
             LocalBackupPayload(
                 activeCounterKey = root.optString("activeCounterKey", MonitorTarget.KEY_RED)
@@ -220,6 +228,8 @@ object LocalBackupHelper {
                 showPersistentNotification = root.optBoolean("showPersistentNotification", true),
                 autoLockCheckoutOnBackground = root.optBoolean("autoLockCheckoutOnBackground", true),
                 themeMode = theme,
+                themePalette = palette,
+                autoVipSnapshotOnDropEnabled = root.optBoolean("autoVipSnapshotOnDropEnabled", false),
                 customCounters = customCounters,
                 sniperRules = sniperMap,
                 counterConfigs = configsMap,

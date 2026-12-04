@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,20 +18,28 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -48,11 +58,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.GeminiCosmicDark
 import com.example.ui.theme.JetBrainsMonoFamily
+import com.example.ui.theme.SignalAmber
+import com.example.ui.theme.SignalEmerald
+import com.example.util.TimeFormatter
 import com.example.vip.AcceptanceStatus
 import com.example.vip.VipBatchScrollScript
 import com.example.vip.VipNumbersUiState
 import com.example.vip.VipNumbersViewModel
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ExtractTabScreen(
     uiState: VipNumbersUiState,
@@ -158,6 +172,7 @@ fun ExtractTabScreen(
                         }
 
                         if (uiState.progress.isRunning || uiState.isAnalyzing) {
+                            val telemetry = uiState.analysisTelemetry
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -166,7 +181,11 @@ fun ExtractTabScreen(
                                 ) {
                                     Text(
                                         text = if (uiState.isAnalyzing) {
-                                            "جاري الفرز والتصنيف…"
+                                            if (telemetry.totalCount > 0) {
+                                                "فرز فائق السرعة (${telemetry.analyzedCount}/${telemetry.totalCount} • ${telemetry.itemsPerSecond} رقم/ث)"
+                                            } else {
+                                                "جاري الفرز والتصنيف…"
+                                            }
                                         } else {
                                             uiState.progress.statusText.ifBlank { "جاري الفرز…" }
                                         },
@@ -194,7 +213,16 @@ fun ExtractTabScreen(
                                     }
                                 }
                                 val activeTarget = uiState.progress.targetCount?.takeIf { it > 0L }
-                                if (!uiState.isAnalyzing && activeTarget != null && uiState.progress.detectedCount > 0) {
+                                if (uiState.isAnalyzing && telemetry.totalCount > 0) {
+                                    LinearProgressIndicator(
+                                        progress = { telemetry.fraction },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("vip_parallel_telemetry_progress"),
+                                        color = SignalEmerald,
+                                        trackColor = Color.White.copy(alpha = 0.12f),
+                                    )
+                                } else if (!uiState.isAnalyzing && activeTarget != null && uiState.progress.detectedCount > 0) {
                                     LinearProgressIndicator(
                                         progress = {
                                             (uiState.progress.detectedCount.toFloat() / activeTarget.toFloat())
@@ -234,6 +262,39 @@ fun ExtractTabScreen(
                                 modifier = Modifier.weight(1f),
                             )
                         }
+
+                        // #6: Lite Pool Prefetch toggle
+                        FilterChip(
+                            selected = uiState.liteExtractionMode,
+                            onClick = { viewModel.setLiteExtractionMode(!uiState.liteExtractionMode) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Filled.Speed,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            },
+                            label = {
+                                Text(
+                                    text = if (uiState.liteExtractionMode) {
+                                        "السحب الخفيف مفعّل (أسرع + توفير البطارية)"
+                                    } else {
+                                        "تفعيل السحب الخفيف (أسرع ×٢)"
+                                    },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = Color.White.copy(alpha = 0.08f),
+                                labelColor = Color(0xFFD0D5E0),
+                                iconColor = Color(0xFFD0D5E0),
+                                selectedContainerColor = SignalEmerald.copy(alpha = 0.24f),
+                                selectedLabelColor = SignalEmerald,
+                                selectedLeadingIconColor = SignalEmerald,
+                            ),
+                            modifier = Modifier.testTag("vip_lite_mode_chip"),
+                        )
 
                         Button(
                             onClick = {
@@ -362,6 +423,138 @@ fun ExtractTabScreen(
                                     Text("السجل")
                                 }
                             }
+                        }
+                    }
+                }
+            }
+
+            // #29: Extraction Run Archive
+            if (uiState.archivedRuns.isNotEmpty()) {
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.History,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = "أرشيف جولات الفرز (${uiState.archivedRuns.size})",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                        TextButton(
+                            onClick = viewModel::clearArchivedRuns,
+                            modifier = Modifier.testTag("vip_clear_archive_button"),
+                        ) {
+                            Text("مسح الأرشيف")
+                        }
+                    }
+                }
+
+                items(uiState.archivedRuns, key = { it.id }) { run ->
+                    val isCurrent = uiState.activeRunId == run.id
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("vip_archive_card_${run.id}"),
+                        shape = MaterialTheme.shapes.medium,
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(
+                            1.dp,
+                            if (isCurrent) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
+                        ),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Text(
+                                        text = run.sourceTitle,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                    if (run.isAutoSnapshot) {
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = SignalAmber.copy(alpha = 0.16f),
+                                        ) {
+                                            Text(
+                                                text = "تلقائي عند القفزة",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = SignalAmber,
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                            )
+                                        }
+                                    }
+                                    if (isCurrent) {
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = SignalEmerald.copy(alpha = 0.16f),
+                                        ) {
+                                            Text(
+                                                text = "معروض الآن",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = SignalEmerald,
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    FilledTonalButton(
+                                        onClick = { viewModel.loadArchivedRun(run) },
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                        modifier = Modifier
+                                            .height(34.dp)
+                                            .testTag("vip_archive_restore_${run.id}"),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Restore,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(15.dp),
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("استعادة", style = MaterialTheme.typography.labelSmall)
+                                    }
+                                    IconButton(
+                                        onClick = { viewModel.deleteArchivedRun(run.id) },
+                                        modifier = Modifier.size(36.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.DeleteOutline,
+                                            contentDescription = "حذف الجولة",
+                                            tint = MaterialTheme.colorScheme.error,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                }
+                            }
+                            Text(
+                                text = "${TimeFormatter.formatDateTime12h(run.timestampMs)} • مقبول: ${run.acceptedCount} (م١: ${run.group1Count} | م٢: ${run.group2Count} | م٣: ${run.group3Count})",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                     }
                 }

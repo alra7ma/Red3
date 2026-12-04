@@ -279,6 +279,7 @@ fun VipNumbersOverlay(
     inspectedNumber?.let { target ->
         NumberInspectorBottomSheet(
             item = target,
+            metrics = uiState.metricsByNumber[target.number],
             isStarred = target.number in starredNumbers,
             onToggleStar = toggleStar,
             onDismiss = { inspectedNumber = null },
@@ -465,6 +466,10 @@ fun VipNumbersOverlay(
 
                                 VipTab.REGISTRY -> RegistryTabScreen(
                                     analysisResult = uiState.analysisResult,
+                                    metricsByNumber = uiState.metricsByNumber,
+                                    newlyArrivedNumbers = uiState.newlyArrivedNumbers,
+                                    baselineRunTimestampMs = uiState.baselineRunTimestampMs,
+                                    baselineRunTitle = uiState.baselineRunTitle,
                                     starredNumbers = starredNumbers,
                                     onInspectNumber = { inspectedNumber = it },
                                     onToggleStar = toggleStar,
@@ -477,6 +482,7 @@ fun VipNumbersOverlay(
                                 VipTab.VAULT -> VaultTabScreen(
                                     vaultEntries = uiState.vaultEntries,
                                     analysisResult = uiState.analysisResult,
+                                    metricsByNumber = uiState.metricsByNumber,
                                     onInspectNumber = { inspectedNumber = it },
                                     onUpdateNote = vipViewModel::updateVaultNote,
                                     onRemoveEntry = { number ->

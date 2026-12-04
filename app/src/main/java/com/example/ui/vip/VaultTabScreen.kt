@@ -60,12 +60,14 @@ import com.example.ui.theme.SignalEmerald
 import com.example.util.TimeFormatter
 import com.example.vip.AnalyzedNumber
 import com.example.vip.VipAnalysisResult
+import com.example.vip.VipNumberMetrics
 import com.example.vip.VipVaultEntry
 
 @Composable
 fun VaultTabScreen(
     vaultEntries: List<VipVaultEntry>,
     analysisResult: VipAnalysisResult?,
+    metricsByNumber: Map<String, VipNumberMetrics> = emptyMap(),
     onInspectNumber: (AnalyzedNumber) -> Unit,
     onUpdateNote: (number: String, note: String) -> Unit,
     onRemoveEntry: (String) -> Unit,
@@ -329,9 +331,14 @@ fun VaultTabScreen(
                                     }
                                 }
 
+                                val liveMetrics = metricsByNumber[entry.number]
                                 val metaText = buildList {
                                     if (entry.groupCode.isNotBlank()) add(entry.groupCode)
                                     if (entry.ruleCode.isNotBlank()) add("بند ${entry.ruleCode}")
+                                    if (liveMetrics != null) {
+                                        add("ندرة ${liveMetrics.rarityScore}")
+                                        add("نطق ${liveMetrics.phoneticScore}%")
+                                    }
                                     add(TimeFormatter.formatDateTime12h(entry.savedAtMs))
                                 }.joinToString(" • ")
 

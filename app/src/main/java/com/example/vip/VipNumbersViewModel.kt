@@ -29,12 +29,20 @@ private val Context.specPreferencesDataStore: DataStore<Preferences> by
 data class VipNumbersUiState(
     val targetUrl: String = MonitorTarget.RED_URL,
     val extractionMode: ExtractionMode = ExtractionMode.BATCH28_UPWARD_SCROLL,
+    val liteExtractionMode: Boolean = false,
     val activeTab: VipTab = VipTab.EXTRACT,
     val progress: VipExtractionProgress = VipExtractionProgress(),
+    val analysisTelemetry: VipAnalysisTelemetry = VipAnalysisTelemetry(),
     val pageLoadPercent: Int = 0,
     val pageParagraphCount: Int = 0,
     val pageDetectedNumbersCount: Int = 0,
     val analysisResult: VipAnalysisResult? = null,
+    val metricsByNumber: Map<String, VipNumberMetrics> = emptyMap(),
+    val newlyArrivedNumbers: Set<String> = emptySet(),
+    val baselineRunTimestampMs: Long? = null,
+    val baselineRunTitle: String? = null,
+    val archivedRuns: List<VipArchivedRun> = emptyList(),
+    val activeRunId: String? = null,
     val isAnalyzing: Boolean = false,
     val aiState: AiAnalystUiState = AiAnalystUiState.Idle,
     val vaultEntries: List<VipVaultEntry> = emptyList(),
@@ -46,11 +54,15 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
     private object Keys {
         val TARGET_URL = stringPreferencesKey("target_url")
         val EXTRACTION_MODE = stringPreferencesKey("extraction_mode")
+        val LITE_EXTRACTION_MODE = androidx.datastore.preferences.core.booleanPreferencesKey("lite_extraction_mode")
     }
 
     private val appContext = application.applicationContext
     private val aiRepository = VipAiAnalystRepository()
     private val vaultStore = VipVaultStore(appContext)
+    private val archiveStore: VipRunArchiveStore =
+        (application as? com.example.RedCounterApp)?.container?.vipRunArchiveStore
+            ?: VipRunArchiveStore(appContext)
 
     private val _uiState = MutableStateFlow(VipNumbersUiState())
     val uiState: StateFlow<VipNumbersUiState> = _uiState.asStateFlow()
@@ -72,16 +84,50 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
             val savedMode = prefs[Keys.EXTRACTION_MODE]?.let { raw ->
                 runCatching { ExtractionMode.valueOf(raw) }.getOrNull()
             } ?: ExtractionMode.BATCH28_UPWARD_SCROLL
+            val liteEnabled = prefs[Keys.LITE_EXTRACTION_MODE] ?: false
             _uiState.update { state ->
                 state.copy(
                     targetUrl = if (hasPreparedLaunch) state.targetUrl else savedUrl,
                     extractionMode = savedMode,
+                    liteExtractionMode = liteEnabled,
                 )
             }
         }
         viewModelScope.launch {
             vaultStore.entriesFlow.collect { entries ->
                 _uiState.update { it.copy(vaultEntries = entries) }
+            }
+        }
+        viewModelScope.launch {
+            archiveStore.runsFlow.collect { runs ->
+                _uiState.update { state ->
+                    val currentAccepted = state.analysisResult
+                        ?.analyzedNumbers
+                        ?.asSequence()
+                        ?.filter { it.isAccepted }
+                        ?.map { it.number }
+                        ?.toSet()
+                        .orEmpty()
+                    val baseline = VipRunArchiveSerializer.findComparisonBaselineRun(
+                        runs = runs,
+                        currentRunId = state.activeRunId,
+                        sourceUrl = state.targetUrl,
+                    )
+                    val newDrops = if (currentAccepted.isNotEmpty() && baseline != null) {
+                        VipRunArchiveSerializer.computeNewDropSet(
+                            currentAccepted = currentAccepted,
+                            previousAccepted = baseline.acceptedNumbers.toSet(),
+                        )
+                    } else {
+                        state.newlyArrivedNumbers
+                    }
+                    state.copy(
+                        archivedRuns = runs,
+                        newlyArrivedNumbers = newDrops,
+                        baselineRunTimestampMs = baseline?.timestampMs ?: state.baselineRunTimestampMs,
+                        baselineRunTitle = baseline?.sourceTitle ?: state.baselineRunTitle,
+                    )
+                }
             }
         }
     }
@@ -158,6 +204,67 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
 
     fun setActiveTab(tab: VipTab) {
         _uiState.update { it.copy(activeTab = tab) }
+    }
+
+    fun setLiteExtractionMode(enabled: Boolean) {
+        _uiState.update { it.copy(liteExtractionMode = enabled) }
+        viewModelScope.launch {
+            appContext.specPreferencesDataStore.edit { prefs ->
+                prefs[Keys.LITE_EXTRACTION_MODE] = enabled
+            }
+        }
+    }
+
+    fun loadArchivedRun(run: VipArchivedRun) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isAnalyzing = true) }
+            val result = withContext(Dispatchers.Default) {
+                archiveStore.loadArchivedResult(run)
+            }
+            val metrics = withContext(Dispatchers.Default) {
+                result.analyzedNumbers
+                    .filter { it.isAccepted }
+                    .associate { it.number to VipMetricsCalculator.computeMetrics(it) }
+            }
+            val baseline = VipRunArchiveSerializer.findComparisonBaselineRun(
+                runs = _uiState.value.archivedRuns,
+                currentRunId = run.id,
+                sourceUrl = run.sourceUrl.ifBlank { _uiState.value.targetUrl },
+            )
+            val currentAccepted = result.analyzedNumbers.filter { it.isAccepted }.map { it.number }.toSet()
+            val newDrops = if (baseline != null) {
+                VipRunArchiveSerializer.computeNewDropSet(currentAccepted, baseline.acceptedNumbers.toSet())
+            } else emptySet()
+
+            _uiState.update { state ->
+                state.copy(
+                    isAnalyzing = false,
+                    activeTab = VipTab.REGISTRY,
+                    activeRunId = run.id,
+                    analysisResult = result,
+                    metricsByNumber = metrics,
+                    newlyArrivedNumbers = newDrops,
+                    baselineRunTimestampMs = baseline?.timestampMs,
+                    baselineRunTitle = baseline?.sourceTitle,
+                    progress = state.progress.copy(
+                        completionNotice = "تم استعادة جولة الأرشيف (${run.acceptedCount} رقم مقبول)",
+                        errorText = null,
+                    ),
+                )
+            }
+        }
+    }
+
+    fun deleteArchivedRun(runId: String) {
+        viewModelScope.launch {
+            archiveStore.deleteRun(runId)
+        }
+    }
+
+    fun clearArchivedRuns() {
+        viewModelScope.launch {
+            archiveStore.clearAll()
+        }
     }
 
     fun updatePageLoadPercent(percent: Int) {
@@ -298,7 +405,13 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
             )
         }
         wv.post {
-            wv.evaluateJavascript(VipBatchScrollScript.buildBatch28ScrollJs(targetSnapshot), null)
+            wv.evaluateJavascript(
+                VipBatchScrollScript.buildBatch28ScrollJs(
+                    targetCount = targetSnapshot,
+                    liteMode = _uiState.value.liteExtractionMode,
+                ),
+                null,
+            )
         }
     }
 
@@ -387,20 +500,85 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
         stoppedManually: Boolean,
     ) {
         viewModelScope.launch {
-            _uiState.update { it.copy(isAnalyzing = true) }
+            _uiState.update {
+                it.copy(
+                    isAnalyzing = true,
+                    analysisTelemetry = VipAnalysisTelemetry(),
+                )
+            }
             val result = withContext(Dispatchers.Default) {
-                SpecAnalyzer.analyzeHtmlFast(html)
+                SpecAnalyzer.analyzeHtmlFast(html) { telemetry ->
+                    _uiState.update { state ->
+                        if (state.analysisTelemetry.analyzedCount == telemetry.analyzedCount &&
+                            state.analysisTelemetry.totalCount == telemetry.totalCount
+                        ) state else state.copy(analysisTelemetry = telemetry)
+                    }
+                }
             }
             val hasSortedNumbers = result.analyzedNumbers.isNotEmpty()
+            val metrics = if (hasSortedNumbers) {
+                withContext(Dispatchers.Default) {
+                    result.analyzedNumbers
+                        .asSequence()
+                        .filter { it.isAccepted }
+                        .associate { it.number to VipMetricsCalculator.computeMetrics(it) }
+                }
+            } else {
+                emptyMap()
+            }
+
+            val savedRun = if (hasSortedNumbers && result.acceptedCount > 0) {
+                val urlNow = _uiState.value.targetUrl
+                val sourceTitle = if (urlNow.contains("/flex/", ignoreCase = true)) {
+                    "فودافون فليكس"
+                } else {
+                    "فودافون ريد"
+                }
+                runCatching {
+                    archiveStore.saveRun(
+                        result = result,
+                        sourceTitle = sourceTitle,
+                        sourceUrl = urlNow,
+                        isAutoSnapshot = false,
+                    )
+                }.getOrNull()
+            } else null
+
+            val baseline = VipRunArchiveSerializer.findComparisonBaselineRun(
+                runs = _uiState.value.archivedRuns,
+                currentRunId = savedRun?.id,
+                sourceUrl = _uiState.value.targetUrl,
+            )
+            val currentAccepted = result.analyzedNumbers
+                .asSequence()
+                .filter { it.isAccepted }
+                .map { it.number }
+                .toSet()
+            val newDrops = if (baseline != null && currentAccepted.isNotEmpty()) {
+                VipRunArchiveSerializer.computeNewDropSet(
+                    currentAccepted = currentAccepted,
+                    previousAccepted = baseline.acceptedNumbers.toSet(),
+                )
+            } else emptySet()
+
             _uiState.update { state ->
                 state.copy(
                     isAnalyzing = false,
                     activeTab = if (hasSortedNumbers) VipTab.REGISTRY else state.activeTab,
+                    activeRunId = savedRun?.id ?: state.activeRunId,
                     analysisResult = if (hasSortedNumbers || state.analysisResult == null) {
                         result
                     } else {
                         state.analysisResult
                     },
+                    metricsByNumber = if (hasSortedNumbers || state.metricsByNumber.isEmpty()) {
+                        metrics
+                    } else {
+                        state.metricsByNumber
+                    },
+                    newlyArrivedNumbers = if (hasSortedNumbers) newDrops else state.newlyArrivedNumbers,
+                    baselineRunTimestampMs = if (hasSortedNumbers) baseline?.timestampMs else state.baselineRunTimestampMs,
+                    baselineRunTitle = if (hasSortedNumbers) baseline?.sourceTitle else state.baselineRunTitle,
                     pageParagraphCount = maxOf(state.pageParagraphCount, result.extraction.sourceParagraphCount),
                     pageDetectedNumbersCount = if (hasSortedNumbers) {
                         result.analyzedNumbers.size
