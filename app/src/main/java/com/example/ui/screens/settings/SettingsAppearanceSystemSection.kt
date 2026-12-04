@@ -13,6 +13,7 @@ import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.BrightnessAuto
+import androidx.compose.material.icons.filled.Contrast
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.DataSaverOff
 import androidx.compose.material.icons.filled.FileDownload
@@ -78,7 +79,7 @@ fun SettingsAppearanceSystemContent(
         FilterChip(
             selected = prefs.themeMode == AppThemeMode.LIGHT,
             onClick = { onThemeModeChange(AppThemeMode.LIGHT) },
-            label = { Text("فاتح") },
+            label = { Text("فاتح", maxLines = 1, overflow = TextOverflow.Ellipsis) },
             leadingIcon = {
                 Icon(imageVector = Icons.Filled.LightMode, contentDescription = null, modifier = Modifier.size(18.dp))
             },
@@ -87,16 +88,30 @@ fun SettingsAppearanceSystemContent(
         FilterChip(
             selected = prefs.themeMode == AppThemeMode.DARK,
             onClick = { onThemeModeChange(AppThemeMode.DARK) },
-            label = { Text("داكن") },
+            label = { Text("داكن", maxLines = 1, overflow = TextOverflow.Ellipsis) },
             leadingIcon = {
                 Icon(imageVector = Icons.Filled.DarkMode, contentDescription = null, modifier = Modifier.size(18.dp))
             },
             modifier = Modifier.weight(1f).testTag("theme_dark_chip"),
         )
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        FilterChip(
+            selected = prefs.themeMode == AppThemeMode.OLED,
+            onClick = { onThemeModeChange(AppThemeMode.OLED) },
+            label = { Text("OLED أسود", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            leadingIcon = {
+                Icon(imageVector = Icons.Filled.Contrast, contentDescription = null, modifier = Modifier.size(18.dp))
+            },
+            modifier = Modifier.weight(1f).testTag("theme_oled_chip"),
+        )
         FilterChip(
             selected = prefs.themeMode == AppThemeMode.SYSTEM,
             onClick = { onThemeModeChange(AppThemeMode.SYSTEM) },
-            label = { Text("النظام") },
+            label = { Text("النظام", maxLines = 1, overflow = TextOverflow.Ellipsis) },
             leadingIcon = {
                 Icon(imageVector = Icons.Filled.BrightnessAuto, contentDescription = null, modifier = Modifier.size(18.dp))
             },

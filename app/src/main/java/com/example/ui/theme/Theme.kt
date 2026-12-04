@@ -12,11 +12,16 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+
+val LocalIsDarkTheme = compositionLocalOf { false }
+val LocalOledProMode = compositionLocalOf { false }
 
 private fun buildDarkColorScheme(accent: Color) = darkColorScheme(
     primary = accent,
@@ -38,6 +43,30 @@ private fun buildDarkColorScheme(accent: Color) = darkColorScheme(
     surfaceVariant = ObsidianSurfaceHigh,
     onSurfaceVariant = TextSecondaryDark,
     outline = ObsidianOutline,
+    error = Color(0xFFFF5252),
+    onError = Color.Black,
+)
+
+private fun buildOledColorScheme(accent: Color) = darkColorScheme(
+    primary = accent,
+    onPrimary = Color.White,
+    primaryContainer = lerp(Color(0xFF0A0D16), accent, 0.34f),
+    onPrimaryContainer = lerp(accent, Color.White, 0.78f),
+    secondary = SignalEmerald,
+    onSecondary = Color.Black,
+    secondaryContainer = SignalEmeraldDark,
+    onSecondaryContainer = SignalEmeraldContainer,
+    tertiary = SignalAmber,
+    onTertiary = Color.Black,
+    tertiaryContainer = SignalAmberDark,
+    onTertiaryContainer = SignalAmberContainer,
+    background = OledPureBlack,
+    onBackground = TextPrimaryDark,
+    surface = OledSurface,
+    onSurface = TextPrimaryDark,
+    surfaceVariant = OledSurfaceHigh,
+    onSurfaceVariant = TextSecondaryDark,
+    outline = OledOutline,
     error = Color(0xFFFF5252),
     onError = Color.Black,
 )
@@ -76,29 +105,37 @@ val AppShapes = Shapes(
 @Composable
 fun RedCounterTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
+    oledMode: Boolean = false,
     dynamicColor: Boolean = false,
     accentColor: Color = VodafoneCrimson,
     content: @Composable () -> Unit,
 ) {
+    val effectiveDark = darkTheme || oledMode
     val animatedAccent by animateColorAsState(
         targetValue = accentColor,
-        animationSpec = tween(durationMillis = 140),
+        animationSpec = tween(durationMillis = 120),
         label = "theme_accent",
     )
 
     val colorScheme = when {
+        oledMode -> buildOledColorScheme(animatedAccent)
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             val context = LocalContext.current
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            if (effectiveDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
-        darkTheme -> buildDarkColorScheme(animatedAccent)
+        effectiveDark -> buildDarkColorScheme(animatedAccent)
         else -> buildLightColorScheme(animatedAccent)
     }
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = AppTypography,
-        shapes = AppShapes,
-        content = content,
-    )
+    CompositionLocalProvider(
+        LocalIsDarkTheme provides effectiveDark,
+        LocalOledProMode provides oledMode,
+    ) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = AppTypography,
+            shapes = AppShapes,
+            content = content,
+        )
+    }
 }

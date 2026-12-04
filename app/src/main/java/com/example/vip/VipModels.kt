@@ -213,8 +213,9 @@ data class VipExtractionProgress(
 enum class VipTab(val arabicTitle: String) {
     EXTRACT("الاستخراج"),
     REGISTRY("السجل"),
+    VAULT("الخزنة"),
     STATS("الإحصاءات"),
-    AI_ANALYST("المحلل الذكي"),
+    AI_ANALYST("المحلل"),
 }
 
 data class RegistryRuleBucket(

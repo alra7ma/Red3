@@ -35,6 +35,7 @@ import androidx.compose.material.icons.automirrored.filled.ListAlt
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -88,6 +89,7 @@ fun VipNumbersOverlay(
     autoStartOnOpen: Boolean,
     launchNonce: Long,
     expectedTargetCount: Long? = null,
+    onReserveNumber: (String) -> Unit = {},
     onClose: () -> Unit,
     vipViewModel: VipNumbersViewModel = viewModel(),
 ) {
@@ -101,6 +103,21 @@ fun VipNumbersOverlay(
     var showSourceAuditSheet by remember { mutableStateOf(false) }
     val pageHost = remember(uiState.targetUrl) {
         runCatching { Uri.parse(uiState.targetUrl).host?.lowercase() }.getOrNull()
+    }
+    val starredNumbers = remember(uiState.vaultEntries) {
+        uiState.vaultEntries.map { it.number }.toSet()
+    }
+    val toggleStar: (AnalyzedNumber) -> Unit = remember(vipViewModel) {
+        { item ->
+            vipViewModel.toggleVaultItem(item) { added ->
+                coroutineScope.launch {
+                    snackbarHostState.showSnackbar(
+                        if (added) "تم حفظ ${item.number} في الخزنة"
+                        else "تمت إزالة ${item.number} من الخزنة",
+                    )
+                }
+            }
+        }
     }
 
     val backgroundWebView = remember(context) {
@@ -262,7 +279,10 @@ fun VipNumbersOverlay(
     inspectedNumber?.let { target ->
         NumberInspectorBottomSheet(
             item = target,
+            isStarred = target.number in starredNumbers,
+            onToggleStar = toggleStar,
             onDismiss = { inspectedNumber = null },
+            onReserveNumber = onReserveNumber,
             onCopied = { msg ->
                 coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
             },
@@ -330,17 +350,23 @@ fun VipNumbersOverlay(
             bottomBar = {
                 if (!useRail) {
                     val acceptedBadge = uiState.analysisResult?.acceptedCount ?: 0
+                    val vaultBadge = uiState.vaultEntries.size
                     NavigationBar {
                         VipTab.entries.forEach { tab ->
+                            val badgeCount = when (tab) {
+                                VipTab.REGISTRY -> acceptedBadge
+                                VipTab.VAULT -> vaultBadge
+                                else -> 0
+                            }
                             NavigationBarItem(
                                 selected = uiState.activeTab == tab,
                                 onClick = { vipViewModel.setActiveTab(tab) },
                                 icon = {
-                                    if (tab == VipTab.REGISTRY && acceptedBadge > 0) {
+                                    if (badgeCount > 0) {
                                         BadgedBox(
                                             badge = {
                                                 Badge {
-                                                    Text(text = if (acceptedBadge > 999) "999+" else acceptedBadge.toString())
+                                                    Text(text = if (badgeCount > 999) "999+" else badgeCount.toString())
                                                 }
                                             },
                                         ) {
@@ -356,7 +382,7 @@ fun VipNumbersOverlay(
                                         )
                                     }
                                 },
-                                label = { Text(tab.arabicTitle) },
+                                label = { Text(tab.arabicTitle, maxLines = 1) },
                                 modifier = Modifier.testTag("vip_tab_${tab.name}"),
                             )
                         }
@@ -371,17 +397,23 @@ fun VipNumbersOverlay(
             ) {
                 if (useRail) {
                     val acceptedBadge = uiState.analysisResult?.acceptedCount ?: 0
+                    val vaultBadge = uiState.vaultEntries.size
                     NavigationRail(modifier = Modifier.fillMaxHeight()) {
                         VipTab.entries.forEach { tab ->
+                            val badgeCount = when (tab) {
+                                VipTab.REGISTRY -> acceptedBadge
+                                VipTab.VAULT -> vaultBadge
+                                else -> 0
+                            }
                             NavigationRailItem(
                                 selected = uiState.activeTab == tab,
                                 onClick = { vipViewModel.setActiveTab(tab) },
                                 icon = {
-                                    if (tab == VipTab.REGISTRY && acceptedBadge > 0) {
+                                    if (badgeCount > 0) {
                                         BadgedBox(
                                             badge = {
                                                 Badge {
-                                                    Text(text = if (acceptedBadge > 999) "999+" else acceptedBadge.toString())
+                                                    Text(text = if (badgeCount > 999) "999+" else badgeCount.toString())
                                                 }
                                             },
                                         ) {
@@ -397,7 +429,7 @@ fun VipNumbersOverlay(
                                         )
                                     }
                                 },
-                                label = { Text(tab.arabicTitle) },
+                                label = { Text(tab.arabicTitle, maxLines = 1) },
                                 modifier = Modifier.testTag("vip_tab_${tab.name}"),
                             )
                         }
@@ -433,7 +465,27 @@ fun VipNumbersOverlay(
 
                                 VipTab.REGISTRY -> RegistryTabScreen(
                                     analysisResult = uiState.analysisResult,
+                                    starredNumbers = starredNumbers,
                                     onInspectNumber = { inspectedNumber = it },
+                                    onToggleStar = toggleStar,
+                                    onReserveNumber = onReserveNumber,
+                                    onCopied = { msg ->
+                                        coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
+                                    },
+                                )
+
+                                VipTab.VAULT -> VaultTabScreen(
+                                    vaultEntries = uiState.vaultEntries,
+                                    analysisResult = uiState.analysisResult,
+                                    onInspectNumber = { inspectedNumber = it },
+                                    onUpdateNote = vipViewModel::updateVaultNote,
+                                    onRemoveEntry = { number ->
+                                        vipViewModel.removeFromVault(number)
+                                        coroutineScope.launch {
+                                            snackbarHostState.showSnackbar("تم حذف $number من الخزنة")
+                                        }
+                                    },
+                                    onReserveNumber = onReserveNumber,
                                     onCopied = { msg ->
                                         coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
                                     },
@@ -442,6 +494,7 @@ fun VipNumbersOverlay(
                                 VipTab.STATS -> StatsTabScreen(
                                     analysisResult = uiState.analysisResult,
                                     onOpenSourceAudit = { showSourceAuditSheet = true },
+                                    onReserveNumber = onReserveNumber,
                                     onCopiedReport = { msg ->
                                         coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
                                     },
@@ -452,6 +505,10 @@ fun VipNumbersOverlay(
                                     aiState = uiState.aiState,
                                     onAskQuestion = vipViewModel::askAiAnalyst,
                                     onClearAi = vipViewModel::clearAiResult,
+                                    onReserveNumber = onReserveNumber,
+                                    onCopied = { msg ->
+                                        coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
+                                    },
                                 )
                             }
                         }
@@ -465,6 +522,7 @@ fun VipNumbersOverlay(
 private fun VipTab.iconVector() = when (this) {
     VipTab.EXTRACT -> Icons.Filled.TravelExplore
     VipTab.REGISTRY -> Icons.AutoMirrored.Filled.ListAlt
+    VipTab.VAULT -> Icons.Filled.Bookmarks
     VipTab.STATS -> Icons.Filled.Analytics
     VipTab.AI_ANALYST -> Icons.Filled.AutoAwesome
 }

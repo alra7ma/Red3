@@ -500,16 +500,22 @@ class MonitorRepository(
 
         if (previousCount == null) return
         val minAlertDelta = target.effectiveMinAlertDelta
+        val isFlashDrop = shouldTriggerFlashDrop(
+            prefs = prefs,
+            previousCount = previousCount,
+            direction = direction,
+            delta = delta,
+        )
         val shouldNotifyIncrease = direction == ChangeDirection.INCREASED &&
             prefs.notifyOnIncrease &&
-            delta >= minAlertDelta
+            (delta >= minAlertDelta || isFlashDrop)
         val shouldNotifyDecrease = direction == ChangeDirection.DECREASED &&
             prefs.notifyOnDecrease
 
         if (!shouldNotifyIncrease && !shouldNotifyDecrease) return
 
         // Enforce per-counter cooldown window to avoid notification floods on live-ticking counters
-        val cooldownAllowed = isAlertAllowedByCooldown(
+        val cooldownAllowed = isFlashDrop || isAlertAllowedByCooldown(
             lastAlertTimestampMs = target.stats.lastAlertTimestampMs,
             nowMs = timestampMs,
             cooldownSeconds = target.effectiveCooldownSeconds,
@@ -540,17 +546,30 @@ class MonitorRepository(
         }
 
         if (shouldNotifyIncrease) {
-            notificationHelper.showIncreaseAlert(
-                counterKey = target.key,
-                counterTitle = target.title,
-                previousCount = previousCount,
-                newCount = newCount,
-                rawText = rawText,
-                targetUrl = target.url,
-                soundEnabled = prefs.soundEnabled,
-                vibrationEnabled = prefs.vibrationEnabled,
-                alertToneUriString = prefs.alertToneUri,
-            )
+            if (isFlashDrop) {
+                notificationHelper.showFlashDropAlert(
+                    counterKey = target.key,
+                    counterTitle = target.title,
+                    previousCount = previousCount,
+                    newCount = newCount,
+                    targetUrl = target.url,
+                    soundEnabled = prefs.soundEnabled,
+                    vibrationEnabled = prefs.vibrationEnabled,
+                    alertToneUriString = prefs.alertToneUri,
+                )
+            } else {
+                notificationHelper.showIncreaseAlert(
+                    counterKey = target.key,
+                    counterTitle = target.title,
+                    previousCount = previousCount,
+                    newCount = newCount,
+                    rawText = rawText,
+                    targetUrl = target.url,
+                    soundEnabled = prefs.soundEnabled,
+                    vibrationEnabled = prefs.vibrationEnabled,
+                    alertToneUriString = prefs.alertToneUri,
+                )
+            }
             settingsStore.recordLastAlertTimestampMs(target.key, timestampMs)
         } else if (shouldNotifyDecrease) {
             notificationHelper.showDecreaseAlert(
@@ -1073,6 +1092,8 @@ class MonitorRepository(
 
     suspend fun setNotifyOnIncrease(enabled: Boolean) = settingsStore.setNotifyOnIncrease(enabled)
     suspend fun setNotifyOnDecrease(enabled: Boolean) = settingsStore.setNotifyOnDecrease(enabled)
+    suspend fun setFlashDropAlertEnabled(enabled: Boolean) = settingsStore.setFlashDropAlertEnabled(enabled)
+    suspend fun setFlashDropMinDelta(minDelta: Long) = settingsStore.setFlashDropMinDelta(minDelta)
     suspend fun setQuietHoursEnabled(enabled: Boolean) = settingsStore.setQuietHoursEnabled(enabled)
     suspend fun setQuietStartMinutes(minutes: Int) = settingsStore.setQuietStartMinutes(minutes)
     suspend fun setQuietEndMinutes(minutes: Int) = settingsStore.setQuietEndMinutes(minutes)
@@ -1135,6 +1156,17 @@ class MonitorRepository(
             }
 
             return if (matchedReasons.isEmpty()) null else matchedReasons.joinToString(" • ")
+        }
+
+        fun shouldTriggerFlashDrop(
+            prefs: MonitorPreferences,
+            previousCount: Long?,
+            direction: ChangeDirection,
+            delta: Long,
+        ): Boolean {
+            if (!prefs.flashDropAlertEnabled || previousCount == null) return false
+            if (direction != ChangeDirection.INCREASED) return false
+            return delta >= prefs.flashDropMinDelta.coerceAtLeast(1L)
         }
     }
 }

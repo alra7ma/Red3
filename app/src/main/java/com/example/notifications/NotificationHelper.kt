@@ -17,6 +17,8 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.example.MainActivity
 import com.example.R
+import com.example.model.MonitorPreset
+import com.example.model.MonitorTarget
 import com.example.service.RedMonitorService
 import com.example.service.SniperAlarmController
 import com.example.util.CountFormatter
@@ -279,6 +281,103 @@ class NotificationHelper(private val context: Context) {
         }
 
         val notifId = ALERT_NOTIFICATION_BASE_ID +
+            ((counterKey.hashCode() and 0x3FF)) +
+            ((System.currentTimeMillis() % 100).toInt())
+        NotificationManagerCompat.from(context).notify(notifId, builder.build())
+    }
+
+    fun showFlashDropAlert(
+        counterKey: String = "default",
+        counterTitle: String = "العداد المراقب",
+        previousCount: Long,
+        newCount: Long,
+        targetUrl: String,
+        soundEnabled: Boolean,
+        vibrationEnabled: Boolean,
+        alertToneUriString: String,
+    ) {
+        if (!hasNotificationPermission()) return
+
+        val delta = newCount - previousCount
+        val prevFormatted = CountFormatter.formatCount(previousCount)
+        val newFormatted = CountFormatter.formatCount(newCount)
+        val deltaFormatted = CountFormatter.formatDelta(delta)
+
+        val resolvedPreset = when {
+            counterKey == MonitorTarget.KEY_FLEX || targetUrl.contains("/flex/", ignoreCase = true) ->
+                MonitorPreset.VODAFONE_FLEX
+            counterKey == MonitorTarget.KEY_RED || targetUrl.contains("/red/", ignoreCase = true) ->
+                MonitorPreset.VODAFONE_RED
+            else -> null
+        }
+
+        val vipIntent = PendingIntent.getActivity(
+            context,
+            40 + (counterKey.hashCode() and 0xFF),
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP
+                if (resolvedPreset != null) {
+                    putExtra(MainActivity.EXTRA_OPEN_VIP_PRESET, resolvedPreset.name)
+                    putExtra(MainActivity.EXTRA_AUTO_START_VIP, true)
+                    putExtra(MainActivity.EXTRA_VIP_TARGET_COUNT, newCount)
+                } else {
+                    putExtra(SniperAlarmController.EXTRA_SNIPER_OPEN_URL, targetUrl)
+                    putExtra(SniperAlarmController.EXTRA_SNIPER_COUNTER_TITLE, counterTitle)
+                }
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        val openBrowserIntent = PendingIntent.getActivity(
+            context,
+            60 + (counterKey.hashCode() and 0xFF),
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra(SniperAlarmController.EXTRA_SNIPER_OPEN_URL, targetUrl)
+                putExtra(SniperAlarmController.EXTRA_SNIPER_COUNTER_TITLE, counterTitle)
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        val channelId = if (soundEnabled) {
+            ensureSoundAlertChannel(alertToneUriString, vibrationEnabled)
+        } else {
+            CHANNEL_ALERT_SILENT_ID
+        }
+
+        val title = "⚡ ضخ مفاجئ في $counterTitle ($deltaFormatted)!"
+        val shortText = "قفز من $prevFormatted إلى $newFormatted • اضغط لبدء الفرز فوراً"
+        val bigText = "تم رصد ضخ مفاجئ بمقدار $deltaFormatted في $counterTitle (من $prevFormatted إلى $newFormatted). افتح الفرز الفوري لاقتناص الأرقام الجديدة قبل نفادها."
+
+        val builder = NotificationCompat.Builder(context, channelId)
+            .setSmallIcon(android.R.drawable.stat_notify_more)
+            .setContentTitle(title)
+            .setContentText(shortText)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(bigText))
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setColor(0xFFFFA000.toInt())
+            .setAutoCancel(true)
+            .setContentIntent(vipIntent)
+            .addAction(
+                0,
+                if (resolvedPreset != null) "⚡ فرز VIP فوراً" else "فتح واقتناص",
+                vipIntent,
+            )
+            .addAction(0, context.getString(R.string.notif_action_open_site), openBrowserIntent)
+
+        if (vibrationEnabled) {
+            builder.setVibrate(longArrayOf(0, 400, 120, 400, 120, 500))
+        }
+        if (soundEnabled) {
+            builder.setSound(resolveToneUri(alertToneUriString))
+        }
+
+        val notifId = ALERT_NOTIFICATION_BASE_ID + 1000 +
             ((counterKey.hashCode() and 0x3FF)) +
             ((System.currentTimeMillis() % 100).toInt())
         NotificationManagerCompat.from(context).notify(notifId, builder.build())

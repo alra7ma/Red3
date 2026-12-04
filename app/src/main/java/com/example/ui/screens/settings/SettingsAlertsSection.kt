@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AudioFile
 import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PlayArrow
@@ -31,6 +32,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -62,6 +64,8 @@ fun SettingsAlertsContent(
     prefs: MonitorPreferences,
     onNotifyIncreaseChange: (Boolean) -> Unit,
     onNotifyDecreaseChange: (Boolean) -> Unit,
+    onFlashDropAlertChange: (Boolean) -> Unit,
+    onFlashDropMinDeltaChange: (Long) -> Unit,
     onPersistentNotificationChange: (Boolean) -> Unit,
     onQuietHoursEnabledChange: (Boolean) -> Unit,
     onQuietStartMinutesChange: (Int) -> Unit,
@@ -136,6 +140,38 @@ fun SettingsAlertsContent(
         onCheckedChange = onNotifyDecreaseChange,
         testTag = "switch_notify_decrease",
     )
+    HorizontalDivider()
+    SettingSwitchRow(
+        title = "إنذار الضخ المفاجئ (Flash Drop)",
+        subtitle = "إشعار عاجل مع زر فرز VIP عند قفزة ≥ ${prefs.flashDropMinDelta} رقم",
+        checked = prefs.flashDropAlertEnabled,
+        onCheckedChange = onFlashDropAlertChange,
+        testTag = "switch_flash_drop",
+    )
+    if (prefs.flashDropAlertEnabled) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Bolt,
+                contentDescription = null,
+                tint = SignalAmber,
+                modifier = Modifier.size(16.dp),
+            )
+            listOf(10L, 15L, 25L, 50L).forEach { threshold ->
+                FilterChip(
+                    selected = prefs.flashDropMinDelta == threshold,
+                    onClick = { onFlashDropMinDeltaChange(threshold) },
+                    label = { Text("+$threshold") },
+                    modifier = Modifier.testTag("flash_drop_threshold_$threshold"),
+                )
+            }
+        }
+    }
     HorizontalDivider()
     SettingSwitchRow(
         title = stringResource(R.string.settings_persistent_notification),

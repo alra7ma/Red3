@@ -176,4 +176,183 @@ object TurboCheckoutJsHelper {
             })();
         """.trimIndent()
     }
+
+    /**
+     * Injects a VIP target phone number into the focused input/textarea if one is active,
+     * otherwise looks for a visible number/search input on the page (e.g., Vodafone pool search)
+     * and dispatches Angular/React-safe input/change/Enter events.
+     */
+    fun buildInsertTargetNumberJs(phoneNumber: String): String {
+        val escaped = escapeJsString(phoneNumber.trim())
+        return """
+            (function() {
+              try {
+                function setNativeValue(el, val) {
+                  var tag = (el.tagName || '').toLowerCase();
+                  var proto = tag === 'textarea'
+                    ? window.HTMLTextAreaElement && window.HTMLTextAreaElement.prototype
+                    : window.HTMLInputElement && window.HTMLInputElement.prototype;
+                  var desc = proto ? Object.getOwnPropertyDescriptor(proto, 'value') : null;
+                  if (desc && desc.set) {
+                    desc.set.call(el, val);
+                  } else {
+                    el.value = val;
+                  }
+                  el.focus();
+                  el.dispatchEvent(new Event('input', { bubbles: true }));
+                  el.dispatchEvent(new Event('change', { bubbles: true }));
+                  el.dispatchEvent(new Event('keyup', { bubbles: true }));
+                }
+
+                var active = document.activeElement;
+                if (active) {
+                  var aTag = (active.tagName || '').toLowerCase();
+                  if ((aTag === 'input' || aTag === 'textarea') && !active.disabled && !active.readOnly) {
+                    setNativeValue(active, '$escaped');
+                    return 'filled';
+                  }
+                }
+
+                var inputs = document.querySelectorAll('input');
+                var bestEl = null;
+                var bestScore = -1;
+                for (var i = 0; i < inputs.length; i++) {
+                  var el = inputs[i];
+                  if (el.disabled || el.readOnly) continue;
+                  var t = (el.getAttribute('type') || 'text').toLowerCase();
+                  if (t !== 'text' && t !== 'tel' && t !== 'search' && t !== 'number') continue;
+                  var rect = el.getBoundingClientRect();
+                  if (rect.width <= 0 || rect.height <= 0) continue;
+                  var hint = [
+                    el.getAttribute('name') || '',
+                    el.getAttribute('id') || '',
+                    el.getAttribute('placeholder') || '',
+                    el.getAttribute('aria-label') || '',
+                    el.className || ''
+                  ].join(' ').toLowerCase();
+                  if (hint.indexOf('email') !== -1 || hint.indexOf('national') !== -1) continue;
+                  var score = 1;
+                  if (hint.indexOf('search') !== -1 || hint.indexOf('بحث') !== -1) score += 5;
+                  if (hint.indexOf('number') !== -1 || hint.indexOf('msisdn') !== -1 || hint.indexOf('رقم') !== -1) score += 4;
+                  if (hint.indexOf('phone') !== -1 || hint.indexOf('mobile') !== -1 || hint.indexOf('موبايل') !== -1) score += 3;
+                  if (el.closest && el.closest('vf-lines-pool, [class*="search"]')) score += 4;
+                  if (score > bestScore) {
+                    bestScore = score;
+                    bestEl = el;
+                  }
+                }
+                if (bestEl) {
+                  setNativeValue(bestEl, '$escaped');
+                  try {
+                    bestEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, bubbles: true }));
+                    bestEl.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', code: 'Enter', keyCode: 13, bubbles: true }));
+                  } catch (ke) {}
+                  return 'filled';
+                }
+                return 'copied_only';
+              } catch (e) {
+                return 'copied_only';
+              }
+            })();
+        """.trimIndent()
+    }
+
+    /**
+     * Scans visible, enabled primary buttons/links for checkout progression actions
+     * (التالي / تأكيد / حجز / متابعة / Continue / Next / Reserve / Confirm) while skipping
+     * destructive or backward controls, clicks the best match, and returns "clicked:<label>" or "none".
+     */
+    fun buildClickNextCheckoutStepJs(): String {
+        return """
+            (function() {
+              try {
+                var nodes = document.querySelectorAll('button, input[type="submit"], input[type="button"], a[role="button"], [role="button"], a[class*="btn"], button[class*="btn"]');
+                var bestEl = null;
+                var bestScore = 0;
+                var bestLabel = '';
+
+                var highKeywords = [
+                  'تأكيد الحجز', 'تأكيد الطلب', 'إتمام الحجز', 'إتمام الطلب',
+                  'حجز الآن', 'احجز الآن', 'تأكيد ومتابعة',
+                  'confirm order', 'confirm booking', 'complete order', 'place order',
+                  'reserve now', 'book now', 'proceed to checkout'
+                ];
+                var mediumKeywords = [
+                  'حجز', 'احجز', 'تأكيد', 'متابعة', 'استمرار', 'التالي', 'مواصلة',
+                  'اختر الرقم', 'اختيار',
+                  'checkout', 'reserve', 'confirm', 'continue', 'proceed', 'next', 'submit', 'book', 'select'
+                ];
+                var blockedKeywords = [
+                  'إلغاء', 'رجوع', 'السابق', 'حذف', 'إغلاق', 'خروج', 'تعديل',
+                  'cancel', 'back', 'previous', 'delete', 'remove', 'close', 'logout', 'sign out', 'reset'
+                ];
+
+                for (var i = 0; i < nodes.length; i++) {
+                  var el = nodes[i];
+                  if (!el || el.disabled || el.getAttribute('aria-disabled') === 'true') continue;
+                  var rect = el.getBoundingClientRect();
+                  if (rect.width < 20 || rect.height < 20) continue;
+                  var cs = window.getComputedStyle(el);
+                  if (cs && (cs.visibility === 'hidden' || cs.display === 'none' || cs.pointerEvents === 'none')) continue;
+
+                  var rawLabel = (el.innerText || el.textContent || el.value || el.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim();
+                  if (!rawLabel || rawLabel.length > 64) continue;
+                  var lower = rawLabel.toLowerCase();
+
+                  var blocked = false;
+                  for (var b = 0; b < blockedKeywords.length; b++) {
+                    if (lower.indexOf(blockedKeywords[b]) !== -1) {
+                      blocked = true;
+                      break;
+                    }
+                  }
+                  if (blocked) continue;
+
+                  var score = 0;
+                  for (var h = 0; h < highKeywords.length; h++) {
+                    if (lower.indexOf(highKeywords[h]) !== -1) {
+                      score += 12;
+                      break;
+                    }
+                  }
+                  if (score === 0) {
+                    for (var m = 0; m < mediumKeywords.length; m++) {
+                      if (lower.indexOf(mediumKeywords[m]) !== -1) {
+                        score += 6;
+                        break;
+                      }
+                    }
+                  }
+                  if (score === 0) continue;
+
+                  var cls = (el.className || '').toString().toLowerCase();
+                  var typeAttr = (el.getAttribute('type') || '').toLowerCase();
+                  if (typeAttr === 'submit') score += 3;
+                  if (cls.indexOf('primary') !== -1 || cls.indexOf('cta') !== -1 || cls.indexOf('submit') !== -1 || cls.indexOf('next') !== -1) {
+                    score += 2;
+                  }
+                  if (rect.top >= 0 && rect.bottom <= (window.innerHeight || 900)) {
+                    score += 1;
+                  }
+
+                  if (score > bestScore) {
+                    bestScore = score;
+                    bestEl = el;
+                    bestLabel = rawLabel;
+                  }
+                }
+
+                if (bestEl) {
+                  try { bestEl.scrollIntoView({ behavior: 'auto', block: 'center' }); } catch (se) {}
+                  try { bestEl.focus(); } catch (fe) {}
+                  bestEl.click();
+                  return 'clicked:' + bestLabel.slice(0, 36);
+                }
+                return 'none';
+              } catch (e) {
+                return 'none';
+              }
+            })();
+        """.trimIndent()
+    }
 }

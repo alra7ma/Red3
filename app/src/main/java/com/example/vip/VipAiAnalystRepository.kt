@@ -203,13 +203,18 @@ class VipAiAnalystRepository {
         }
         appendLine()
 
-        val accepted = result.analyzedNumbers.filter { it.isAccepted }.take(120)
-        appendLine("=== الأرقام المقبولة (عينة حتى 120 رقمًا من أصل ${result.acceptedCount}) ===")
+        val accepted = result.analyzedNumbers
+            .asSequence()
+            .filter { it.isAccepted }
+            .sortedWith(compareBy<AnalyzedNumber> { it.primaryRule?.priority ?: 99 }.thenBy { it.number })
+            .take(120)
+            .toList()
+        appendLine("=== الأرقام المقبولة (أعلى ١٢٠ رقمًا حسب الأولوية من أصل ${result.acceptedCount}) ===")
         accepted.forEach { item ->
             val part = item.bestPartition?.formatted ?: "بدون تقسيم"
             val pats = if (item.matchedPatterns.isEmpty()) "بدون نمط"
             else item.matchedPatterns.joinToString("+") { it.code }
-            appendLine("${item.number} | ${item.acceptanceStatus.arabicLabel} | قاعدة ${item.primaryRule?.code ?: "-"} | $part | $pats")
+            appendLine("${item.number} | ${item.acceptanceStatus.arabicLabel} | ${item.primaryGroup.code} بند ${item.primaryRule?.code ?: "-"} | $part | $pats")
         }
         appendLine()
 

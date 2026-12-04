@@ -49,6 +49,7 @@ import com.example.model.ChangeDirection
 import com.example.model.CounterProfile
 import com.example.model.MonitorTarget
 import com.example.ui.components.ComparisonChartCard
+import com.example.ui.components.DropHeatmapCard
 import com.example.ui.components.SnapshotRowCard
 import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.SignalEmerald
@@ -350,42 +351,51 @@ fun HistoryScreen(
         Spacer(modifier = Modifier.height(8.dp))
 
         if (filtered.isEmpty()) {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                shape = MaterialTheme.shapes.large,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(32.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.History,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(44.dp),
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text(
-                        text = if (counterSnapshots.isEmpty()) {
-                            stringResource(R.string.empty_history_title)
-                        } else {
-                            stringResource(R.string.history_empty_for_filter)
-                        },
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = stringResource(R.string.empty_history_tip),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                item(key = "drop_heatmap_empty_header") {
+                    DropHeatmapCard(snapshots = counterSnapshots)
+                }
+                item(key = "empty_history_notice") {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.large,
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(32.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.History,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(44.dp),
+                            )
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Text(
+                                text = if (counterSnapshots.isEmpty()) {
+                                    stringResource(R.string.empty_history_title)
+                                } else {
+                                    stringResource(R.string.history_empty_for_filter)
+                                },
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = stringResource(R.string.empty_history_tip),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                 }
             }
         } else {
@@ -394,6 +404,9 @@ fun HistoryScreen(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                item(key = "drop_heatmap_header") {
+                    DropHeatmapCard(snapshots = counterSnapshots)
+                }
                 items(filtered, key = { it.id }) { snapshot ->
                     SnapshotRowCard(
                         snapshot = snapshot,

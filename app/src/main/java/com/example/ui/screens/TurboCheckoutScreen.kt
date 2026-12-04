@@ -38,6 +38,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.Bolt
@@ -77,9 +78,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.data.web.TurboCheckoutJsHelper
@@ -88,6 +91,8 @@ import com.example.model.CheckoutAutofillProfile
 import com.example.ui.components.CheckoutProfileDialog
 import com.example.ui.components.PatternDialogMode
 import com.example.ui.components.PatternLockDialog
+import com.example.ui.theme.GeminiSapphire
+import com.example.ui.theme.GeminiViolet
 import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.ObsidianBg
 import com.example.ui.theme.SignalAmber
@@ -107,6 +112,7 @@ private data class QuickFillChipItem(
 fun TurboCheckoutScreen(
     counterTitle: String,
     targetUrl: String,
+    targetPhoneNumber: String? = null,
     checkoutProfile: CheckoutAutofillProfile,
     checkoutProfiles: List<CheckoutAutofillProfile>,
     activeProfileId: String,
@@ -132,6 +138,7 @@ fun TurboCheckoutScreen(
     var openEditAfterUnlock by remember { mutableStateOf(false) }
     var webViewGeneration by remember { mutableIntStateOf(0) }
     var webViewAlive by remember(webViewGeneration) { mutableStateOf(true) }
+    var autoInjectedTarget by remember(targetPhoneNumber) { mutableStateOf(false) }
 
     LaunchedEffect(targetUrl) {
         elapsedSeconds = 0
@@ -261,6 +268,17 @@ fun TurboCheckoutScreen(
                     currentUrl = url
                 }
                 runCatching { CookieManager.getInstance().flush() }
+                if (!targetPhoneNumber.isNullOrBlank() && !autoInjectedTarget) {
+                    autoInjectedTarget = true
+                    val js = TurboCheckoutJsHelper.buildInsertTargetNumberJs(targetPhoneNumber)
+                    runCatching {
+                        view?.evaluateJavascript(js) { raw ->
+                            if (raw?.contains("filled") == true) {
+                                statusFeedback = "تم إدخال الرقم $targetPhoneNumber تلقائياً!"
+                            }
+                        }
+                    }
+                }
             }
 
             override fun onRenderProcessGone(
@@ -295,6 +313,33 @@ fun TurboCheckoutScreen(
     fun copyToClipboard(label: String, text: String) {
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
         clipboard?.setPrimaryClip(ClipData.newPlainText(label, text))
+    }
+
+    LaunchedEffect(targetPhoneNumber) {
+        if (!targetPhoneNumber.isNullOrBlank()) {
+            copyToClipboard("الرقم المستهدف", targetPhoneNumber)
+            statusFeedback = "الرقم $targetPhoneNumber جاهز في الحافظة"
+        }
+    }
+
+    fun injectTargetPhoneNumber(number: String) {
+        copyToClipboard("الرقم المستهدف", number)
+        if (!webViewAlive) {
+            statusFeedback = "تم نسخ الرقم $number"
+            return
+        }
+        val js = TurboCheckoutJsHelper.buildInsertTargetNumberJs(number)
+        runCatching {
+            webView.evaluateJavascript(js) { raw ->
+                statusFeedback = if (raw?.contains("filled") == true) {
+                    "تم إدخال والبحث عن $number"
+                } else {
+                    "تم نسخ $number — المس خانة البحث للصق"
+                }
+            }
+        }.onFailure {
+            statusFeedback = "تم نسخ الرقم $number"
+        }
     }
 
     fun triggerSmartAutofill() {
@@ -338,6 +383,27 @@ fun TurboCheckoutScreen(
             }
         }.onFailure {
             statusFeedback = "تم نسخ ${item.label} للحافظة"
+        }
+    }
+
+    fun triggerAutoNextStep() {
+        if (!webViewAlive) {
+            statusFeedback = "الصفحة غير جاهزة بعد"
+            return
+        }
+        val js = TurboCheckoutJsHelper.buildClickNextCheckoutStepJs()
+        runCatching {
+            webView.evaluateJavascript(js) { raw ->
+                val clean = raw?.trim('"').orEmpty()
+                statusFeedback = if (clean.startsWith("clicked:")) {
+                    val btnLabel = clean.removePrefix("clicked:").trim()
+                    "تم الانتقال: «$btnLabel»"
+                } else {
+                    "لم يتم العثور على زر متابعة ظاهر حالياً"
+                }
+            }
+        }.onFailure {
+            statusFeedback = "تعذر تنفيذ الخطوة التلقائية"
         }
     }
 
@@ -585,6 +651,73 @@ fun TurboCheckoutScreen(
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    if (!targetPhoneNumber.isNullOrBlank()) {
+                        Surface(
+                            shape = MaterialTheme.shapes.small,
+                            color = GeminiSapphire.copy(alpha = 0.16f),
+                            border = BorderStroke(1.dp, GeminiSapphire.copy(alpha = 0.55f)),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Phone,
+                                        contentDescription = null,
+                                        tint = GeminiSapphire,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    androidx.compose.runtime.CompositionLocalProvider(
+                                        LocalLayoutDirection provides LayoutDirection.Ltr
+                                    ) {
+                                        Text(
+                                            text = targetPhoneNumber,
+                                            style = MaterialTheme.typography.titleSmall.copy(
+                                                fontFamily = JetBrainsMonoFamily,
+                                                fontWeight = FontWeight.Bold,
+                                            ),
+                                            color = Color.White,
+                                        )
+                                    }
+                                }
+                                FilledTonalButton(
+                                    onClick = { injectTargetPhoneNumber(targetPhoneNumber) },
+                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                                        horizontal = 12.dp,
+                                        vertical = 4.dp,
+                                    ),
+                                    colors = ButtonDefaults.filledTonalButtonColors(
+                                        containerColor = GeminiViolet,
+                                        contentColor = Color.White,
+                                    ),
+                                    modifier = Modifier
+                                        .height(36.dp)
+                                        .testTag("turbo_inject_target_number_button"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Bolt,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(15.dp),
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = "إدخال وبحث",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     AnimatedVisibility(visible = statusFeedback != null) {
                         Surface(
                             shape = MaterialTheme.shapes.small,
@@ -673,46 +806,108 @@ fun TurboCheckoutScreen(
                         }
 
                         if (!checkoutProfile.hasAnyField) {
-                            FilledTonalButton(
-                                onClick = { showEditDialog = true },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(48.dp)
-                                    .testTag("turbo_checkout_setup_profile_button"),
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Bolt,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("إضافة بيانات «${checkoutProfile.profileLabel}» للملء التلقائي")
+                                FilledTonalButton(
+                                    onClick = { showEditDialog = true },
+                                    modifier = Modifier
+                                        .weight(1.3f)
+                                        .height(48.dp)
+                                        .testTag("turbo_checkout_setup_profile_button"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Bolt,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "إضافة بيانات الحجز",
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                FilledTonalButton(
+                                    onClick = ::triggerAutoNextStep,
+                                    colors = ButtonDefaults.filledTonalButtonColors(
+                                        containerColor = GeminiSapphire.copy(alpha = 0.25f),
+                                        contentColor = Color.White,
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .testTag("turbo_auto_step_button"),
+                                ) {
+                                    Text(
+                                        text = "الخطوة التالية",
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
                             }
                         } else {
-                            Button(
-                                onClick = ::triggerSmartAutofill,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(48.dp)
-                                    .testTag("turbo_checkout_smart_fill_button"),
-                                shape = MaterialTheme.shapes.medium,
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = MaterialTheme.colorScheme.primary,
-                                    contentColor = Color.White,
-                                ),
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Bolt,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "ملء النموذج تلقائياً (${checkoutProfile.profileLabel})",
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                                Button(
+                                    onClick = ::triggerSmartAutofill,
+                                    modifier = Modifier
+                                        .weight(1.45f)
+                                        .height(48.dp)
+                                        .testTag("turbo_checkout_smart_fill_button"),
+                                    shape = MaterialTheme.shapes.medium,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.primary,
+                                        contentColor = Color.White,
+                                    ),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Bolt,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "ملء (${checkoutProfile.profileLabel})",
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                FilledTonalButton(
+                                    onClick = ::triggerAutoNextStep,
+                                    shape = MaterialTheme.shapes.medium,
+                                    colors = ButtonDefaults.filledTonalButtonColors(
+                                        containerColor = GeminiSapphire.copy(alpha = 0.28f),
+                                        contentColor = Color.White,
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .testTag("turbo_auto_step_button"),
+                                ) {
+                                    Text(
+                                        text = "الخطوة التالية",
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
                             }
 
                             Row(

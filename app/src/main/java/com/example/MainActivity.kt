@@ -156,6 +156,7 @@ enum class AppTab(
 data class TurboCheckoutLaunch(
     val url: String,
     val title: String,
+    val targetPhoneNumber: String? = null,
 )
 
 data class VipNumbersLaunch(
@@ -172,10 +173,15 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_OPEN_VIP_PRESET = "extra_open_vip_preset"
         const val EXTRA_AUTO_START_VIP = "extra_auto_start_vip"
         const val EXTRA_VIP_TARGET_COUNT = "extra_vip_target_count"
+
+        const val ACTION_SHORTCUT_VIP_RED = "com.example.action.SHORTCUT_VIP_RED"
+        const val ACTION_SHORTCUT_VIP_FLEX = "com.example.action.SHORTCUT_VIP_FLEX"
+        const val ACTION_SHORTCUT_TURBO_CHECKOUT = "com.example.action.SHORTCUT_TURBO_CHECKOUT"
     }
 
     private val pendingTurboLaunch = MutableStateFlow<TurboCheckoutLaunch?>(null)
     private val pendingVipLaunch = MutableStateFlow<VipNumbersLaunch?>(null)
+    private val pendingShortcutTurboActive = MutableStateFlow(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -183,20 +189,23 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         handleSniperActionIntent(intent)
         handleVipLaunchIntent(intent)
+        handleShortcutIntent(intent)
         setContent {
             val viewModel: MonitorViewModel = viewModel()
             val state by viewModel.uiState.collectAsStateWithLifecycle()
             val useDarkTheme = when (state.prefs.themeMode) {
                 AppThemeMode.LIGHT -> false
-                AppThemeMode.DARK -> true
+                AppThemeMode.DARK, AppThemeMode.OLED -> true
                 AppThemeMode.SYSTEM -> isSystemInDarkTheme()
             }
+            val useOledMode = state.prefs.themeMode == AppThemeMode.OLED
             val activeCounter = state.counters.firstOrNull { it.key == state.prefs.activeCounterKey }
             val activeAccentColor = Color(
                 activeCounter?.effectiveAccentColorArgb ?: CounterAccentPalette.CRIMSON_ARGB
             )
             RedCounterTheme(
                 darkTheme = useDarkTheme,
+                oledMode = useOledMode,
                 accentColor = activeAccentColor,
             ) {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -206,6 +215,8 @@ class MainActivity : ComponentActivity() {
                         onClearPendingTurboLaunch = { pendingTurboLaunch.value = null },
                         pendingVipLaunch = pendingVipLaunch,
                         onClearPendingVipLaunch = { pendingVipLaunch.value = null },
+                        pendingShortcutTurboActive = pendingShortcutTurboActive,
+                        onClearPendingShortcutTurbo = { pendingShortcutTurboActive.value = false },
                     )
                 }
             }
@@ -217,6 +228,35 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         handleSniperActionIntent(intent)
         handleVipLaunchIntent(intent)
+        handleShortcutIntent(intent)
+    }
+
+    private fun handleShortcutIntent(incoming: Intent?) {
+        val action = incoming?.action ?: return
+        when (action) {
+            ACTION_SHORTCUT_VIP_RED -> {
+                incoming.action = null
+                pendingVipLaunch.value = VipNumbersLaunch(
+                    url = MonitorTarget.RED_URL,
+                    title = "فودافون ريد",
+                    preset = MonitorPreset.VODAFONE_RED,
+                    autoStartOnOpen = true,
+                )
+            }
+            ACTION_SHORTCUT_VIP_FLEX -> {
+                incoming.action = null
+                pendingVipLaunch.value = VipNumbersLaunch(
+                    url = MonitorTarget.FLEX_URL,
+                    title = "فودافون فليكس",
+                    preset = MonitorPreset.VODAFONE_FLEX,
+                    autoStartOnOpen = true,
+                )
+            }
+            ACTION_SHORTCUT_TURBO_CHECKOUT -> {
+                incoming.action = null
+                pendingShortcutTurboActive.value = true
+            }
+        }
     }
 
     private fun handleVipLaunchIntent(incoming: Intent?) {
@@ -271,6 +311,8 @@ fun RedCounterMonitorRoot(
     onClearPendingTurboLaunch: () -> Unit = {},
     pendingVipLaunch: MutableStateFlow<VipNumbersLaunch?>? = null,
     onClearPendingVipLaunch: () -> Unit = {},
+    pendingShortcutTurboActive: MutableStateFlow<Boolean>? = null,
+    onClearPendingShortcutTurbo: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -305,6 +347,19 @@ fun RedCounterMonitorRoot(
             incomingVip?.let { req ->
                 activeVipLaunch = req
                 onClearPendingVipLaunch()
+            }
+        }
+    }
+
+    if (pendingShortcutTurboActive != null) {
+        val launchActiveTurbo by pendingShortcutTurboActive.collectAsStateWithLifecycle()
+        LaunchedEffect(launchActiveTurbo) {
+            if (launchActiveTurbo) {
+                activeTurboCheckout = TurboCheckoutLaunch(
+                    url = state.prefs.effectiveTargetUrl,
+                    title = state.prefs.activeCounterName,
+                )
+                onClearPendingShortcutTurbo()
             }
         }
     }
@@ -786,6 +841,8 @@ fun RedCounterMonitorRoot(
                                 onSelectInterval = viewModel::updateIntervalSeconds,
                                 onNotifyIncreaseChange = viewModel::setNotifyOnIncrease,
                                 onNotifyDecreaseChange = viewModel::setNotifyOnDecrease,
+                                onFlashDropAlertChange = viewModel::setFlashDropAlertEnabled,
+                                onFlashDropMinDeltaChange = viewModel::setFlashDropMinDelta,
                                 onPersistentNotificationChange = viewModel::setShowPersistentNotification,
                                 onQuietHoursEnabledChange = viewModel::setQuietHoursEnabled,
                                 onQuietStartMinutesChange = viewModel::setQuietStartMinutes,
@@ -870,26 +927,6 @@ fun RedCounterMonitorRoot(
             }
         }
 
-        // Full-screen Turbo Sniper Checkout browser overlay when launched
-        activeTurboCheckout?.let { turbo ->
-            TurboCheckoutScreen(
-                counterTitle = turbo.title,
-                targetUrl = turbo.url,
-                checkoutProfile = state.prefs.checkoutProfile,
-                checkoutProfiles = state.prefs.checkoutProfiles,
-                activeProfileId = state.prefs.activeCheckoutProfileId,
-                isPatternEnabled = state.prefs.isCheckoutPatternEnabled,
-                isUnlocked = state.isCheckoutUnlocked,
-                persistedFailedAttempts = state.prefs.patternFailedAttempts,
-                persistedLockoutUntilMs = state.prefs.patternLockoutUntilMs,
-                onSelectProfile = viewModel::selectCheckoutProfile,
-                onSaveProfile = viewModel::setCheckoutProfile,
-                onVerifyUnlockPattern = viewModel::unlockCheckoutWithPattern,
-                onLockSession = { viewModel.lockCheckoutSession(silent = false) },
-                onClose = { activeTurboCheckout = null },
-            )
-        }
-
         // Full-screen VIP Numbers Extraction & Classification window
         activeVipLaunch?.let { vip ->
             val liveCounterTarget = state.counters
@@ -907,7 +944,35 @@ fun RedCounterMonitorRoot(
                 autoStartOnOpen = vip.autoStartOnOpen,
                 launchNonce = vip.launchNonce,
                 expectedTargetCount = liveCounterTarget,
+                onReserveNumber = { phone ->
+                    activeTurboCheckout = TurboCheckoutLaunch(
+                        url = vip.url,
+                        title = vip.title,
+                        targetPhoneNumber = phone,
+                    )
+                },
                 onClose = { activeVipLaunch = null },
+            )
+        }
+
+        // Full-screen Turbo Sniper Checkout browser overlay rendered on top of VIP overlay so extracted data stays preserved
+        activeTurboCheckout?.let { turbo ->
+            TurboCheckoutScreen(
+                counterTitle = turbo.title,
+                targetUrl = turbo.url,
+                targetPhoneNumber = turbo.targetPhoneNumber,
+                checkoutProfile = state.prefs.checkoutProfile,
+                checkoutProfiles = state.prefs.checkoutProfiles,
+                activeProfileId = state.prefs.activeCheckoutProfileId,
+                isPatternEnabled = state.prefs.isCheckoutPatternEnabled,
+                isUnlocked = state.isCheckoutUnlocked,
+                persistedFailedAttempts = state.prefs.patternFailedAttempts,
+                persistedLockoutUntilMs = state.prefs.patternLockoutUntilMs,
+                onSelectProfile = viewModel::selectCheckoutProfile,
+                onSaveProfile = viewModel::setCheckoutProfile,
+                onVerifyUnlockPattern = viewModel::unlockCheckoutWithPattern,
+                onLockSession = { viewModel.lockCheckoutSession(silent = false) },
+                onClose = { activeTurboCheckout = null },
             )
         }
     }

@@ -18,11 +18,17 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
@@ -31,12 +37,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.vip.AnalyzedNumber
 import com.example.vip.ClassificationGroup
@@ -49,7 +58,10 @@ import com.example.vip.ReferenceUnitCategory
 @Composable
 fun NumberInspectorBottomSheet(
     item: AnalyzedNumber,
+    isStarred: Boolean = false,
+    onToggleStar: (AnalyzedNumber) -> Unit = {},
     onDismiss: () -> Unit,
+    onReserveNumber: (String) -> Unit = {},
     onCopied: (String) -> Unit,
 ) {
     val clipboard = LocalClipboardManager.current
@@ -91,21 +103,72 @@ fun NumberInspectorBottomSheet(
                             )
                         }
                     }
-                    FilledTonalButton(
-                        onClick = {
-                            clipboard.setText(AnnotatedString(item.number))
-                            onCopied("تم نسخ الرقم ${item.number}")
-                        },
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.ContentCopy,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("نسخ")
+                        IconButton(
+                            onClick = { onToggleStar(item) },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("inspector_star_button"),
+                        ) {
+                            Icon(
+                                imageVector = if (isStarred) Icons.Filled.Star else Icons.Filled.StarBorder,
+                                contentDescription = if (isStarred) "إزالة من الخزنة" else "حفظ في الخزنة",
+                                tint = if (isStarred) Color(0xFFFFB300) else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        FilledTonalButton(
+                            onClick = {
+                                clipboard.setText(AnnotatedString(item.number))
+                                onCopied("تم نسخ الرقم ${item.number}")
+                            },
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.ContentCopy,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("نسخ")
+                        }
+                        Button(
+                            onClick = {
+                                clipboard.setText(AnnotatedString(item.number))
+                                onDismiss()
+                                onReserveNumber(item.number)
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = VipColors.GeminiSapphire,
+                                contentColor = Color.White,
+                            ),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Bolt,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("حجز")
+                        }
                     }
                 }
+            }
+
+            // Visual Anatomy Breakdown (LTR)
+            item {
+                Text(
+                    text = "التشريح البصري للتكوين",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                VisualNumberAnatomyRow(
+                    item = item,
+                    showSegmentLabels = true,
+                    fontSize = 17.sp,
+                )
             }
 
             // Digit Ruler 0..10 (LTR)

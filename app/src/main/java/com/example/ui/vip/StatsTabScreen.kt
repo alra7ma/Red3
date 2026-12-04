@@ -5,6 +5,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,6 +22,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.FactCheck
 import androidx.compose.material.icons.filled.Analytics
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Card
@@ -66,6 +69,7 @@ private enum class StatsSubTab(val label: String) {
 fun StatsTabScreen(
     analysisResult: VipAnalysisResult?,
     onOpenSourceAudit: () -> Unit,
+    onReserveNumber: (String) -> Unit = {},
     onCopiedReport: (String) -> Unit,
 ) {
     if (analysisResult == null) {
@@ -349,7 +353,15 @@ fun StatsTabScreen(
                         items(analysisResult.consecutiveChains) { chain ->
                             Group4Card(
                                 title = "سلسلة بطول ${chain.length}",
-                                body = chain.numbers.joinToString("  ←  "),
+                                numbers = chain.numbers,
+                                onReserve = { num ->
+                                    clipboard.setText(AnnotatedString(num))
+                                    onReserveNumber(num)
+                                },
+                                onCopy = { num ->
+                                    clipboard.setText(AnnotatedString(num))
+                                    onCopiedReport("تم نسخ $num")
+                                },
                             )
                         }
                     }
@@ -375,7 +387,15 @@ fun StatsTabScreen(
                         items(analysisResult.consecutivePairs) { pair ->
                             Group4Card(
                                 title = "زوج +١",
-                                body = "${pair.first}  →  ${pair.second}",
+                                numbers = listOf(pair.first, pair.second),
+                                onReserve = { num ->
+                                    clipboard.setText(AnnotatedString(num))
+                                    onReserveNumber(num)
+                                },
+                                onCopy = { num ->
+                                    clipboard.setText(AnnotatedString(num))
+                                    onCopiedReport("تم نسخ $num")
+                                },
                             )
                         }
                     }
@@ -401,7 +421,15 @@ fun StatsTabScreen(
                         items(analysisResult.step10Sequences) { seq ->
                             Group4Card(
                                 title = "قفز +١٠ (طول ${seq.length})",
-                                body = seq.numbers.joinToString("  •  "),
+                                numbers = seq.numbers,
+                                onReserve = { num ->
+                                    clipboard.setText(AnnotatedString(num))
+                                    onReserveNumber(num)
+                                },
+                                onCopy = { num ->
+                                    clipboard.setText(AnnotatedString(num))
+                                    onCopiedReport("تم نسخ $num")
+                                },
                             )
                         }
                     }
@@ -449,10 +477,13 @@ private fun StatsKpiPill(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Group4Card(
     title: String,
-    body: String,
+    numbers: List<String>,
+    onReserve: (String) -> Unit,
+    onCopy: (String) -> Unit,
 ) {
     Surface(
         shape = MaterialTheme.shapes.medium,
@@ -462,7 +493,7 @@ private fun Group4Card(
     ) {
         Column(
             modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
                 text = title,
@@ -471,12 +502,44 @@ private fun Group4Card(
                 color = MaterialTheme.colorScheme.primary,
             )
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                Text(
-                    text = body,
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        fontFamily = JetBrainsMonoFamily,
-                    ),
-                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    numbers.forEach { num ->
+                        Surface(
+                            onClick = { onCopy(num) },
+                            shape = MaterialTheme.shapes.small,
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text(
+                                    text = num,
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontFamily = JetBrainsMonoFamily,
+                                        fontWeight = FontWeight.Bold,
+                                    ),
+                                )
+                                androidx.compose.material3.IconButton(
+                                    onClick = { onReserve(num) },
+                                    modifier = Modifier.size(32.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Bolt,
+                                        contentDescription = "حجز سريع $num",
+                                        tint = VipColors.GeminiSapphire,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }

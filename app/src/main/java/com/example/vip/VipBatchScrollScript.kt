@@ -66,6 +66,32 @@ object VipBatchScrollScript {
             var cachedScrollTarget = null;
             var watchedParagraphs = [];
             var isVirtualizedList = false;
+            var rollingLatencyMs = 28;
+            var lastSpeedLabel = 'توربو';
+
+            function computeAdaptiveThrottleMs() {
+                if (rollingLatencyMs <= 32) return 4;
+                if (rollingLatencyMs <= 95) return 6;
+                return 10;
+            }
+
+            function updateSpeedMetrics(sampleMs, gainedCount) {
+                var clamped = Math.max(4, Math.min(450, sampleMs));
+                if (gainedCount > 0) {
+                    rollingLatencyMs = Math.round(rollingLatencyMs * 0.65 + clamped * 0.35);
+                } else {
+                    rollingLatencyMs = Math.round(rollingLatencyMs * 0.78 + Math.min(clamped, 180) * 0.22);
+                }
+                if (hasActiveNetworkOrLoader()) {
+                    lastSpeedLabel = 'انتظار الشبكة';
+                } else if (rollingLatencyMs <= 35) {
+                    lastSpeedLabel = 'توربو فائق';
+                } else if (rollingLatencyMs <= 105) {
+                    lastSpeedLabel = 'تكيّفي سريع';
+                } else {
+                    lastSpeedLabel = 'تكيّفي دقيق';
+                }
+            }
 
             function wakeWaiter() {
                 if (wakeResolver) {
@@ -86,12 +112,12 @@ object VipBatchScrollScript {
                             return origFetch.apply(this, arguments).then(
                                 function(res) {
                                     window.__vipInFlightRequests = Math.max(0, window.__vipInFlightRequests - 1);
-                                    if (window.__vipInFlightRequests === 0) setTimeout(wakeWaiter, 16);
+                                    if (window.__vipInFlightRequests === 0) setTimeout(wakeWaiter, 12);
                                     return res;
                                 },
                                 function(err) {
                                     window.__vipInFlightRequests = Math.max(0, window.__vipInFlightRequests - 1);
-                                    if (window.__vipInFlightRequests === 0) setTimeout(wakeWaiter, 16);
+                                    if (window.__vipInFlightRequests === 0) setTimeout(wakeWaiter, 12);
                                     throw err;
                                 }
                             );
@@ -109,7 +135,7 @@ object VipBatchScrollScript {
                                 if (done) return;
                                 done = true;
                                 window.__vipInFlightRequests = Math.max(0, window.__vipInFlightRequests - 1);
-                                if (window.__vipInFlightRequests === 0) setTimeout(wakeWaiter, 16);
+                                if (window.__vipInFlightRequests === 0) setTimeout(wakeWaiter, 12);
                             };
                             this.addEventListener('loadend', onEnd, { once: true });
                             this.addEventListener('abort', onEnd, { once: true });
@@ -266,7 +292,7 @@ object VipBatchScrollScript {
                 mutationScanTimer = setTimeout(function() {
                     mutationScanTimer = null;
                     collectParagraphs(false);
-                }, 6);
+                }, computeAdaptiveThrottleMs());
             }
 
             function findScrollableTargets() {
@@ -421,60 +447,73 @@ object VipBatchScrollScript {
                             'جاري تهيئة القائمة…'
                         );
                     }
-                    await sleepOrWake(16);
+                    await sleepOrWake(14);
                 }
             }
 
             async function waitBatchSettle(prevUniqueCount, scrollInfo) {
+                var startedAt = Date.now();
                 var atBottom = scrollInfo.targets.some(isNearBottom);
                 if (!atBottom && scrollInfo.moved && !hasActiveNetworkOrLoader()) {
-                    await sleepOrWake(6);
+                    var fastGapMs = rollingLatencyMs <= 35 ? 4 : 7;
+                    await sleepOrWake(fastGapMs);
                     collectParagraphs(false);
+                    updateSpeedMetrics(Date.now() - startedAt, uniqueNumbers.size - prevUniqueCount);
                     return;
                 }
 
                 var hasGoal = Number(window.__vipTargetCount || 0) > 0;
                 var nearTarget = hasNearTargetTolerance();
+                var adaptiveCeiling = Math.max(48, Math.min(260, Math.round(rollingLatencyMs * 2.2) + stagnant * 16));
                 var maxWaitMs = hasActiveNetworkOrLoader()
-                    ? 1000
+                    ? 960
                     : (nearTarget && stagnant >= 1
-                        ? 60
+                        ? 48
                         : (hasGoal
-                            ? Math.min(260, 65 + stagnant * 18)
-                            : (stagnant >= 2 ? 45 : 100)));
+                            ? adaptiveCeiling
+                            : (stagnant >= 2 ? 40 : Math.min(130, adaptiveCeiling))));
+                var gainIdleWindowMs = rollingLatencyMs <= 40 ? 12 : 20;
+                var pollStepMs = rollingLatencyMs <= 40 ? 10 : 16;
                 var deadline = Date.now() + maxWaitMs;
                 var lastGainSeenAt = 0;
 
                 while (!window.__vipStopRequested && !hasReachedTarget()) {
                     var remaining = deadline - Date.now();
                     if (remaining <= 0) break;
-                    await sleepOrWake(Math.min(16, remaining));
+                    await sleepOrWake(Math.min(pollStepMs, remaining));
                     collectParagraphs(false);
-                    if (hasReachedTarget() || window.__vipStopRequested) return;
+                    if (hasReachedTarget() || window.__vipStopRequested) {
+                        updateSpeedMetrics(Date.now() - startedAt, uniqueNumbers.size - prevUniqueCount);
+                        return;
+                    }
 
                     var gained = uniqueNumbers.size - prevUniqueCount;
                     if (gained >= batchSize) {
+                        updateSpeedMetrics(Date.now() - startedAt, gained);
                         return;
                     }
                     if (gained > 0) {
                         if (lastGainSeenAt === 0) {
                             lastGainSeenAt = Date.now();
-                        } else if ((Date.now() - lastGainSeenAt) >= 18 && !hasActiveNetworkOrLoader()) {
+                        } else if ((Date.now() - lastGainSeenAt) >= gainIdleWindowMs && !hasActiveNetworkOrLoader()) {
+                            updateSpeedMetrics(Date.now() - startedAt, gained);
                             return;
                         }
                     } else if (hasActiveNetworkOrLoader() && remaining < 80) {
-                        deadline = Math.min(deadline + 320, Date.now() + 750);
+                        deadline = Math.min(deadline + 300, Date.now() + 720);
                     }
                 }
+                updateSpeedMetrics(Date.now() - startedAt, uniqueNumbers.size - prevUniqueCount);
             }
 
             function reportProgress(batch) {
                 if (window.__vipStopRequested) return;
                 if (bridge && bridge.onProgress) {
                     var activeTarget = Number(window.__vipTargetCount || 0);
+                    var speedSuffix = ' • ' + lastSpeedLabel + ' (' + rollingLatencyMs + 'ms)';
                     var statusMsg = activeTarget > 0
-                        ? ('تم رصد ' + uniqueNumbers.size + ' / ' + activeTarget)
-                        : ('تم رصد ' + uniqueNumbers.size + ' • ثبات ' + stagnant + '/' + stagnantLimit);
+                        ? ('تم رصد ' + uniqueNumbers.size + ' / ' + activeTarget + speedSuffix)
+                        : ('تم رصد ' + uniqueNumbers.size + ' • ثبات ' + stagnant + '/' + stagnantLimit + speedSuffix);
                     bridge.onProgress(
                         batch,
                         scrollCount,
@@ -543,7 +582,7 @@ object VipBatchScrollScript {
             (async function run() {
                 try {
                     for (var w = 0; w < 50 && !document.body && !window.__vipStopRequested; w++) {
-                        await sleepOrWake(20);
+                        await sleepOrWake(16);
                     }
                     if (window.__vipStopRequested) {
                         finishOnce(buildSuccessOrStopReason(true));

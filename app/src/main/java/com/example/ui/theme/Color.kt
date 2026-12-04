@@ -12,6 +12,11 @@ val ObsidianSurface = Color(0xFF14161D)
 val ObsidianSurfaceHigh = Color(0xFF1E222C)
 val ObsidianOutline = Color(0xFF2D3242)
 
+val OledPureBlack = Color(0xFF000000)
+val OledSurface = Color(0xFF07090F)
+val OledSurfaceHigh = Color(0xFF101420)
+val OledOutline = Color(0xFF232A3D)
+
 val AlabasterBg = Color(0xFFF8F9FC)
 val AlabasterSurface = Color(0xFFFFFFFF)
 val AlabasterSurfaceHigh = Color(0xFFEEF1F7)

@@ -99,27 +99,22 @@ object CounterWidgetUpdater {
         } else {
             emptyList()
         }
-        val needProfiles = multiBoardIds.isNotEmpty() || sniperVipIds.isNotEmpty()
-        val allProfiles = if (needProfiles) {
-            repo.countersFlow.first()
-        } else {
-            emptyList()
-        }
+        val allProfiles = repo.countersFlow.first()
 
         if (compactIds.isNotEmpty()) {
-            val views = buildCompactViews(app, prefs, isMonitoringActive, isChecking)
+            val views = buildCompactViews(app, prefs, isMonitoringActive, isChecking, allProfiles)
             manager.updateAppWidget(compactIds, views)
         }
         if (largeIds.isNotEmpty()) {
-            val views = buildLargeViews(app, prefs, isMonitoringActive, isChecking)
+            val views = buildLargeViews(app, prefs, isMonitoringActive, isChecking, allProfiles)
             manager.updateAppWidget(largeIds, views)
         }
         if (xlargeIds.isNotEmpty()) {
-            val views = buildXLargeViews(app, prefs, isMonitoringActive, isChecking, recentSnapshots)
+            val views = buildXLargeViews(app, prefs, isMonitoringActive, isChecking, recentSnapshots, allProfiles)
             manager.updateAppWidget(xlargeIds, views)
         }
         if (rateIds.isNotEmpty()) {
-            val views = buildRateViews(app, prefs, isMonitoringActive, isChecking, recentSnapshots)
+            val views = buildRateViews(app, prefs, isMonitoringActive, isChecking, recentSnapshots, allProfiles)
             manager.updateAppWidget(rateIds, views)
         }
         if (multiBoardIds.isNotEmpty()) {
@@ -132,11 +127,30 @@ object CounterWidgetUpdater {
         }
     }
 
+    private fun resolveVipTarget(
+        prefs: MonitorPreferences,
+        profiles: List<CounterProfile>,
+    ): Pair<MonitorPreset, Long?> {
+        val vipPreset = if (prefs.monitorPreset == MonitorPreset.VODAFONE_FLEX) {
+            MonitorPreset.VODAFONE_FLEX
+        } else {
+            MonitorPreset.VODAFONE_RED
+        }
+        val vipTargetCount = profiles
+            .firstOrNull { it.preset == vipPreset }
+            ?.stats
+            ?.lastKnownCount
+            ?.takeIf { it > 0L }
+            ?: prefs.lastKnownCount?.takeIf { it > 0L && prefs.monitorPreset == vipPreset }
+        return vipPreset to vipTargetCount
+    }
+
     private fun buildCompactViews(
         context: Context,
         prefs: MonitorPreferences,
         isMonitoringActive: Boolean,
         isChecking: Boolean,
+        profiles: List<CounterProfile>,
     ): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_counter_compact)
         bindCommonHeaderAndHero(context, views, prefs, isMonitoringActive, isChecking)
@@ -153,8 +167,10 @@ object CounterWidgetUpdater {
             R.id.widget_btn_toggle,
             if (isMonitoringActive) "إيقاف" else "تشغيل",
         )
+        val (vipPreset, vipTargetCount) = resolveVipTarget(prefs, profiles)
         views.setOnClickPendingIntent(R.id.widget_btn_check, actionPendingIntent(context, WidgetActionReceiver.ACTION_CHECK_NOW, 101))
         views.setOnClickPendingIntent(R.id.widget_btn_toggle, actionPendingIntent(context, WidgetActionReceiver.ACTION_TOGGLE_MONITORING, 102))
+        views.setOnClickPendingIntent(R.id.widget_btn_vip, openVipPendingIntent(context, vipPreset, vipTargetCount, 103))
         return views
     }
 
@@ -163,6 +179,7 @@ object CounterWidgetUpdater {
         prefs: MonitorPreferences,
         isMonitoringActive: Boolean,
         isChecking: Boolean,
+        profiles: List<CounterProfile>,
     ): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_counter_large)
         bindCommonHeaderAndHero(context, views, prefs, isMonitoringActive, isChecking)
@@ -184,9 +201,11 @@ object CounterWidgetUpdater {
             R.id.widget_btn_toggle,
             if (isMonitoringActive) "إيقاف" else "تشغيل",
         )
+        val (vipPreset, vipTargetCount) = resolveVipTarget(prefs, profiles)
         views.setOnClickPendingIntent(R.id.widget_btn_check, actionPendingIntent(context, WidgetActionReceiver.ACTION_CHECK_NOW, 201))
         views.setOnClickPendingIntent(R.id.widget_btn_toggle, actionPendingIntent(context, WidgetActionReceiver.ACTION_TOGGLE_MONITORING, 202))
         views.setOnClickPendingIntent(R.id.widget_btn_switch, actionPendingIntent(context, WidgetActionReceiver.ACTION_CYCLE_PRESET, 203))
+        views.setOnClickPendingIntent(R.id.widget_btn_vip, openVipPendingIntent(context, vipPreset, vipTargetCount, 204))
         return views
     }
 
@@ -196,6 +215,7 @@ object CounterWidgetUpdater {
         isMonitoringActive: Boolean,
         isChecking: Boolean,
         recentSnapshots: List<MonitorSnapshotEntity>,
+        profiles: List<CounterProfile>,
     ): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_counter_xlarge)
         bindCommonHeaderAndHero(context, views, prefs, isMonitoringActive, isChecking)
@@ -280,14 +300,16 @@ object CounterWidgetUpdater {
 
         views.setTextViewText(
             R.id.widget_btn_check,
-            if (isChecking) "جاري الفحص…" else "فحص فوري الآن",
+            if (isChecking) "جاري الفحص…" else "فحص فوري",
         )
         views.setTextViewText(
             R.id.widget_btn_toggle,
             if (isMonitoringActive) "إيقاف المراقبة" else "بدء المراقبة",
         )
+        val (vipPreset, vipTargetCount) = resolveVipTarget(prefs, profiles)
         views.setOnClickPendingIntent(R.id.widget_btn_check, actionPendingIntent(context, WidgetActionReceiver.ACTION_CHECK_NOW, 304))
         views.setOnClickPendingIntent(R.id.widget_btn_toggle, actionPendingIntent(context, WidgetActionReceiver.ACTION_TOGGLE_MONITORING, 305))
+        views.setOnClickPendingIntent(R.id.widget_btn_vip, openVipPendingIntent(context, vipPreset, vipTargetCount, 306))
 
         return views
     }
@@ -298,6 +320,7 @@ object CounterWidgetUpdater {
         isMonitoringActive: Boolean,
         isChecking: Boolean,
         recentSnapshots: List<MonitorSnapshotEntity>,
+        profiles: List<CounterProfile>,
     ): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_counter_rate)
         bindCommonHeaderAndHero(context, views, prefs, isMonitoringActive, isChecking)
@@ -327,12 +350,14 @@ object CounterWidgetUpdater {
         views.setTextViewText(R.id.widget_stat_range, rangeText)
         views.setTextViewTextSize(R.id.widget_stat_range, TypedValue.COMPLEX_UNIT_SP, if (rangeText.length >= 9) 11f else 13.5f)
 
+        val (vipPreset, vipTargetCount) = resolveVipTarget(prefs, profiles)
         views.setTextViewText(
             R.id.widget_btn_check,
             if (isChecking) "يفحص…" else "فحص الآن",
         )
         views.setOnClickPendingIntent(R.id.widget_btn_check, actionPendingIntent(context, WidgetActionReceiver.ACTION_CHECK_NOW, 401))
         views.setOnClickPendingIntent(R.id.widget_btn_open, openAppPendingIntent(context))
+        views.setOnClickPendingIntent(R.id.widget_btn_vip, openVipPendingIntent(context, vipPreset, vipTargetCount, 402))
         return views
     }
 
@@ -417,6 +442,7 @@ object CounterWidgetUpdater {
             }
         }
 
+        val (vipPreset, vipTargetCount) = resolveVipTarget(prefs, profiles)
         views.setTextViewText(
             R.id.widget_btn_check,
             if (isChecking) "يفحص…" else "فحص الآن",
@@ -427,6 +453,7 @@ object CounterWidgetUpdater {
         )
         views.setOnClickPendingIntent(R.id.widget_btn_check, actionPendingIntent(context, WidgetActionReceiver.ACTION_CHECK_NOW, 501))
         views.setOnClickPendingIntent(R.id.widget_btn_toggle, actionPendingIntent(context, WidgetActionReceiver.ACTION_TOGGLE_MONITORING, 502))
+        views.setOnClickPendingIntent(R.id.widget_btn_vip, openVipPendingIntent(context, vipPreset, vipTargetCount, 503))
         views.setOnClickPendingIntent(R.id.widget_root, openAppPendingIntent(context))
         return views
     }
@@ -468,17 +495,7 @@ object CounterWidgetUpdater {
             views.setTextColor(R.id.widget_sniper_summary, 0xFFFFD54F.toInt())
         }
 
-        val vipPreset = if (prefs.monitorPreset == MonitorPreset.VODAFONE_FLEX) {
-            MonitorPreset.VODAFONE_FLEX
-        } else {
-            MonitorPreset.VODAFONE_RED
-        }
-        val vipTargetCount = profiles
-            .firstOrNull { it.preset == vipPreset }
-            ?.stats
-            ?.lastKnownCount
-            ?.takeIf { it > 0L }
-            ?: prefs.lastKnownCount?.takeIf { it > 0L && prefs.monitorPreset == vipPreset }
+        val (vipPreset, vipTargetCount) = resolveVipTarget(prefs, profiles)
         views.setTextViewText(
             R.id.widget_btn_check,
             if (isChecking) "يفحص…" else "فحص الآن",

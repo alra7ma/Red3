@@ -239,8 +239,8 @@
             android:id="@+id/widget_btn_check"
             android:layout_width="0dp"
             android:layout_height="40dp"
-            android:layout_marginEnd="6dp"
-            android:layout_weight="1.1"
+            android:layout_marginEnd="5dp"
+            android:layout_weight="1"
             android:background="@drawable/widget_btn_crimson"
             android:clickable="true"
             android:contentDescription="فحص العداد النشط الآن"
@@ -248,11 +248,31 @@
             android:focusable="true"
             android:gravity="center"
             android:maxLines="1"
-            android:paddingStart="6dp"
-            android:paddingEnd="6dp"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp"
             android:text="فحص الآن"
             android:textColor="#FFFFFF"
-            android:textSize="11.5sp"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/widget_btn_vip"
+            android:layout_width="0dp"
+            android:layout_height="40dp"
+            android:layout_marginEnd="5dp"
+            android:layout_weight="1"
+            android:background="@drawable/widget_btn_sapphire"
+            android:clickable="true"
+            android:contentDescription="فرز الأرقام المميزة مباشرة"
+            android:ellipsize="end"
+            android:focusable="true"
+            android:gravity="center"
+            android:maxLines="1"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp"
+            android:text="⚡ فرز VIP"
+            android:textColor="#FFFFFF"
+            android:textSize="11sp"
             android:textStyle="bold" />
 
         <TextView
@@ -267,11 +287,11 @@
             android:focusable="true"
             android:gravity="center"
             android:maxLines="1"
-            android:paddingStart="6dp"
-            android:paddingEnd="6dp"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp"
             android:text="تشغيل"
             android:textColor="#FFFFFF"
-            android:textSize="11.5sp"
+            android:textSize="11sp"
             android:textStyle="bold" />
     </LinearLayout>
 </LinearLayout>

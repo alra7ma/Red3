@@ -24,11 +24,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalIconButton
@@ -60,6 +63,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.JetBrainsMonoFamily
+import com.example.ui.theme.LocalOledProMode
 import com.example.vip.AcceptanceStatus
 import com.example.vip.AnalyzedNumber
 import com.example.vip.ClassificationGroup
@@ -86,7 +90,10 @@ private enum class QuickFilter(val label: String) {
 @Composable
 fun RegistryTabScreen(
     analysisResult: VipAnalysisResult?,
+    starredNumbers: Set<String> = emptySet(),
     onInspectNumber: (AnalyzedNumber) -> Unit,
+    onToggleStar: (AnalyzedNumber) -> Unit = {},
+    onReserveNumber: (String) -> Unit = {},
     onCopied: (String) -> Unit = {},
 ) {
     if (analysisResult == null || analysisResult.analyzedNumbers.isEmpty()) {
@@ -256,7 +263,13 @@ fun RegistryTabScreen(
                     items(quickFiltered, key = { it.number }) { item ->
                         AnalyzedNumberCard(
                             item = item,
+                            isStarred = item.number in starredNumbers,
                             onClick = { onInspectNumber(item) },
+                            onToggleStar = { onToggleStar(item) },
+                            onReserve = {
+                                clipboard.setText(AnnotatedString(item.number))
+                                onReserveNumber(item.number)
+                            },
                             onCopy = {
                                 clipboard.setText(AnnotatedString(item.number))
                                 onCopied("تم نسخ ${item.number}")
@@ -291,7 +304,13 @@ fun RegistryTabScreen(
                                 ) { item ->
                                     AnalyzedNumberCard(
                                         item = item,
+                                        isStarred = item.number in starredNumbers,
                                         onClick = { onInspectNumber(item) },
+                                        onToggleStar = { onToggleStar(item) },
+                                        onReserve = {
+                                            clipboard.setText(AnnotatedString(item.number))
+                                            onReserveNumber(item.number)
+                                        },
                                         onCopy = {
                                             clipboard.setText(AnnotatedString(item.number))
                                             onCopied("تم نسخ ${item.number}")
@@ -439,15 +458,26 @@ private fun CollapsibleGroupHeader(
 @Composable
 private fun AnalyzedNumberCard(
     item: AnalyzedNumber,
+    isStarred: Boolean,
     onClick: () -> Unit,
+    onToggleStar: () -> Unit,
+    onReserve: () -> Unit,
     onCopy: () -> Unit,
 ) {
     val palette = VipColors.statusPalette(item.acceptanceStatus)
+    val isOled = LocalOledProMode.current
+    val isElite = item.primaryGroup == ClassificationGroup.GROUP_1
+    val cardBorder = when {
+        isOled && isElite -> BorderStroke(1.2.dp, palette.content.copy(alpha = 0.6f))
+        isOled -> BorderStroke(1.dp, palette.content.copy(alpha = 0.38f))
+        else -> BorderStroke(1.dp, palette.content.copy(alpha = 0.25f))
+    }
+
     Card(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.medium,
-        border = BorderStroke(1.dp, palette.content.copy(alpha = 0.25f)),
+        border = cardBorder,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
     ) {
         Row(
@@ -465,23 +495,19 @@ private fun AnalyzedNumberCard(
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(horizontal = 12.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(5.dp),
+                    .padding(start = 12.dp, end = 6.dp, top = 11.dp, bottom = 11.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                        Text(
-                            text = item.number,
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontFamily = JetBrainsMonoFamily,
-                                fontWeight = FontWeight.Bold,
-                            ),
-                        )
-                    }
+                    VisualNumberAnatomyRow(
+                        item = item,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
                     Surface(
                         shape = RoundedCornerShape(8.dp),
                         color = palette.container,
@@ -491,19 +517,7 @@ private fun AnalyzedNumberCard(
                             color = palette.content,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                        )
-                    }
-                }
-
-                item.bestPartition?.let { part ->
-                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                        Text(
-                            text = "P${part.order}: ${part.formatted}",
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontFamily = JetBrainsMonoFamily,
-                            ),
-                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
                         )
                     }
                 }
@@ -527,16 +541,49 @@ private fun AnalyzedNumberCard(
                     )
                 }
             }
-            IconButton(
-                onClick = onCopy,
-                modifier = Modifier.size(48.dp),
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(end = 4.dp),
             ) {
-                Icon(
-                    imageVector = Icons.Filled.ContentCopy,
-                    contentDescription = "نسخ ${item.number}",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp),
-                )
+                IconButton(
+                    onClick = onToggleStar,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("registry_star_${item.number}"),
+                ) {
+                    Icon(
+                        imageVector = if (isStarred) Icons.Filled.Star else Icons.Filled.StarBorder,
+                        contentDescription = if (isStarred) "إزالة من الخزنة ${item.number}" else "حفظ في الخزنة ${item.number}",
+                        tint = if (isStarred) Color(0xFFFFB300) else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                IconButton(
+                    onClick = onReserve,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("registry_reserve_${item.number}"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Bolt,
+                        contentDescription = "حجز سريع ${item.number}",
+                        tint = VipColors.GeminiSapphire,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                IconButton(
+                    onClick = onCopy,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("registry_copy_${item.number}"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.ContentCopy,
+                        contentDescription = "نسخ ${item.number}",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             }
         }
     }

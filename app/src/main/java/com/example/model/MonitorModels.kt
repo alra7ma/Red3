@@ -31,6 +31,7 @@ enum class AppThemeMode {
     SYSTEM,
     LIGHT,
     DARK,
+    OLED,
 }
 
 enum class ChangeDirection {
@@ -220,6 +221,8 @@ data class MonitorPreferences(
     val parallelFlexEnabled: Boolean = true,
     val notifyOnIncrease: Boolean = true,
     val notifyOnDecrease: Boolean = false,
+    val flashDropAlertEnabled: Boolean = true,
+    val flashDropMinDelta: Long = 15L,
     val quietHoursEnabled: Boolean = false,
     val quietStartMinutes: Int = 23 * 60,
     val quietEndMinutes: Int = 8 * 60,

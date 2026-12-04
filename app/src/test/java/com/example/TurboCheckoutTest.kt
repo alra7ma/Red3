@@ -64,4 +64,23 @@ class TurboCheckoutTest {
         assertTrue(script.contains("010\\'555"))
         assertTrue(script.contains("document.activeElement"))
     }
+
+    @Test
+    fun `target phone number insert script includes trimmed number and enter event`() {
+        val script = TurboCheckoutJsHelper.buildInsertTargetNumberJs(" 01000888999 ")
+        assertTrue(script.contains("01000888999"))
+        assertTrue(script.contains("KeyboardEvent"))
+        assertTrue(script.contains("vf-lines-pool"))
+    }
+
+    @Test
+    fun `auto next checkout step script clicks forward cta and ignores cancel controls`() {
+        val script = TurboCheckoutJsHelper.buildClickNextCheckoutStepJs()
+        assertTrue(script.contains("التالي"))
+        assertTrue(script.contains("تأكيد"))
+        assertTrue(script.contains("continue"))
+        assertTrue(script.contains("bestEl.click()"))
+        assertTrue(script.contains("cancel"))
+        assertTrue(script.contains("رجوع"))
+    }
 }

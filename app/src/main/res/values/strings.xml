@@ -180,4 +180,12 @@
 
     <!-- Quick Settings Tile -->
     <string name="quick_tile_label">مراقب الأرقام</string>
+
+    <!-- Launcher App Shortcuts -->
+    <string name="shortcut_vip_red_short">فرز ريد</string>
+    <string name="shortcut_vip_red_long">فرز أرقام فودافون ريد VIP</string>
+    <string name="shortcut_vip_flex_short">فرز فليكس</string>
+    <string name="shortcut_vip_flex_long">فرز أرقام فودافون فليكس VIP</string>
+    <string name="shortcut_turbo_short">الاقتناص السريع</string>
+    <string name="shortcut_turbo_long">فتح متصفح الاقتناص السريع</string>
 </resources>

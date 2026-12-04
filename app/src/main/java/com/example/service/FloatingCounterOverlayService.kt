@@ -21,6 +21,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import com.example.MainActivity
 import com.example.RedCounterApp
+import com.example.model.MonitorPreset
 import com.example.util.CountFormatter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -61,6 +62,12 @@ class FloatingCounterOverlayService : Service() {
     private var titleView: TextView? = null
     private var countView: TextView? = null
     private var deltaView: TextView? = null
+
+    @Volatile
+    private var currentPreset: MonitorPreset = MonitorPreset.VODAFONE_RED
+
+    @Volatile
+    private var currentKnownCount: Long? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -177,6 +184,28 @@ class FloatingCounterOverlayService : Service() {
             marginEnd = dp(10)
         })
 
+        val vipBtn = TextView(this).apply {
+            text = "⚡ فرز"
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setPadding(dp(9), 0, dp(9), 0)
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(15).toFloat()
+                setColor(Color.parseColor("#2563EB"))
+            }
+            contentDescription = "فرز الأرقام المميزة"
+            setOnClickListener { launchVipFromBubble() }
+        }
+        container.addView(vipBtn, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            dp(30),
+        ).apply {
+            marginEnd = dp(6)
+        })
+
         val refreshBtn = TextView(this).apply {
             text = "↻"
             setTextColor(Color.WHITE)
@@ -186,6 +215,7 @@ class FloatingCounterOverlayService : Service() {
                 shape = GradientDrawable.OVAL
                 setColor(Color.parseColor("#2A2F3D"))
             }
+            contentDescription = "فحص فوري"
             setOnClickListener { triggerQuickCheck() }
         }
         container.addView(refreshBtn, LinearLayout.LayoutParams(dp(30), dp(30)).apply {
@@ -285,6 +315,12 @@ class FloatingCounterOverlayService : Service() {
                     return@collect
                 }
                 val activeCounter = counters.firstOrNull { it.key == prefs.activeCounterKey }
+                currentPreset = if (prefs.monitorPreset == MonitorPreset.VODAFONE_FLEX) {
+                    MonitorPreset.VODAFONE_FLEX
+                } else {
+                    MonitorPreset.VODAFONE_RED
+                }
+                currentKnownCount = prefs.lastKnownCount
                 val shortLabel = activeCounter?.shortTitle ?: prefs.activeCounterName
                 val isRunning = runtime.isServiceRunning || prefs.isMonitoringEnabled
 
@@ -332,6 +368,20 @@ class FloatingCounterOverlayService : Service() {
                 }
             }
         }
+    }
+
+    private fun launchVipFromBubble() {
+        val intent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(MainActivity.EXTRA_OPEN_VIP_PRESET, currentPreset.name)
+            putExtra(MainActivity.EXTRA_AUTO_START_VIP, true)
+            currentKnownCount?.takeIf { it > 0L }?.let { count ->
+                putExtra(MainActivity.EXTRA_VIP_TARGET_COUNT, count)
+            }
+        }
+        runCatching { startActivity(intent) }
     }
 
     private fun triggerQuickCheck() {

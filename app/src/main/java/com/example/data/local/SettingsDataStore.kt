@@ -43,6 +43,8 @@ class SettingsDataStore(private val context: Context) {
         val PARALLEL_FLEX_ENABLED = booleanPreferencesKey("parallel_flex_enabled")
         val NOTIFY_ON_INCREASE = booleanPreferencesKey("notify_on_increase")
         val NOTIFY_ON_DECREASE = booleanPreferencesKey("notify_on_decrease")
+        val FLASH_DROP_ALERT_ENABLED = booleanPreferencesKey("flash_drop_alert_enabled")
+        val FLASH_DROP_MIN_DELTA = longPreferencesKey("flash_drop_min_delta")
         val QUIET_HOURS_ENABLED = booleanPreferencesKey("quiet_hours_enabled")
         val QUIET_START_MINUTES = intPreferencesKey("quiet_start_minutes")
         val QUIET_END_MINUTES = intPreferencesKey("quiet_end_minutes")
@@ -138,6 +140,8 @@ class SettingsDataStore(private val context: Context) {
             parallelFlexEnabled = prefs[Keys.PARALLEL_FLEX_ENABLED] ?: true,
             notifyOnIncrease = prefs[Keys.NOTIFY_ON_INCREASE] ?: true,
             notifyOnDecrease = prefs[Keys.NOTIFY_ON_DECREASE] ?: false,
+            flashDropAlertEnabled = prefs[Keys.FLASH_DROP_ALERT_ENABLED] ?: true,
+            flashDropMinDelta = (prefs[Keys.FLASH_DROP_MIN_DELTA] ?: 15L).coerceAtLeast(1L),
             quietHoursEnabled = prefs[Keys.QUIET_HOURS_ENABLED] ?: false,
             quietStartMinutes = prefs[Keys.QUIET_START_MINUTES] ?: (23 * 60),
             quietEndMinutes = prefs[Keys.QUIET_END_MINUTES] ?: (8 * 60),
@@ -309,6 +313,14 @@ class SettingsDataStore(private val context: Context) {
 
     suspend fun setNotifyOnDecrease(enabled: Boolean) {
         context.monitorDataStore.edit { it[Keys.NOTIFY_ON_DECREASE] = enabled }
+    }
+
+    suspend fun setFlashDropAlertEnabled(enabled: Boolean) {
+        context.monitorDataStore.edit { it[Keys.FLASH_DROP_ALERT_ENABLED] = enabled }
+    }
+
+    suspend fun setFlashDropMinDelta(minDelta: Long) {
+        context.monitorDataStore.edit { it[Keys.FLASH_DROP_MIN_DELTA] = minDelta.coerceAtLeast(1L) }
     }
 
     suspend fun setQuietHoursEnabled(enabled: Boolean) {
@@ -661,6 +673,8 @@ class SettingsDataStore(private val context: Context) {
             prefs[Keys.PARALLEL_FLEX_ENABLED] = payload.parallelFlexEnabled
             prefs[Keys.NOTIFY_ON_INCREASE] = payload.notifyOnIncrease
             prefs[Keys.NOTIFY_ON_DECREASE] = payload.notifyOnDecrease
+            prefs[Keys.FLASH_DROP_ALERT_ENABLED] = payload.flashDropAlertEnabled
+            prefs[Keys.FLASH_DROP_MIN_DELTA] = payload.flashDropMinDelta.coerceAtLeast(1L)
             prefs[Keys.QUIET_HOURS_ENABLED] = payload.quietHoursEnabled
             prefs[Keys.QUIET_START_MINUTES] = payload.quietStartMinutes.coerceIn(0, 23 * 60 + 59)
             prefs[Keys.QUIET_END_MINUTES] = payload.quietEndMinutes.coerceIn(0, 23 * 60 + 59)

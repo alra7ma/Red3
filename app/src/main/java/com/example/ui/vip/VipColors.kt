@@ -1,9 +1,9 @@
 package com.example.ui.vip
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import com.example.ui.theme.LocalIsDarkTheme
 import com.example.vip.AcceptanceStatus
 
 data class VipStatusPalette(
@@ -37,7 +37,7 @@ object VipColors {
     val GeminiSurfaceDark = Color(0xFF181E30)
 
     @Composable
-    fun statusPalette(status: AcceptanceStatus, darkTheme: Boolean = isSystemInDarkTheme()): VipStatusPalette {
+    fun statusPalette(status: AcceptanceStatus, darkTheme: Boolean = LocalIsDarkTheme.current): VipStatusPalette {
         return when (status) {
             AcceptanceStatus.ACCEPTED_REFERENCE_ONLY -> if (darkTheme) {
                 VipStatusPalette(EmeraldDark, EmeraldContainerDark)

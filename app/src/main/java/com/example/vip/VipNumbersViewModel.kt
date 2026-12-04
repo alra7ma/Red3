@@ -37,6 +37,7 @@ data class VipNumbersUiState(
     val analysisResult: VipAnalysisResult? = null,
     val isAnalyzing: Boolean = false,
     val aiState: AiAnalystUiState = AiAnalystUiState.Idle,
+    val vaultEntries: List<VipVaultEntry> = emptyList(),
     val webReloadToken: Int = 0,
 )
 
@@ -49,6 +50,7 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
 
     private val appContext = application.applicationContext
     private val aiRepository = VipAiAnalystRepository()
+    private val vaultStore = VipVaultStore(appContext)
 
     private val _uiState = MutableStateFlow(VipNumbersUiState())
     val uiState: StateFlow<VipNumbersUiState> = _uiState.asStateFlow()
@@ -75,6 +77,11 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
                     targetUrl = if (hasPreparedLaunch) state.targetUrl else savedUrl,
                     extractionMode = savedMode,
                 )
+            }
+        }
+        viewModelScope.launch {
+            vaultStore.entriesFlow.collect { entries ->
+                _uiState.update { it.copy(vaultEntries = entries) }
             }
         }
     }
@@ -349,6 +356,29 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
     fun clearAiResult() {
         aiJob?.cancel()
         _uiState.update { it.copy(aiState = AiAnalystUiState.Idle) }
+    }
+
+    fun toggleVaultItem(item: AnalyzedNumber, onToggled: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            val added = vaultStore.toggleNumber(
+                number = item.number,
+                groupCode = item.primaryGroup.code,
+                ruleCode = item.primaryRule?.code.orEmpty(),
+            )
+            onToggled(added)
+        }
+    }
+
+    fun updateVaultNote(number: String, note: String) {
+        viewModelScope.launch {
+            vaultStore.updateNote(number, note)
+        }
+    }
+
+    fun removeFromVault(number: String) {
+        viewModelScope.launch {
+            vaultStore.removeNumber(number)
+        }
     }
 
     private fun runHtmlAnalysis(

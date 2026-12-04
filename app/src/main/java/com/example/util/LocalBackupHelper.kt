@@ -25,6 +25,8 @@ data class LocalBackupPayload(
     val parallelFlexEnabled: Boolean,
     val notifyOnIncrease: Boolean,
     val notifyOnDecrease: Boolean,
+    val flashDropAlertEnabled: Boolean = true,
+    val flashDropMinDelta: Long = 15L,
     val quietHoursEnabled: Boolean,
     val quietStartMinutes: Int,
     val quietEndMinutes: Int,
@@ -59,6 +61,8 @@ object LocalBackupHelper {
             put("parallelFlexEnabled", prefs.parallelFlexEnabled)
             put("notifyOnIncrease", prefs.notifyOnIncrease)
             put("notifyOnDecrease", prefs.notifyOnDecrease)
+            put("flashDropAlertEnabled", prefs.flashDropAlertEnabled)
+            put("flashDropMinDelta", prefs.flashDropMinDelta)
             put("quietHoursEnabled", prefs.quietHoursEnabled)
             put("quietStartMinutes", prefs.quietStartMinutes)
             put("quietEndMinutes", prefs.quietEndMinutes)
@@ -205,6 +209,8 @@ object LocalBackupHelper {
                 parallelFlexEnabled = root.optBoolean("parallelFlexEnabled", true),
                 notifyOnIncrease = root.optBoolean("notifyOnIncrease", true),
                 notifyOnDecrease = root.optBoolean("notifyOnDecrease", false),
+                flashDropAlertEnabled = root.optBoolean("flashDropAlertEnabled", true),
+                flashDropMinDelta = root.optLong("flashDropMinDelta", 15L).coerceAtLeast(1L),
                 quietHoursEnabled = root.optBoolean("quietHoursEnabled", false),
                 quietStartMinutes = root.optInt("quietStartMinutes", 23 * 60).coerceIn(0, 23 * 60 + 59),
                 quietEndMinutes = root.optInt("quietEndMinutes", 8 * 60).coerceIn(0, 23 * 60 + 59),

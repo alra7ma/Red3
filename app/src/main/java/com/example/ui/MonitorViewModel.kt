@@ -471,6 +471,23 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch { repository.setNotifyOnDecrease(enabled) }
     }
 
+    fun setFlashDropAlertEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.setFlashDropAlertEnabled(enabled)
+            _messages.tryEmit(
+                if (enabled) "تم تفعيل إنذار الضخ المفاجئ"
+                else "تم إيقاف إنذار الضخ المفاجئ"
+            )
+        }
+    }
+
+    fun setFlashDropMinDelta(minDelta: Long) {
+        viewModelScope.launch {
+            repository.setFlashDropMinDelta(minDelta)
+            _messages.tryEmit("حد الضخ المفاجئ: +$minDelta رقم")
+        }
+    }
+
     fun setQuietHoursEnabled(enabled: Boolean) {
         viewModelScope.launch {
             repository.setQuietHoursEnabled(enabled)

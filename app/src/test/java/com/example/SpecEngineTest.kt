@@ -1,5 +1,6 @@
 package com.example
 
+import com.example.ui.vip.VisualAnatomyBuilder
 import com.example.vip.AcceptanceStatus
 import com.example.vip.ClassificationGroup
 import com.example.vip.ClassificationRule
@@ -253,5 +254,28 @@ class SpecEngineTest {
             .ruleBuckets
             .first { it.rule == ClassificationRule.RULE_2_5 }
         assertEquals(listOf("01000013579", "01000024680"), g2Bucket.numbers.map { it.number })
+    }
+
+    @Test
+    fun visualAnatomyPreservesLiteralDigitsAcrossAllPatternsAndPartitions() {
+        val samples = listOf(
+            "01099999999", // P3
+            "01000888999", // P4
+            "01000024681", // Pattern 1
+            "01024682468", // Pattern 2
+            "01023234545", // Pattern 3
+            "01022446688", // Pattern 4
+            "01024688642", // Pattern 5
+            "01024642010", // Pattern 6
+            "01083901234", // Pattern 7 (5-tail)
+            "01083912345", // Pattern 7 (5-tail)
+            "01083976789", // Pattern 7 (4-tail)
+        )
+        samples.forEach { raw ->
+            val analyzed = SpecAnalyzer.analyzeSingleNumber(raw)!!
+            val segments = VisualAnatomyBuilder.buildSegments(analyzed)
+            assertTrue(segments.isNotEmpty())
+            assertEquals(raw, segments.joinToString("") { it.text })
+        }
     }
 }
