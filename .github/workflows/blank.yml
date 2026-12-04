@@ -87,4 +87,4 @@ jobs:
           name: Red3-APK
           path: dist/Red3.apk
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 31
