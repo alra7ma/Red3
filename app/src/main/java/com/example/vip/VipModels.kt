@@ -216,6 +216,7 @@ data class VipExtractionProgress(
     val stagnantCount: Int = 0,
     val stagnantLimit: Int = 10,
     val detectedCount: Int = 0,
+    val targetCount: Long? = null,
     val statusText: String = "",
     val completionNotice: String? = null,
     val errorText: String? = null,

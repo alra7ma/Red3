@@ -160,6 +160,8 @@ data class TurboCheckoutLaunch(
 data class VipNumbersLaunch(
     val url: String,
     val title: String,
+    val preset: MonitorPreset = MonitorPreset.VODAFONE_RED,
+    val targetCount: Long? = null,
     val autoStartOnOpen: Boolean = true,
     val launchNonce: Long = System.currentTimeMillis(),
 )
@@ -168,6 +170,7 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_OPEN_VIP_PRESET = "extra_open_vip_preset"
         const val EXTRA_AUTO_START_VIP = "extra_auto_start_vip"
+        const val EXTRA_VIP_TARGET_COUNT = "extra_vip_target_count"
     }
 
     private val pendingTurboLaunch = MutableStateFlow<TurboCheckoutLaunch?>(null)
@@ -219,8 +222,10 @@ class MainActivity : ComponentActivity() {
         if (incoming == null) return
         val presetName = incoming.getStringExtra(EXTRA_OPEN_VIP_PRESET) ?: return
         val autoStart = incoming.getBooleanExtra(EXTRA_AUTO_START_VIP, true)
+        val extraTargetCount = incoming.getLongExtra(EXTRA_VIP_TARGET_COUNT, -1L).takeIf { it > 0L }
         incoming.removeExtra(EXTRA_OPEN_VIP_PRESET)
         incoming.removeExtra(EXTRA_AUTO_START_VIP)
+        incoming.removeExtra(EXTRA_VIP_TARGET_COUNT)
         val preset = runCatching { MonitorPreset.valueOf(presetName) }.getOrNull()
             ?: MonitorPreset.VODAFONE_RED
         val (url, title) = when (preset) {
@@ -230,6 +235,8 @@ class MainActivity : ComponentActivity() {
         pendingVipLaunch.value = VipNumbersLaunch(
             url = url,
             title = title,
+            preset = preset,
+            targetCount = extraTargetCount,
             autoStartOnOpen = autoStart,
         )
     }
@@ -742,9 +749,19 @@ fun RedCounterMonitorRoot(
                                         MonitorPreset.VODAFONE_FLEX -> MonitorTarget.FLEX_URL to "فودافون فليكس"
                                         else -> MonitorTarget.RED_URL to "فودافون ريد"
                                     }
+                                    val counterTarget = state.counters
+                                        .firstOrNull { it.preset == preset }
+                                        ?.stats
+                                        ?.lastKnownCount
+                                        ?.takeIf { it > 0L }
+                                        ?: state.prefs.lastKnownCount?.takeIf {
+                                            it > 0L && state.prefs.monitorPreset == preset
+                                        }
                                     activeVipLaunch = VipNumbersLaunch(
                                         url = vipUrl,
                                         title = vipTitle,
+                                        preset = preset,
+                                        targetCount = counterTarget,
                                         autoStartOnOpen = true,
                                     )
                                 },
@@ -814,9 +831,19 @@ fun RedCounterMonitorRoot(
                                         MonitorPreset.VODAFONE_FLEX -> MonitorTarget.FLEX_URL to "فودافون فليكس"
                                         else -> MonitorTarget.RED_URL to "فودافون ريد"
                                     }
+                                    val counterTarget = state.counters
+                                        .firstOrNull { it.preset == preset }
+                                        ?.stats
+                                        ?.lastKnownCount
+                                        ?.takeIf { it > 0L }
+                                        ?: state.prefs.lastKnownCount?.takeIf {
+                                            it > 0L && state.prefs.monitorPreset == preset
+                                        }
                                     activeVipLaunch = VipNumbersLaunch(
                                         url = vipUrl,
                                         title = vipTitle,
+                                        preset = preset,
+                                        targetCount = counterTarget,
                                         autoStartOnOpen = true,
                                     )
                                 },
@@ -884,11 +911,21 @@ fun RedCounterMonitorRoot(
 
         // Full-screen VIP Numbers Extraction & Classification window
         activeVipLaunch?.let { vip ->
+            val liveCounterTarget = state.counters
+                .firstOrNull { it.preset == vip.preset }
+                ?.stats
+                ?.lastKnownCount
+                ?.takeIf { it > 0L }
+                ?: state.prefs.lastKnownCount?.takeIf {
+                    it > 0L && state.prefs.monitorPreset == vip.preset
+                }
+                ?: vip.targetCount
             VipNumbersOverlay(
                 initialUrl = vip.url,
                 counterTitle = vip.title,
                 autoStartOnOpen = vip.autoStartOnOpen,
                 launchNonce = vip.launchNonce,
+                expectedTargetCount = liveCounterTarget,
                 onClose = { activeVipLaunch = null },
             )
         }

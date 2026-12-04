@@ -115,10 +115,30 @@ class SpecEngineTest {
     fun extractionScriptUsesSingleModeAnd10ScrollStagnationLimit() {
         assertEquals(listOf(ExtractionMode.BATCH28_UPWARD_SCROLL), ExtractionMode.entries)
         assertEquals(10, VipBatchScrollScript.STAGNANT_SCROLL_LIMIT)
-        val js = VipBatchScrollScript.buildBatch28ScrollJs()
+        val js = VipBatchScrollScript.buildBatch28ScrollJs(targetCount = 140L)
         assertTrue(js.contains("__scrollOverNumbersUpward"))
+        assertTrue(js.contains("findScrollableTargets"))
+        assertTrue(js.contains("MutationObserver"))
+        assertTrue(js.contains("scheduleMutationCollect"))
+        assertTrue(js.contains("__vip_fast_scroll_style"))
+        assertTrue(js.contains("__vipNetHooked"))
+        assertTrue(js.contains("detectVirtualized"))
+        assertTrue(js.contains("sleepOrWake"))
+        assertTrue(js.contains("waitForInitialNumbers"))
+        assertTrue(js.contains("window.__vipTargetCount = 140;"))
+        assertTrue(js.contains("hasReachedTarget()"))
+        assertTrue(js.contains("hasTargetGoal() || stagnant < stagnantLimit"))
+        assertTrue(js.contains("hasNearTargetTolerance()"))
+        assertTrue(js.contains("window.__vipForceStopNow"))
         assertTrue(js.contains("var stagnantLimit = 10;"))
         assertTrue(js.contains("stagnant < stagnantLimit"))
+
+        val stopJs = VipBatchScrollScript.buildStopJs()
+        assertTrue(stopJs.contains("window.__vipForceStopNow"))
+
+        val liveUpdateJs = VipBatchScrollScript.buildUpdateTargetCountJs(85L)
+        assertTrue(liveUpdateJs.contains("window.__vipTargetCount = 85;"))
+        assertTrue(liveUpdateJs.contains("window.__vipSetTargetCount(85);"))
     }
 
     @Test

@@ -456,11 +456,20 @@ object CounterWidgetUpdater {
         } else {
             MonitorPreset.VODAFONE_RED
         }
+        val vipTargetCount = profiles
+            .firstOrNull { it.preset == vipPreset }
+            ?.stats
+            ?.lastKnownCount
+            ?.takeIf { it > 0L }
+            ?: prefs.lastKnownCount?.takeIf { it > 0L && prefs.monitorPreset == vipPreset }
         views.setTextViewText(
             R.id.widget_btn_check,
             if (isChecking) "يفحص…" else "فحص الآن",
         )
-        views.setOnClickPendingIntent(R.id.widget_btn_vip, openVipPendingIntent(context, vipPreset, 601))
+        views.setOnClickPendingIntent(
+            R.id.widget_btn_vip,
+            openVipPendingIntent(context, vipPreset, vipTargetCount, 601),
+        )
         views.setOnClickPendingIntent(R.id.widget_btn_check, actionPendingIntent(context, WidgetActionReceiver.ACTION_CHECK_NOW, 602))
         return views
     }
@@ -598,12 +607,16 @@ object CounterWidgetUpdater {
     private fun openVipPendingIntent(
         context: Context,
         preset: MonitorPreset,
+        targetCount: Long?,
         requestCode: Int,
     ): PendingIntent {
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             putExtra(MainActivity.EXTRA_OPEN_VIP_PRESET, preset.name)
             putExtra(MainActivity.EXTRA_AUTO_START_VIP, true)
+            if (targetCount != null && targetCount > 0L) {
+                putExtra(MainActivity.EXTRA_VIP_TARGET_COUNT, targetCount)
+            }
         }
         return PendingIntent.getActivity(
             context,

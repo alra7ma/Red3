@@ -108,7 +108,7 @@ fun ExtractTabScreen(
                                 }
                             }
                             Text(
-                                text = "استخراج حرفي من وسوم <p> فقط، تقسيمات P₃/P₄/P₅، ٧ أنماط هيكلية، وتوقف تلقائي بعد ثبات ١٠ سحبات.",
+                                text = "فرز تلقائي فوري للأرقام، تقسيمات P₃/P₄/P₅، ٧ أنماط هيكلية، والهدف الوصول لرقم العداد الفعلي مع إيقاف فوري.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Color.White.copy(alpha = 0.90f),
                             )
@@ -141,7 +141,7 @@ fun ExtractTabScreen(
                                         "جاري تصنيف الأرقام وتطبيق المجموعات الأربع…"
                                     } else {
                                         uiState.progress.statusText.ifBlank {
-                                            "جاري السحب (ثبات ${uiState.progress.stagnantCount}/10)…"
+                                            "جاري استخراج الأرقام من الصفحة…"
                                         }
                                     },
                                     style = MaterialTheme.typography.bodyMedium,
@@ -149,20 +149,38 @@ fun ExtractTabScreen(
                                     modifier = Modifier.weight(1f),
                                 )
                                 if (uiState.progress.isRunning) {
-                                    TextButton(onClick = viewModel::stopBatchScrollExtraction) {
+                                    TextButton(
+                                        onClick = viewModel::stopBatchScrollExtraction,
+                                        modifier = Modifier.testTag("vip_banner_stop_button"),
+                                    ) {
                                         Icon(
                                             imageVector = Icons.Filled.Stop,
                                             contentDescription = null,
                                             modifier = Modifier.size(16.dp),
                                         )
                                         Spacer(modifier = Modifier.width(4.dp))
-                                        Text("إيقاف")
+                                        Text("إيقاف الاستخراج")
                                     }
                                 }
                             }
-                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                            val activeTarget = uiState.progress.targetCount?.takeIf { it > 0L }
+                            if (!uiState.isAnalyzing && activeTarget != null && uiState.progress.detectedCount > 0) {
+                                LinearProgressIndicator(
+                                    progress = {
+                                        (uiState.progress.detectedCount.toFloat() / activeTarget.toFloat())
+                                            .coerceIn(0f, 1f)
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            } else {
+                                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                            }
                             Text(
-                                text = "يتوقف الفرز تلقائيًا بعد ثبات ١٠ سحبات متتالية دون أرقام جديدة.",
+                                text = if (activeTarget != null) {
+                                    "الهدف: الوصول إلى رقم العداد ($activeTarget رقمًا — ويُعد ناجحًا عند التوقف بفارق ١ أو ٢)."
+                                } else {
+                                    "يتوقف الاستخراج عند اكتمال القائمة (ثبات ١٠ سحبات) أو فور الضغط على إيقاف الاستخراج."
+                                },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -240,11 +258,33 @@ fun ExtractTabScreen(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Text(
-                            text = "حالة السحب والفرز المباشر",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "حالة السحب والفرز المباشر",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            uiState.progress.targetCount?.takeIf { it > 0L }?.let { target ->
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                                ) {
+                                    Text(
+                                        text = "هدف العداد: $target",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontFamily = JetBrainsMonoFamily,
+                                            fontWeight = FontWeight.Bold,
+                                        ),
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    )
+                                }
+                            }
+                        }
 
                         if (uiState.pageLoadPercent in 1..99) {
                             LinearProgressIndicator(
@@ -257,19 +297,19 @@ fun ExtractTabScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
+                            val detectedLabel = uiState.progress.targetCount?.takeIf { it > 0L }?.let { target ->
+                                "${uiState.pageDetectedNumbersCount}/$target"
+                            } ?: uiState.pageDetectedNumbersCount.toString()
                             TelemetryMetricTile(
                                 label = "أرقام مرصودة",
-                                value = uiState.pageDetectedNumbersCount.toString(),
+                                value = detectedLabel,
                                 modifier = Modifier.weight(1f),
                             )
+                            val activeGoal = uiState.progress.targetCount?.takeIf { it > 0L }
                             TelemetryMetricTile(
-                                label = "فقرات <p>",
-                                value = uiState.pageParagraphCount.toString(),
-                                modifier = Modifier.weight(1f),
-                            )
-                            TelemetryMetricTile(
-                                label = "مؤشر الثبات",
-                                value = "${uiState.progress.stagnantCount}/${VipBatchScrollScript.STAGNANT_SCROLL_LIMIT}",
+                                label = if (activeGoal != null) "هدف العداد" else "مؤشر الثبات",
+                                value = activeGoal?.toString()
+                                    ?: "${uiState.progress.stagnantCount}/${VipBatchScrollScript.STAGNANT_SCROLL_LIMIT}",
                                 modifier = Modifier.weight(1f),
                             )
                         }
@@ -301,7 +341,7 @@ fun ExtractTabScreen(
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = if (uiState.progress.isRunning) {
-                                    "إيقاف السحب (ثبات ${uiState.progress.stagnantCount}/${VipBatchScrollScript.STAGNANT_SCROLL_LIMIT})"
+                                    "إيقاف الاستخراج"
                                 } else {
                                     uiState.extractionMode.arabicTitle
                                 },

@@ -2,9 +2,16 @@ package com.example.ui.vip
 
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
+import android.net.Uri
+import android.os.Build
 import android.view.ViewGroup
+import android.webkit.ConsoleMessage
+import android.webkit.JsResult
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -61,10 +68,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.data.web.WebResourceBlocker
 import com.example.vip.AnalyzedNumber
 import com.example.vip.VipNumbersViewModel
 import com.example.vip.VipTab
 import kotlinx.coroutines.launch
+
+private const val VIP_MOBILE_USER_AGENT =
+    "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
 
 @SuppressLint("SetJavaScriptEnabled")
 @OptIn(ExperimentalMaterial3Api::class)
@@ -74,6 +85,7 @@ fun VipNumbersOverlay(
     counterTitle: String,
     autoStartOnOpen: Boolean,
     launchNonce: Long,
+    expectedTargetCount: Long? = null,
     onClose: () -> Unit,
     vipViewModel: VipNumbersViewModel = viewModel(),
 ) {
@@ -85,6 +97,9 @@ fun VipNumbersOverlay(
     var inspectedNumber by remember { mutableStateOf<AnalyzedNumber?>(null) }
     var showReferenceSheet by remember { mutableStateOf(false) }
     var showSourceAuditSheet by remember { mutableStateOf(false) }
+    val pageHost = remember(uiState.targetUrl) {
+        runCatching { Uri.parse(uiState.targetUrl).host?.lowercase() }.getOrNull()
+    }
 
     val backgroundWebView = remember(context) {
         WebView(context).apply {
@@ -92,17 +107,59 @@ fun VipNumbersOverlay(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT,
             )
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
+            }
+            isVerticalScrollBarEnabled = false
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = android.view.View.OVER_SCROLL_NEVER
             settings.apply {
                 javaScriptEnabled = true
                 domStorageEnabled = true
                 useWideViewPort = true
                 loadWithOverviewMode = true
+                loadsImagesAutomatically = false
+                blockNetworkImage = true
+                cacheMode = WebSettings.LOAD_DEFAULT
+                userAgentString = VIP_MOBILE_USER_AGENT
                 mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                mediaPlaybackRequiresUserGesture = true
+                setSupportZoom(false)
+                builtInZoomControls = false
+                javaScriptCanOpenWindowsAutomatically = false
+                setSupportMultipleWindows(false)
+                databaseEnabled = false
+                @Suppress("DEPRECATION")
+                setGeolocationEnabled(false)
+                allowFileAccess = false
+                allowContentAccess = false
             }
             addJavascriptInterface(vipViewModel.WebExtractorJsBridge(), "VipExtractorBridge")
             webChromeClient = object : WebChromeClient() {
                 override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                    vipViewModel.updatePageLoadPercent(newProgress)
+                    vipViewModel.onWebProgressChanged(newProgress, view?.url)
+                }
+
+                override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean = true
+
+                override fun onJsAlert(
+                    view: WebView?,
+                    url: String?,
+                    message: String?,
+                    result: JsResult?,
+                ): Boolean {
+                    result?.cancel()
+                    return true
+                }
+
+                override fun onJsConfirm(
+                    view: WebView?,
+                    url: String?,
+                    message: String?,
+                    result: JsResult?,
+                ): Boolean {
+                    result?.cancel()
+                    return true
                 }
             }
             webViewClient = object : WebViewClient() {
@@ -114,12 +171,50 @@ fun VipNumbersOverlay(
                     return scheme != "https"
                 }
 
+                override fun shouldInterceptRequest(
+                    view: WebView?,
+                    request: WebResourceRequest?,
+                ): WebResourceResponse? {
+                    val reqUri = request?.url
+                    val currentHost = pageHost ?: runCatching { Uri.parse(view?.url ?: "").host?.lowercase() }.getOrNull()
+                    if (request?.isForMainFrame == false &&
+                        WebResourceBlocker.shouldBlockForHeadless(reqUri, currentHost)
+                    ) {
+                        return WebResourceBlocker.emptyResponse()
+                    }
+                    return super.shouldInterceptRequest(view, request)
+                }
+
                 override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-                    vipViewModel.updatePageLoadPercent(10)
+                    if (url != "about:blank") {
+                        vipViewModel.onWebPageStarted()
+                    }
                 }
 
                 override fun onPageFinished(view: WebView?, url: String?) {
-                    vipViewModel.onWebPageFinished(url)
+                    if (url != null && url != "about:blank") {
+                        vipViewModel.onWebPageFinished(url)
+                    }
+                }
+
+                override fun onReceivedError(
+                    view: WebView?,
+                    request: WebResourceRequest?,
+                    error: WebResourceError?,
+                ) {
+                    if (request?.isForMainFrame == true) {
+                        val desc = error?.description?.toString()?.takeIf { it.isNotBlank() }
+                            ?: "تعذر الاتصال بالموقع"
+                        vipViewModel.onWebPageError(desc)
+                    }
+                }
+
+                override fun onRenderProcessGone(
+                    view: WebView?,
+                    detail: RenderProcessGoneDetail?,
+                ): Boolean {
+                    vipViewModel.onWebPageError("توقف محرك الصفحة مؤقتًا، اضغط تحديث البيانات للمتابعة.")
+                    return true
                 }
             }
         }
@@ -129,6 +224,8 @@ fun VipNumbersOverlay(
         vipViewModel.attachWebView(backgroundWebView)
         onDispose {
             vipViewModel.detachWebView(backgroundWebView)
+            backgroundWebView.webViewClient = WebViewClient()
+            backgroundWebView.stopLoading()
             backgroundWebView.destroy()
         }
     }
@@ -137,11 +234,17 @@ fun VipNumbersOverlay(
         vipViewModel.prepareLaunch(
             initialUrl = initialUrl,
             autoStartOnOpen = autoStartOnOpen,
+            targetCount = expectedTargetCount,
         )
+    }
+
+    LaunchedEffect(expectedTargetCount) {
+        vipViewModel.updateExpectedTargetCount(expectedTargetCount)
     }
 
     LaunchedEffect(uiState.targetUrl, uiState.webReloadToken) {
         if (uiState.targetUrl.startsWith("https://")) {
+            backgroundWebView.onResume()
             backgroundWebView.loadUrl(uiState.targetUrl)
         }
     }
@@ -268,12 +371,12 @@ fun VipNumbersOverlay(
                 }
 
                 Box(modifier = Modifier.weight(1f).fillMaxSize()) {
-                    // Hidden working WebView so headless extraction works cleanly across all tabs
+                    // Keep active WebView non-zero opacity behind opaque UI so Chromium runs IntersectionObserver & JS timers at full speed
                     AndroidView(
                         factory = { backgroundWebView },
                         modifier = Modifier
                             .fillMaxSize()
-                            .alpha(0f),
+                            .alpha(0.01f),
                     )
 
                     Surface(

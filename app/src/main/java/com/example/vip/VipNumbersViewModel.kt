@@ -58,6 +58,11 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
     private var pendingAutoStartAfterPageLoad: Boolean = false
     private var lastAutoStartedLaunchUrl: String? = null
 
+    private var hasPreparedLaunch: Boolean = false
+    private var expectedTargetCount: Long? = null
+    @Volatile
+    private var userStoppedManually: Boolean = false
+
     init {
         viewModelScope.launch {
             val prefs = appContext.specPreferencesDataStore.data.first()
@@ -67,7 +72,7 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
             } ?: ExtractionMode.BATCH28_UPWARD_SCROLL
             _uiState.update { state ->
                 state.copy(
-                    targetUrl = savedUrl,
+                    targetUrl = if (hasPreparedLaunch) state.targetUrl else savedUrl,
                     extractionMode = savedMode,
                 )
             }
@@ -77,7 +82,11 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
     fun prepareLaunch(
         initialUrl: String?,
         autoStartOnOpen: Boolean,
+        targetCount: Long? = null,
     ) {
+        hasPreparedLaunch = true
+        userStoppedManually = false
+        expectedTargetCount = targetCount?.takeIf { it > 0L }
         val resolvedUrl = initialUrl?.takeIf { it.startsWith("https://") }
             ?: _uiState.value.targetUrl.ifBlank { MonitorTarget.RED_URL }
         pendingAutoStartAfterPageLoad = autoStartOnOpen
@@ -91,10 +100,14 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
                     VipExtractionProgress(
                         isRunning = true,
                         stagnantLimit = VipBatchScrollScript.STAGNANT_SCROLL_LIMIT,
+                        targetCount = expectedTargetCount,
                         statusText = "جاري تجهيز الأرقام وبدء الفرز تلقائيًا…",
                     )
                 } else {
-                    state.progress.copy(errorText = null)
+                    state.progress.copy(
+                        targetCount = expectedTargetCount,
+                        errorText = null,
+                    )
                 },
                 webReloadToken = state.webReloadToken + 1,
             )
@@ -103,6 +116,25 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
             appContext.specPreferencesDataStore.edit { prefs ->
                 prefs[Keys.TARGET_URL] = resolvedUrl
                 prefs[Keys.EXTRACTION_MODE] = ExtractionMode.BATCH28_UPWARD_SCROLL.name
+            }
+        }
+    }
+
+    fun updateExpectedTargetCount(targetCount: Long?) {
+        val normalized = targetCount?.takeIf { it > 0L }
+        if (expectedTargetCount == normalized && _uiState.value.progress.targetCount == normalized) {
+            return
+        }
+        expectedTargetCount = normalized
+        _uiState.update { state ->
+            state.copy(progress = state.progress.copy(targetCount = normalized))
+        }
+        if (_uiState.value.progress.isRunning) {
+            activeWebView?.post {
+                activeWebView?.evaluateJavascript(
+                    VipBatchScrollScript.buildUpdateTargetCountJs(normalized),
+                    null,
+                )
             }
         }
     }
@@ -125,18 +157,53 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
         _uiState.update { it.copy(pageLoadPercent = percent.coerceIn(0, 100)) }
     }
 
+    fun onWebProgressChanged(percent: Int, currentUrl: String?) {
+        val clamped = percent.coerceIn(0, 100)
+        updatePageLoadPercent(clamped)
+        if (pendingAutoStartAfterPageLoad &&
+            clamped >= 85 &&
+            currentUrl != null &&
+            currentUrl != "about:blank" &&
+            currentUrl.startsWith("https://")
+        ) {
+            pendingAutoStartAfterPageLoad = false
+            startBatchScrollExtraction(allowEarlyDomStart = true)
+        }
+    }
+
     fun reloadAndStartExtraction() {
+        userStoppedManually = false
         pendingAutoStartAfterPageLoad = true
         lastAutoStartedLaunchUrl = _uiState.value.targetUrl
+        activeWebView?.post {
+            activeWebView?.evaluateJavascript(VipBatchScrollScript.buildStopJs(), null)
+        }
         _uiState.update {
             it.copy(
                 pageLoadPercent = 0,
                 progress = VipExtractionProgress(
                     isRunning = true,
                     stagnantLimit = VipBatchScrollScript.STAGNANT_SCROLL_LIMIT,
-                    statusText = "جاري تحديث البيانات وبدء الفرز تلقائيًا…",
+                    targetCount = expectedTargetCount,
+                    statusText = "جاري تحديث البيانات وبدء الفرز بأقصى سرعة…",
                 ),
                 webReloadToken = it.webReloadToken + 1,
+            )
+        }
+    }
+
+    fun onWebPageStarted() {
+        updatePageLoadPercent(10)
+    }
+
+    fun onWebPageError(message: String) {
+        pendingAutoStartAfterPageLoad = false
+        _uiState.update { state ->
+            state.copy(
+                progress = state.progress.copy(
+                    isRunning = false,
+                    errorText = "تعذر تحميل صفحة الأرقام: $message",
+                ),
             )
         }
     }
@@ -148,7 +215,7 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
             (lastAutoStartedLaunchUrl == null || loadedUrl.startsWith("https://"))
         ) {
             pendingAutoStartAfterPageLoad = false
-            startBatchScrollExtraction()
+            startBatchScrollExtraction(allowEarlyDomStart = true)
         }
     }
 
@@ -173,7 +240,7 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
-    fun startBatchScrollExtraction() {
+    fun startBatchScrollExtraction(allowEarlyDomStart: Boolean = true) {
         val wv = activeWebView
         if (wv == null) {
             _uiState.update {
@@ -186,7 +253,24 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
             }
             return
         }
+        val minReadyPercent = if (allowEarlyDomStart) 85 else 99
+        if (_uiState.value.pageLoadPercent in 1 until minReadyPercent) {
+            pendingAutoStartAfterPageLoad = true
+            _uiState.update {
+                it.copy(
+                    progress = VipExtractionProgress(
+                        isRunning = true,
+                        stagnantLimit = VipBatchScrollScript.STAGNANT_SCROLL_LIMIT,
+                        targetCount = expectedTargetCount,
+                        statusText = "بانتظار جاهزية الصفحة ثم بدء الفرز بأقصى سرعة…",
+                    )
+                )
+            }
+            return
+        }
         pendingAutoStartAfterPageLoad = false
+        userStoppedManually = false
+        val targetSnapshot = expectedTargetCount
         _uiState.update {
             it.copy(
                 progress = VipExtractionProgress(
@@ -196,24 +280,51 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
                     stagnantCount = 0,
                     stagnantLimit = VipBatchScrollScript.STAGNANT_SCROLL_LIMIT,
                     detectedCount = 0,
-                    statusText = "جاري بدء السحب التلقائي (توقف بعد ثبات ١٠ سحبات)…",
+                    targetCount = targetSnapshot,
+                    statusText = if (targetSnapshot != null) {
+                        "جاري الاستخراج حتى الوصول لهدف العداد ($targetSnapshot رقمًا)…"
+                    } else {
+                        "جاري بدء الاستخراج التلقائي…"
+                    },
                 )
             )
         }
         wv.post {
-            wv.evaluateJavascript(VipBatchScrollScript.buildBatch28ScrollJs(), null)
+            wv.evaluateJavascript(VipBatchScrollScript.buildBatch28ScrollJs(targetSnapshot), null)
         }
     }
 
     fun stopBatchScrollExtraction() {
         pendingAutoStartAfterPageLoad = false
-        val wv = activeWebView
-        if (wv == null) {
-            _uiState.update { it.copy(progress = it.progress.copy(isRunning = false)) }
-            return
+        userStoppedManually = true
+        _uiState.update {
+            it.copy(
+                progress = it.progress.copy(
+                    isRunning = false,
+                    statusText = "تم إيقاف الاستخراج فورًا",
+                )
+            )
         }
+        val wv = activeWebView ?: return
         wv.post {
-            wv.evaluateJavascript(VipBatchScrollScript.buildStopJs(), null)
+            wv.evaluateJavascript(VipBatchScrollScript.buildStopJs()) { rawResult ->
+                val result = rawResult?.trim('"')
+                if (result == "stopped_idle") {
+                    _uiState.update { state ->
+                        state.copy(
+                            isAnalyzing = false,
+                            progress = state.progress.copy(
+                                isRunning = false,
+                                completionNotice = if (state.analysisResult == null) {
+                                    "تم إيقاف الاستخراج قبل بدء التحليل."
+                                } else {
+                                    state.progress.completionNotice
+                                },
+                            ),
+                        )
+                    }
+                }
+            }
         }
     }
 
@@ -239,7 +350,11 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
         _uiState.update { it.copy(aiState = AiAnalystUiState.Idle) }
     }
 
-    private fun runHtmlAnalysis(html: String, completionNotice: String?) {
+    private fun runHtmlAnalysis(
+        html: String,
+        completionNotice: String?,
+        stoppedManually: Boolean,
+    ) {
         viewModelScope.launch {
             _uiState.update { it.copy(isAnalyzing = true) }
             val result = withContext(Dispatchers.Default) {
@@ -248,14 +363,22 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
             _uiState.update { state ->
                 state.copy(
                     isAnalyzing = false,
-                    analysisResult = result,
+                    analysisResult = if (result.analyzedNumbers.isNotEmpty() || state.analysisResult == null) {
+                        result
+                    } else {
+                        state.analysisResult
+                    },
                     pageParagraphCount = maxOf(state.pageParagraphCount, result.extraction.sourceParagraphCount),
-                    pageDetectedNumbersCount = result.analyzedNumbers.size,
+                    pageDetectedNumbersCount = if (result.analyzedNumbers.isNotEmpty()) {
+                        result.analyzedNumbers.size
+                    } else {
+                        state.pageDetectedNumbersCount
+                    },
                     progress = state.progress.copy(
                         isRunning = false,
                         completionNotice = completionNotice,
-                        errorText = if (result.analyzedNumbers.isEmpty()) {
-                            "لم يتم العثور على أرقام 010xxxxxxxx داخل وسوم <p>."
+                        errorText = if (result.analyzedNumbers.isEmpty() && !stoppedManually) {
+                            "لم يتم العثور على أرقام 010xxxxxxxx في الصفحة."
                         } else null,
                     ),
                 )
@@ -270,10 +393,13 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
             scrollIndex: Int,
             stagnant: Int,
             detectedCount: Int,
+            paragraphCount: Int,
             message: String,
         ) {
+            if (userStoppedManually) return
             _uiState.update { state ->
                 state.copy(
+                    pageParagraphCount = maxOf(state.pageParagraphCount, paragraphCount),
                     pageDetectedNumbersCount = detectedCount,
                     progress = state.progress.copy(
                         isRunning = true,
@@ -282,6 +408,7 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
                         stagnantCount = stagnant,
                         stagnantLimit = VipBatchScrollScript.STAGNANT_SCROLL_LIMIT,
                         detectedCount = detectedCount,
+                        targetCount = expectedTargetCount,
                         statusText = message,
                         errorText = null,
                     ),
@@ -291,6 +418,7 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
 
         @JavascriptInterface
         fun onFinished(htmlChunks: String, detectedCount: Int, reason: String) {
+            val wasManualStop = userStoppedManually
             _uiState.update { state ->
                 state.copy(
                     progress = state.progress.copy(
@@ -300,7 +428,11 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
                     )
                 )
             }
-            runHtmlAnalysis(htmlChunks, completionNotice = reason)
+            runHtmlAnalysis(
+                html = htmlChunks,
+                completionNotice = reason,
+                stoppedManually = wasManualStop,
+            )
         }
 
         @JavascriptInterface
