@@ -20,7 +20,9 @@ import com.example.util.CountFormatter
 import com.example.util.TimeFormatter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -28,12 +30,27 @@ import kotlin.math.abs
 object CounterWidgetUpdater {
 
     private val widgetScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val refreshLock = Any()
+    private var pendingRefreshJob: Job? = null
+    private var queuedCheckingOverride: Boolean? = null
 
     fun enqueueRefresh(context: Context, isCheckingOverride: Boolean? = null) {
         val appContext = context.applicationContext
-        widgetScope.launch {
-            runCatching {
-                refreshAll(appContext, isCheckingOverride)
+        synchronized(refreshLock) {
+            if (isCheckingOverride != null) {
+                queuedCheckingOverride = isCheckingOverride
+            }
+            pendingRefreshJob?.cancel()
+            pendingRefreshJob = widgetScope.launch {
+                delay(90L)
+                val effectiveOverride = synchronized(refreshLock) {
+                    val v = queuedCheckingOverride
+                    queuedCheckingOverride = null
+                    v
+                }
+                runCatching {
+                    refreshAll(appContext, effectiveOverride)
+                }
             }
         }
     }

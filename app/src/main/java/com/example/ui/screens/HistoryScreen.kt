@@ -228,12 +228,15 @@ fun HistoryScreen(
             }
         }
 
+        val snapshotCountByCounter = remember(allSnapshots) {
+            allSnapshots.groupingBy { it.counterKey }.eachCount()
+        }
         LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             items(counters, key = { it.key }) { counter ->
-                val count = allSnapshots.count { it.counterKey == counter.key }
+                val count = snapshotCountByCounter[counter.key] ?: 0
                 FilterChip(
                     selected = selectedCounterKey == counter.key,
                     onClick = { selectedCounterKey = counter.key },

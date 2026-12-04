@@ -40,10 +40,8 @@ data class HtmlParagraphExtractionResult(
 data class ReferencePartition(
     val order: Int, // 3, 4, or 5
     val units: List<ReferenceUnit>,
-) {
-    val formatted: String
-        get() = units.joinToString("-") { it.code }
-}
+    val formatted: String = units.joinToString(" + ") { it.code },
+)
 
 enum class PatternId(
     val code: String,
@@ -52,52 +50,52 @@ enum class PatternId(
 ) {
     PATTERN_1(
         code = "نمط ١",
-        title = "تكرار خماسي/سداسي متجاور",
-        description = "تكرار ٥ أو ٦ خانات متطابقة متجاورة مثل 11111 أو 000000.",
+        title = "010000ABCDE",
+        description = "ست خانات بادئة ثابتة 010000 متبوعة بـ ٥ خانات (010000ABCDE).",
     ),
     PATTERN_2(
         code = "نمط ٢",
-        title = "أزواج متماثلة متتالية (٣+)",
-        description = "ثلاثة أزواج متتالية أو أكثر مثل AABBCC أو AABBCCDD.",
+        title = "010ABCDABCD",
+        description = "تكرار مقطع رباعي متطابق بعد 010 مباشرة (010ABCDABCD).",
     ),
     PATTERN_3(
         code = "نمط ٣",
-        title = "تكرار كتلي متطابق",
-        description = "تكرار مقطع ثنائي أو ثلاثي أو رباعي مثل ABABAB أو ABCABC أو ABCDABCD.",
+        title = "010ABABCDCD",
+        description = "زوجان متكرران متتاليان بعد 010 (010ABABCDCD).",
     ),
     PATTERN_4(
         code = "نمط ٤",
-        title = "تسلسل رقمي متصاعد/متنازل",
-        description = "٤ خانات متتابعة صعودًا أو هبوطًا بمقدار ١ مثل 1234 أو 9876.",
+        title = "010AABBCCDD",
+        description = "أربعة أزواج متماثلة متتالية بعد 010 (010AABBCCDD).",
     ),
     PATTERN_5(
         code = "نمط ٥",
-        title = "تناظر مرآتي (Palindrome)",
-        description = "مقطع متناظر مرآتيًا بطول ٦ خانات فأكثر مثل 123321 أو ABCDDCBA.",
+        title = "010ABCDDCBA",
+        description = "تناظر مرآتي للخانات الثماني بعد 010 (010ABCDDCBA).",
     ),
     PATTERN_6(
         code = "نمط ٦",
-        title = "تكرار رباعي أو إحاطة طرفية",
-        description = "٤ خانات متطابقة متجاورة مثل 5555 أو تطابق الأطراف الثلاثية.",
+        title = "010ABCBA010",
+        description = "إحاطة 010 بالطرفين مع تناظر خماسي بالمنتصف (010ABCBA010).",
     ),
     PATTERN_7(
         code = "نمط ٧",
-        title = "ثلاثيات متجاورة أو نهاية صفرية",
-        description = "ثلاثيتان متجاورتان (AAABBB) أو نهاية بثلاثة أصفار (000) فأكثر.",
+        title = "نهاية تصاعدية",
+        description = "آخر ٤ خانات تصاعدية (0123..6789) أو آخر ٥ خانات تصاعدية (01234..56789).",
     ),
 }
 
 enum class AcceptanceStatus(val arabicLabel: String) {
-    ACCEPTED_REFERENCE_ONLY("مقبول مرجعيًا فقط"),
-    ACCEPTED_DUAL("مقبول مزدوج"),
-    ACCEPTED_PATTERN_ONLY("مقبول نمطيًا فقط"),
+    ACCEPTED_REFERENCE_ONLY("مرجعي فقط"),
+    ACCEPTED_DUAL("مزدوج"),
+    ACCEPTED_PATTERN_ONLY("نمطي فقط"),
     REJECTED("مستبعد"),
 }
 
 enum class ClassificationGroup(val code: String, val arabicName: String) {
-    GROUP_1("المجموعة ١", "التصنيف المرجعي الكامل (P₃ / P₄ / P₅)"),
-    GROUP_2("المجموعة ٢", "التصنيف النمطي الهيكلي (الأنماط السبعة)"),
-    GROUP_3("المجموعة ٣", "المعايير المساعدة والتركيبات المتنوعة"),
+    GROUP_1("المجموعة ١", "الأولوية الأولى (P₃ / P₄ / AABBCCDD / P₅ المميز)"),
+    GROUP_2("المجموعة ٢", "الأولوية الثانية (بقية P₅ والنمط ٧ والنمط ١)"),
+    GROUP_3("المجموعة ٣", "الأولوية الثالثة (الأنماط ٣ و٢ و٦ و٥)"),
     GROUP_4("المجموعة ٤", "العلاقات التتابعية والقفز (+١ و+١٠)"),
     NONE("مستبعد", "خارج المعايير المعتمدة"),
 }
@@ -108,23 +106,23 @@ enum class ClassificationRule(
     val priority: Int,
     val title: String,
 ) {
-    RULE_1_1("1.1", ClassificationGroup.GROUP_1, 1, "تقسيم ثلاثي P₃ + نمط هيكلي"),
-    RULE_1_2("1.2", ClassificationGroup.GROUP_1, 2, "تقسيم ثلاثي P₃ مرجعي فقط"),
-    RULE_1_3("1.3", ClassificationGroup.GROUP_1, 3, "تقسيم رباعي P₄ + نمط هيكلي"),
-    RULE_1_4("1.4", ClassificationGroup.GROUP_1, 4, "تقسيم رباعي P₄ مرجعي فقط"),
-    RULE_1_5("1.5", ClassificationGroup.GROUP_1, 5, "تقسيم خماسي P₅ + نمط هيكلي"),
-    RULE_1_6("1.6", ClassificationGroup.GROUP_1, 6, "تقسيم خماسي P₅ مرجعي فقط"),
+    RULE_1_1("1.1", ClassificationGroup.GROUP_1, 1, "P₃(S) ≠ ∅"),
+    RULE_1_2("1.2", ClassificationGroup.GROUP_1, 2, "P₄(S) ≠ ∅"),
+    RULE_1_3("1.3", ClassificationGroup.GROUP_1, 3, "النمط 4: 010AABBCCDD"),
+    RULE_1_4("1.4", ClassificationGroup.GROUP_1, 4, "تقسيم من 5 وحدات فيه وحدة خماسية"),
+    RULE_1_5("1.5", ClassificationGroup.GROUP_1, 5, "تقسيم من 5 وحدات فيه وحدتان ثلاثيتان متجاورتان"),
+    RULE_1_6("1.6", ClassificationGroup.GROUP_1, 6, "تقسيم من 5 وحدات وحدته الأخيرة رباعية"),
 
-    RULE_2_1("2.1", ClassificationGroup.GROUP_2, 7, "تطابق ٣ أنماط هيكلية فأكثر"),
-    RULE_2_2("2.2", ClassificationGroup.GROUP_2, 8, "تطابق نمطين هيكليين"),
-    RULE_2_3("2.3", ClassificationGroup.GROUP_2, 9, "نمط كثيف (خماسي/كتلي/مرآتي)"),
-    RULE_2_4("2.4", ClassificationGroup.GROUP_2, 10, "نمط متوازن (أزواج متتالية/رباعي/إحاطة)"),
-    RULE_2_5("2.5", ClassificationGroup.GROUP_2, 11, "نمط قياسي (تسلسل/ثلاثيات/نهاية 000)"),
+    RULE_2_1("2.1", ClassificationGroup.GROUP_2, 7, "تقسيم من 5 وحدات فيه وحدة رباعية"),
+    RULE_2_2("2.2", ClassificationGroup.GROUP_2, 8, "تقسيم من 5 وحدات فيه وحدتان ثلاثيتان غير متجاورتين"),
+    RULE_2_3("2.3", ClassificationGroup.GROUP_2, 9, "بقية من لهم P₅(S) ≠ ∅"),
+    RULE_2_4("2.4", ClassificationGroup.GROUP_2, 10, "النمط 7 (نهاية تصاعدية)"),
+    RULE_2_5("2.5", ClassificationGroup.GROUP_2, 11, "النمط 1: 010000ABCDE"),
 
-    RULE_3_1("3.1", ClassificationGroup.GROUP_3, 12, "تركيز الخانات الفريدة بالذيل (≤ ٣ أرقام)"),
-    RULE_3_2("3.2", ClassificationGroup.GROUP_3, 13, "سيطرة رقم واحد بالذيل (≥ ٥ خانات)"),
-    RULE_3_3("3.3", ClassificationGroup.GROUP_3, 14, "تركيبة زوجية صافية بالذيل (٤ أزواج)"),
-    RULE_3_4("3.4", ClassificationGroup.GROUP_3, 15, "نهاية مزدوجة متناسقة أو ABAB/ABBA"),
+    RULE_3_1("3.1", ClassificationGroup.GROUP_3, 12, "النمط 3: 010ABABCDCD"),
+    RULE_3_2("3.2", ClassificationGroup.GROUP_3, 13, "النمط 2: 010ABCDABCD"),
+    RULE_3_3("3.3", ClassificationGroup.GROUP_3, 14, "النمط 6: 010ABCBA010"),
+    RULE_3_4("3.4", ClassificationGroup.GROUP_3, 15, "النمط 5: 010ABCDDCBA"),
 }
 
 data class AnalyzedNumber(
@@ -192,22 +190,12 @@ data class VipAnalysisResult(
     val finalSummaryLine: String,
     val markdownReport: String,
     val analyzedAtMs: Long = System.currentTimeMillis(),
-) {
-    val acceptedCount: Int
-        get() = analyzedNumbers.count { it.isAccepted }
-
-    val rejectedCount: Int
-        get() = analyzedNumbers.count { !it.isAccepted }
-
-    val referenceOnlyCount: Int
-        get() = analyzedNumbers.count { it.acceptanceStatus == AcceptanceStatus.ACCEPTED_REFERENCE_ONLY }
-
-    val dualCount: Int
-        get() = analyzedNumbers.count { it.acceptanceStatus == AcceptanceStatus.ACCEPTED_DUAL }
-
-    val patternOnlyCount: Int
-        get() = analyzedNumbers.count { it.acceptanceStatus == AcceptanceStatus.ACCEPTED_PATTERN_ONLY }
-}
+    val referenceOnlyCount: Int = analyzedNumbers.count { it.acceptanceStatus == AcceptanceStatus.ACCEPTED_REFERENCE_ONLY },
+    val dualCount: Int = analyzedNumbers.count { it.acceptanceStatus == AcceptanceStatus.ACCEPTED_DUAL },
+    val patternOnlyCount: Int = analyzedNumbers.count { it.acceptanceStatus == AcceptanceStatus.ACCEPTED_PATTERN_ONLY },
+    val acceptedCount: Int = referenceOnlyCount + dualCount + patternOnlyCount,
+    val rejectedCount: Int = analyzedNumbers.size - acceptedCount,
+)
 
 data class VipExtractionProgress(
     val isRunning: Boolean = false,

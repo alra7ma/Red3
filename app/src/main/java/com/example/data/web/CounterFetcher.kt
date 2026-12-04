@@ -35,7 +35,7 @@ interface CounterFetcher {
 }
 
 internal object WebResourceBlocker {
-    private val blockedTrackerDomains = listOf(
+    private val blockedTrackerDomains = hashSetOf(
         "googletagmanager.com",
         "google-analytics.com",
         "analytics.google.com",
@@ -86,33 +86,48 @@ internal object WebResourceBlocker {
         "youtu.be",
         "vimeo.com",
         "maps.googleapis.com",
+        "fonts.googleapis.com",
+        "fonts.gstatic.com",
     )
 
-    private val headlessOnlyAssetExtensions = listOf(
-        ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".ico", ".avif", ".svg",
-        ".woff", ".woff2", ".ttf", ".otf", ".eot",
-        ".mp4", ".webm", ".ogg", ".mp3", ".wav", ".m4a", ".m3u8", ".ts",
+    private val headlessOnlyExtensions = hashSetOf(
+        "png", "jpg", "jpeg", "gif", "webp", "bmp", "ico", "avif", "svg",
+        "woff", "woff2", "ttf", "otf", "eot",
+        "mp4", "webm", "ogg", "mp3", "wav", "m4a", "m3u8", "ts",
+        "map",
     )
+
+    private fun hostMatchesBlocked(host: String): Boolean {
+        var cur = host
+        while (true) {
+            if (cur in blockedTrackerDomains) return true
+            val dot = cur.indexOf('.')
+            if (dot < 0 || dot + 1 >= cur.length) return false
+            cur = cur.substring(dot + 1)
+        }
+    }
 
     fun isTrackerOrFont(uri: Uri?, pageHost: String?): Boolean {
         val host = uri?.host?.lowercase() ?: return false
         if (!pageHost.isNullOrBlank() && (host == pageHost || host.endsWith(".$pageHost"))) {
             return false
         }
-        return blockedTrackerDomains.any { domain ->
-            host == domain || host.endsWith(".$domain")
-        }
+        return hostMatchesBlocked(host)
     }
 
     fun shouldBlockForHeadless(uri: Uri?, pageHost: String?): Boolean {
         if (uri == null) return false
         if (isTrackerOrFont(uri, pageHost)) return true
-        val host = uri.host?.lowercase() ?: ""
-        if (host == "fonts.googleapis.com" || host == "fonts.gstatic.com") {
-            return true
+        val path = uri.path ?: return false
+        val lastDot = path.lastIndexOf('.')
+        if (lastDot >= 0 && lastDot + 1 < path.length) {
+            val slash = path.lastIndexOf('/')
+            if (lastDot > slash) {
+                val ext = path.substring(lastDot + 1).lowercase()
+                if (ext in headlessOnlyExtensions) return true
+            }
         }
-        val path = uri.path?.lowercase() ?: return false
-        return headlessOnlyAssetExtensions.any { ext -> path.endsWith(ext) }
+        return false
     }
 
     fun emptyResponse(): WebResourceResponse =
@@ -129,13 +144,21 @@ class WebViewCounterFetcher(private val context: Context) : CounterFetcher {
     companion object {
         private const val MOBILE_USER_AGENT =
             "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
-        private const val TOTAL_TIMEOUT_MS = 28_000L
-        private const val POLL_INTERVAL_MS = 650L
-        private const val MAX_POLL_ATTEMPTS = 24
+        private const val TOTAL_TIMEOUT_MS = 24_000L
+        private const val MAX_POLL_ATTEMPTS = 34
+
+        private fun adaptivePollDelayMs(attempt: Int): Long = when {
+            attempt < 6 -> 85L
+            attempt < 14 -> 160L
+            attempt < 22 -> 280L
+            else -> 450L
+        }
     }
 
     private val fetchMutex = Mutex()
     private var reusableWebView: WebView? = null
+    @Volatile
+    private var progressListener: ((Int, String?) -> Unit)? = null
 
     private val idleWebViewClient = object : WebViewClient() {
         override fun onRenderProcessGone(
@@ -161,6 +184,7 @@ class WebViewCounterFetcher(private val context: Context) : CounterFetcher {
                     }
                     outcome ?: FetchCounterResult.Failure("انتهت مهلة تحميل الصفحة والعداد من الموقع")
                 } finally {
+                    progressListener = null
                     parkWebViewIdle(webView)
                 }
             }
@@ -180,6 +204,9 @@ class WebViewCounterFetcher(private val context: Context) : CounterFetcher {
                 View.MeasureSpec.makeMeasureSpec(640, View.MeasureSpec.EXACTLY),
             )
             layout(0, 0, 360, 640)
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
+            }
 
             settings.apply {
                 javaScriptEnabled = true
@@ -202,6 +229,10 @@ class WebViewCounterFetcher(private val context: Context) : CounterFetcher {
             }
 
             webChromeClient = object : WebChromeClient() {
+                override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                    progressListener?.invoke(newProgress, view?.url)
+                }
+
                 override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean = true
                 override fun onJsAlert(
                     view: WebView?,
@@ -285,7 +316,7 @@ class WebViewCounterFetcher(private val context: Context) : CounterFetcher {
         )
         var lastDiagSource = ""
 
-        repeat(MAX_POLL_ATTEMPTS) {
+        for (attempt in 0 until MAX_POLL_ATTEMPTS) {
             if (rendererGone || reusableWebView !== webView) {
                 return FetchCounterResult.Failure("أعاد محرك المتصفح التشغيل أثناء الفحص، سيتم المحاولة مجدداً")
             }
@@ -299,7 +330,7 @@ class WebViewCounterFetcher(private val context: Context) : CounterFetcher {
                     lastDiagSource = parsed.rawSnippet
                 }
             }
-            delay(POLL_INTERVAL_MS)
+            delay(adaptivePollDelayMs(attempt))
         }
 
         val hint = if (customSelector.isNotBlank()) {
@@ -319,6 +350,13 @@ class WebViewCounterFetcher(private val context: Context) : CounterFetcher {
         onRendererGone: (WebView?) -> Unit,
     ): String? = suspendCancellableCoroutine { cont ->
         var resumed = false
+        progressListener = { newProgress, currentUrl ->
+            if (!resumed && newProgress >= 85 && currentUrl != null && currentUrl != "about:blank") {
+                resumed = true
+                progressListener = null
+                cont.resume(null)
+            }
+        }
         webView.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(
                 view: WebView?,
@@ -336,6 +374,7 @@ class WebViewCounterFetcher(private val context: Context) : CounterFetcher {
             override fun onPageFinished(view: WebView?, finishedUrl: String?) {
                 if (!resumed && finishedUrl != null && finishedUrl != "about:blank") {
                     resumed = true
+                    progressListener = null
                     cont.resume(null)
                 }
             }
@@ -347,6 +386,7 @@ class WebViewCounterFetcher(private val context: Context) : CounterFetcher {
             ) {
                 if (!resumed && request?.isForMainFrame == true) {
                     resumed = true
+                    progressListener = null
                     val desc = error?.description?.toString() ?: "خطأ في الاتصال بالموقع"
                     cont.resume("تعذر فتح الموقع: $desc")
                 }
@@ -359,12 +399,14 @@ class WebViewCounterFetcher(private val context: Context) : CounterFetcher {
                 onRendererGone(view)
                 if (!resumed) {
                     resumed = true
+                    progressListener = null
                     cont.resume("توقف محرك الصفحة مؤقتاً وتم التعامل معه بأمان")
                 }
                 return true
             }
         }
         cont.invokeOnCancellation {
+            progressListener = null
             runCatching { webView.stopLoading() }
         }
         webView.loadUrl(url)

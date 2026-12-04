@@ -18,6 +18,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -704,6 +705,7 @@ fun RedCounterMonitorRoot(
                 Box(modifier = Modifier.weight(1f).fillMaxSize()) {
                     Crossfade(
                         targetState = currentTab,
+                        animationSpec = tween(durationMillis = 120),
                         label = "tab_crossfade",
                     ) { tab ->
                         when (tab) {

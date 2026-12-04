@@ -2,6 +2,7 @@ package com.example
 
 import android.app.Application
 import android.content.Context
+import android.webkit.WebSettings
 import com.example.data.MonitorRepository
 import com.example.data.local.AppDatabase
 import com.example.data.local.SettingsDataStore
@@ -20,39 +21,60 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 class AppContainer(context: Context) {
-    private val database: AppDatabase = AppDatabase.build(context)
-    private val settingsDataStore = SettingsDataStore(context)
-    val notificationHelper = NotificationHelper(context)
-    val sniperAlarmController = SniperAlarmController(context)
-    private val counterFetcher = WebViewCounterFetcher(context)
+    private val appContext = context.applicationContext
 
-    val repository = MonitorRepository(
-        snapshotDao = database.monitorSnapshotDao(),
-        settingsStore = settingsDataStore,
-        counterFetcher = counterFetcher,
-        notificationHelper = notificationHelper,
-        customCounterDao = database.customCounterDao(),
-        sniperAlarmController = sniperAlarmController,
-        onStateChanged = {
-            CounterWidgetUpdater.enqueueRefresh(context)
-            MonitorQuickTileService.requestRefresh(context)
-        },
-    )
+    private val database: AppDatabase by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        AppDatabase.build(appContext)
+    }
+    private val settingsDataStore: SettingsDataStore by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        SettingsDataStore(appContext)
+    }
+    val notificationHelper: NotificationHelper by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        NotificationHelper(appContext)
+    }
+    val sniperAlarmController: SniperAlarmController by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        SniperAlarmController(appContext)
+    }
+    private val counterFetcher: WebViewCounterFetcher by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        WebViewCounterFetcher(appContext)
+    }
+
+    val repository: MonitorRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        MonitorRepository(
+            snapshotDao = database.monitorSnapshotDao(),
+            settingsStore = settingsDataStore,
+            counterFetcher = counterFetcher,
+            notificationHelper = notificationHelper,
+            customCounterDao = database.customCounterDao(),
+            sniperAlarmController = sniperAlarmController,
+            onStateChanged = {
+                CounterWidgetUpdater.enqueueRefresh(appContext)
+                MonitorQuickTileService.requestRefresh(appContext)
+            },
+        )
+    }
 }
 
 class RedCounterApp : Application() {
     lateinit var container: AppContainer
         private set
 
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
-        container.notificationHelper.createChannels()
-        container.sniperAlarmController.ensureChannel()
-        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+
+        // Pre-warm Chromium WebView library asynchronously without delaying first UI frame
+        appScope.launch(Dispatchers.Default) {
+            runCatching { WebSettings.getDefaultUserAgent(this@RedCounterApp) }
+        }
+
+        appScope.launch {
             container.repository.ensureLegacyCustomMigrated()
             val prefs = container.repository.preferencesFlow.first()
             container.notificationHelper.createChannels(prefs.alertToneUri)
+            container.sniperAlarmController.ensureChannel()
             QuietHoursHelper.syncMorningAlarm(
                 context = this@RedCounterApp,
                 enabled = prefs.quietHoursEnabled && prefs.morningSummaryEnabled,

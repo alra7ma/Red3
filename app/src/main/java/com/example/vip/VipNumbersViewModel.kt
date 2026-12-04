@@ -161,7 +161,7 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
         val clamped = percent.coerceIn(0, 100)
         updatePageLoadPercent(clamped)
         if (pendingAutoStartAfterPageLoad &&
-            clamped >= 85 &&
+            clamped >= 80 &&
             currentUrl != null &&
             currentUrl != "about:blank" &&
             currentUrl.startsWith("https://")
@@ -253,7 +253,7 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
             }
             return
         }
-        val minReadyPercent = if (allowEarlyDomStart) 85 else 99
+        val minReadyPercent = if (allowEarlyDomStart) 80 else 99
         if (_uiState.value.pageLoadPercent in 1 until minReadyPercent) {
             pendingAutoStartAfterPageLoad = true
             _uiState.update {
@@ -358,7 +358,7 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
         viewModelScope.launch {
             _uiState.update { it.copy(isAnalyzing = true) }
             val result = withContext(Dispatchers.Default) {
-                SpecAnalyzer.analyzeHtml(html)
+                SpecAnalyzer.analyzeHtmlFast(html)
             }
             _uiState.update { state ->
                 state.copy(

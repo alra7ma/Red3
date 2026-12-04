@@ -118,8 +118,11 @@ object VodafoneCounterScript {
             for (var i = 0; i < allEls.length; i++) {
                 var el = allEls[i];
                 if (el.children.length > 3) continue;
-                var t = normalizeText(el.innerText || "");
-                if (t.length >= 11 && t.length <= 28 && phoneRegex.test(t) && isVisible(el)) {
+                var rawTc = normalizeText(el.textContent || "");
+                if (rawTc.length < 11 || rawTc.length > 36 || !phoneRegex.test(rawTc)) continue;
+                if (!isVisible(el)) continue;
+                var t = normalizeText(el.innerText || rawTc);
+                if (t.length >= 11 && t.length <= 28 && phoneRegex.test(t)) {
                     var r = el.getBoundingClientRect();
                     var absBottom = r.bottom + window.scrollY;
                     if (absBottom > maxNumberBottom) {
@@ -141,10 +144,26 @@ object VodafoneCounterScript {
 
             for (var j = 0; j < nodes.length; j++) {
                 var node = nodes[j];
-                if (!isVisible(node)) continue;
                 if (node.children.length > 6) continue;
 
-                var text = normalizeText(node.innerText || "");
+                var preText = normalizeText(node.textContent || "");
+                if (!preText || preText.length > 140) continue;
+                if (!/\d|[٠-٩]/.test(preText)) continue;
+                if (phoneRegex.test(preText)) continue;
+
+                var preScore = 0;
+                if (rangeOfRe.test(preText)) {
+                    preScore = 110;
+                } else if (ofRe.test(preText) && !pageOnlyRe.test(preText)) {
+                    preScore = 90;
+                } else if (labelTotalRe.test(preText)) {
+                    preScore = 75;
+                } else {
+                    continue;
+                }
+
+                if (!isVisible(node)) continue;
+                var text = normalizeText(node.innerText || preText);
                 if (!text || text.length > 100) continue;
                 if (phoneRegex.test(text)) continue;
                 if (priceRe.test(text) && !rangeOfRe.test(text)) continue;
@@ -210,11 +229,8 @@ object VodafoneCounterScript {
 
             for (var k = 0; k < clockNodes.length; k++) {
                 var cNode = clockNodes[k];
-                if (!isVisible(cNode)) continue;
                 if (cNode.children.length > 20) continue;
-                if (cNode.querySelector && cNode.querySelector("p, table, ul, ol, h1, h2, h3, article")) continue;
-
-                var rawC = normalizeText(cNode.textContent || cNode.innerText || "");
+                var rawC = normalizeText(cNode.textContent || "");
                 if (!rawC || rawC.length > 32) continue;
                 var latinC = toLatinDigits(rawC);
                 if (phoneRegex.test(latinC) || priceRe.test(latinC) || timeOrDateNoise.test(latinC)) continue;
@@ -224,6 +240,9 @@ object VodafoneCounterScript {
                 var numericStr = latinC.replace(/[,\s]/g, "");
                 var numericVal = parseInt(numericStr, 10);
                 if (isNaN(numericVal) || numericVal < 10 || numericVal > 9007199254740991) continue;
+
+                if (cNode.querySelector && cNode.querySelector("p, table, ul, ol, h1, h2, h3, article")) continue;
+                if (!isVisible(cNode)) continue;
 
                 // Avoid picking an outer 1-child wrapper whose child has the exact same text
                 if (cNode.children.length === 1) {
@@ -261,7 +280,7 @@ object VodafoneCounterScript {
 
                 var parentText = "";
                 if (cNode.parentElement) {
-                    parentText = normalizeText(cNode.parentElement.innerText || "").slice(0, 140).toLowerCase();
+                    parentText = normalizeText(cNode.parentElement.textContent || "").slice(0, 140).toLowerCase();
                 }
                 if (/population|clock|current|live|births|deaths|subscribers|views|visitors|سكان|ساعة|مباشر|الحالي|عداد/.test(parentText)) {
                     cScore += 45;
@@ -317,14 +336,12 @@ object VodafoneCounterScript {
                 });
             }
 
-            var docTextLen = normalizeText(document.body ? document.body.innerText : "").length;
             return JSON.stringify({
                 found: false,
                 waiting: true,
                 rawText: "",
                 source: maxNumberBottom > 0 ? "NUMBERS_LOADED_NO_COUNTER" : "PAGE_LOADING",
-                selector: "",
-                docLen: docTextLen
+                selector: ""
             });
         })();
         """.trimIndent()

@@ -19,7 +19,7 @@ object ReferenceRepository {
     // 27 DOUBLE units:
     // - 10 identical pairs: 00, 11, ..., 99
     // - 9 round tens: 10, 20, ..., 90
-    // - 8 consecutive ascending pairs: 12, 23, 34, 45, 56, 67, 78, 89
+    // - 8 two-digit teens: 12, 13, 14, 15, 16, 17, 18, 19
     val doubleUnits: List<ReferenceUnit> = buildList {
         for (d in 0..9) {
             add(
@@ -39,12 +39,12 @@ object ReferenceRepository {
                 )
             )
         }
-        for (d in 1..8) {
+        for (d in 12..19) {
             add(
                 ReferenceUnit(
-                    code = "$d${d + 1}",
+                    code = d.toString(),
                     category = ReferenceUnitCategory.DOUBLE,
-                    description = "زوج متتابع $d${d + 1}",
+                    description = "وحدة ثنائية $d",
                 )
             )
         }
@@ -130,4 +130,10 @@ object ReferenceRepository {
     val unitsByFirstChar: Map<Char, List<ReferenceUnit>> = allUnits
         .groupBy { it.code.first() }
         .mapValues { (_, list) -> list.sortedByDescending { it.code.length } }
+
+    // O(1) ASCII digit ('0'..'9') array table to eliminate HashMap boxing inside partition DFS
+    internal val unitsByDigitArray: Array<Array<ReferenceUnit>> = Array(10) { digit ->
+        val ch = ('0'.code + digit).toChar()
+        unitsByFirstChar[ch].orEmpty().toTypedArray()
+    }
 }

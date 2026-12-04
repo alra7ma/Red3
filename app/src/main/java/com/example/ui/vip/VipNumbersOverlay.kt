@@ -386,7 +386,7 @@ fun VipNumbersOverlay(
                         AnimatedContent(
                             targetState = uiState.activeTab,
                             transitionSpec = {
-                                fadeIn(tween(220)) togetherWith fadeOut(tween(180))
+                                fadeIn(tween(120)) togetherWith fadeOut(tween(100))
                             },
                             label = "vip_tab_transition",
                         ) { current ->

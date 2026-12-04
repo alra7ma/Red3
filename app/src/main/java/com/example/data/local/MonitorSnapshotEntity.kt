@@ -1,12 +1,19 @@
 package com.example.data.local
 
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 import androidx.room.TypeConverter
 import com.example.model.ChangeDirection
 import com.example.model.MonitorPreset
 
-@Entity(tableName = "monitor_snapshots")
+@Entity(
+    tableName = "monitor_snapshots",
+    indices = [
+        Index(value = ["counterKey", "timestampMs"]),
+        Index(value = ["timestampMs"]),
+    ],
+)
 data class MonitorSnapshotEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
     val monitorPreset: MonitorPreset = MonitorPreset.VODAFONE_RED,

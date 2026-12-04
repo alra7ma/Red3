@@ -170,13 +170,13 @@ class VipAiAnalystRepository {
         appendLine("- جدول الوحدات المرجعية (98 وحدة):")
         appendLine("  • SPECIAL (3): 010, 0100, 01000")
         appendLine("  • SINGLE (10): 0..9")
-        appendLine("  • DOUBLE (27): 00..99 (10)، 10..90 (9)، 12..89 (8)")
+        appendLine("  • DOUBLE (27): 00..99 (10)، 10..90 (9)، 12..19 (8)")
         appendLine("  • TRIPLE (19): 000..999 (10)، 100..900 (9)")
         appendLine("  • QUAD (19): 0000..9999 (10)، 1000..9000 (9)")
         appendLine("  • QUINT (10): 00000..99999")
         appendLine("  • SEXTUPLE (10): 000000..999999")
         appendLine("- التقسيمات المرجعية: P₃ (3 وحدات)، P₄ (4 وحدات)، P₅ (5 وحدات) تغطي الـ 11 خانة كاملة.")
-        appendLine("- الأنماط الهيكلية السبعة:")
+        appendLine("- الأنماط الهيكلية السبعة المستقلة:")
         PatternId.entries.forEach { pat ->
             appendLine("  • ${pat.code} (${pat.title}): ${pat.description}")
         }
@@ -184,7 +184,7 @@ class VipAiAnalystRepository {
         ClassificationRule.entries.forEach { rule ->
             appendLine("  • بند ${rule.code} (${rule.group.code}): ${rule.title}")
         }
-        appendLine("- المجموعة 4: سلاسل متتالية (+1 بطول >= 3)، أزواج متتالية (+1)، ومتواليات قفز (+10).")
+        appendLine("- المجموعة 4 (على الأرقام المقبولة فقط): سلاسل بفارق +1 (k ≥ 3)، أزواج بفارق +1 (تشمل ما داخل السلاسل)، وعلاقات بفارق +10 (k ≥ 2).")
     }
 
     private fun buildBatchContextPrompt(

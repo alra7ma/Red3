@@ -1,14 +1,52 @@
 package com.example.vip
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+
 object SpecAnalyzer {
+
+    private val PARTITION_COMPARATOR = Comparator<ReferencePartition> { a, b ->
+        val count = minOf(a.units.size, b.units.size)
+        for (i in 0 until count) {
+            val cmp = a.units[i].code.compareTo(b.units[i].code)
+            if (cmp != 0) return@Comparator cmp
+        }
+        a.units.size.compareTo(b.units.size)
+    }
 
     fun analyzeHtml(rawHtml: String): VipAnalysisResult {
         val extraction = HtmlParagraphExtractor.extract(rawHtml)
         return analyzeExtraction(extraction)
     }
 
+    suspend fun analyzeHtmlFast(rawHtml: String): VipAnalysisResult = coroutineScope {
+        val extraction = HtmlParagraphExtractor.extract(rawHtml)
+        val unique = extraction.uniqueNumbers
+        if (unique.size < 180) {
+            return@coroutineScope analyzeExtraction(extraction)
+        }
+        val workerCount = Runtime.getRuntime().availableProcessors().coerceIn(2, 6)
+        val chunkSize = (unique.size + workerCount - 1) / workerCount
+        val baseAnalyzed = unique.chunked(chunkSize).map { chunk ->
+            async(Dispatchers.Default) {
+                chunk.map { num ->
+                    val firstIdx = extraction.firstOccurrenceIndexByNumber[num] ?: 0
+                    analyzeSingleString(num, firstIdx)
+                }
+            }
+        }.awaitAll().flatten()
+
+        finalizeAnalysis(extraction, baseAnalyzed)
+    }
+
     fun analyzeSingleNumber(rawInput: String): AnalyzedNumber? {
-        val digits = rawInput.filter { it.isDigit() }
+        val digits = buildString(11) {
+            for (ch in rawInput) {
+                if (ch in '0'..'9') append(ch)
+            }
+        }
         if (digits.length != 11 || !digits.startsWith("010")) return null
         return analyzeSingleString(digits, 0)
     }
@@ -16,26 +54,33 @@ object SpecAnalyzer {
     fun groupAcceptedIntoFirstThreeGroups(
         numbers: List<AnalyzedNumber>,
     ): List<RegistryGroupSection> {
-        val acceptedWithRule = numbers.filter { it.isAccepted && it.primaryRule != null }
+        val byRule = HashMap<ClassificationRule, MutableList<AnalyzedNumber>>(16)
+        for (item in numbers) {
+            val rule = item.primaryRule
+            if (item.isAccepted && rule != null) {
+                byRule.getOrPut(rule) { mutableListOf() }.add(item)
+            }
+        }
         val firstThreeGroups = listOf(
             ClassificationGroup.GROUP_1,
             ClassificationGroup.GROUP_2,
             ClassificationGroup.GROUP_3,
         )
         return firstThreeGroups.mapNotNull { group ->
-            val groupRules = ClassificationRule.entries
+            val nonEmptyBuckets = ClassificationRule.entries
+                .asSequence()
                 .filter { it.group == group }
                 .sortedBy { it.priority }
-            val nonEmptyBuckets = groupRules.mapNotNull { rule ->
-                val sortedNumbers = acceptedWithRule
-                    .filter { it.primaryRule == rule }
-                    .sortedBy { it.number }
-                if (sortedNumbers.isEmpty()) {
-                    null
-                } else {
-                    RegistryRuleBucket(rule = rule, numbers = sortedNumbers)
+                .mapNotNull { rule ->
+                    val list = byRule[rule]
+                    if (list.isNullOrEmpty()) {
+                        null
+                    } else {
+                        list.sortBy { it.number }
+                        RegistryRuleBucket(rule = rule, numbers = list)
+                    }
                 }
-            }
+                .toList()
             if (nonEmptyBuckets.isEmpty()) {
                 null
             } else {
@@ -49,48 +94,129 @@ object SpecAnalyzer {
             val firstIdx = extraction.firstOccurrenceIndexByNumber[num] ?: 0
             analyzeSingleString(num, firstIdx)
         }
+        return finalizeAnalysis(extraction, baseAnalyzed)
+    }
 
-        val (chains, pairs, step10) = computeGroup4Relations(extraction.uniqueNumbers)
-        val group4TagMap = buildMap<String, MutableList<String>> {
-            chains.forEach { c ->
-                c.numbers.forEach { n ->
-                    getOrPut(n) { mutableListOf() }.add("سلسلة +١ (${c.length})")
-                }
+    private fun finalizeAnalysis(
+        extraction: HtmlParagraphExtractionResult,
+        baseAnalyzed: List<AnalyzedNumber>,
+    ): VipAnalysisResult {
+        // Section 8: Group 4 applies strictly to ACCEPTED unique numbers (Groups 1–3 combined)
+        val acceptedUniqueNumbers = baseAnalyzed.asSequence()
+            .filter { it.isAccepted }
+            .map { it.number }
+            .toList()
+
+        val (chains, pairs, step10) = computeGroup4Relations(acceptedUniqueNumbers)
+
+        val group4TagMap = HashMap<String, LinkedHashSet<String>>()
+        for (c in chains) {
+            val tag = "سلسلة +١ (${c.length})"
+            for (n in c.numbers) {
+                group4TagMap.getOrPut(n) { LinkedHashSet(2) }.add(tag)
             }
-            pairs.forEach { p ->
-                getOrPut(p.first) { mutableListOf() }.add("زوج +١")
-                getOrPut(p.second) { mutableListOf() }.add("زوج +١")
-            }
-            step10.forEach { s ->
-                s.numbers.forEach { n ->
-                    getOrPut(n) { mutableListOf() }.add("تتابع +١٠ (${s.length})")
-                }
+        }
+        for (p in pairs) {
+            group4TagMap.getOrPut(p.first) { LinkedHashSet(2) }.add("زوج +١")
+            group4TagMap.getOrPut(p.second) { LinkedHashSet(2) }.add("زوج +١")
+        }
+        for (s in step10) {
+            val tag = "مجموعة +١٠ (${s.length})"
+            for (n in s.numbers) {
+                group4TagMap.getOrPut(n) { LinkedHashSet(2) }.add(tag)
             }
         }
 
-        val analyzedNumbers = baseAnalyzed.map { item ->
-            val tags = group4TagMap[item.number]?.distinct().orEmpty()
-            if (tags.isEmpty()) item else item.copy(group4Tags = tags)
+        val analyzedNumbers = if (group4TagMap.isEmpty()) {
+            baseAnalyzed
+        } else {
+            baseAnalyzed.map { item ->
+                val tags = group4TagMap[item.number]
+                if (tags == null) item else item.copy(group4Tags = tags.toList())
+            }
         }
 
-        val statsTable20 = build20RowStatsTable(
-            extraction = extraction,
-            analyzedNumbers = analyzedNumbers,
-            chains = chains,
-            pairs = pairs,
-            step10 = step10,
+        // Single-pass aggregate counters for stats table + result fields
+        var acceptedCount = 0
+        var refOnlyCount = 0
+        var dualCount = 0
+        var patOnlyCount = 0
+        var g1Count = 0
+        var g2Count = 0
+        var g3Count = 0
+        var p1Count = 0
+        var p2Count = 0
+        var p3Count = 0
+        var p4Count = 0
+        var p5Count = 0
+        var p6Count = 0
+        var p7Count = 0
+
+        for (item in analyzedNumbers) {
+            when (item.acceptanceStatus) {
+                AcceptanceStatus.ACCEPTED_REFERENCE_ONLY -> {
+                    acceptedCount++
+                    refOnlyCount++
+                }
+                AcceptanceStatus.ACCEPTED_DUAL -> {
+                    acceptedCount++
+                    dualCount++
+                }
+                AcceptanceStatus.ACCEPTED_PATTERN_ONLY -> {
+                    acceptedCount++
+                    patOnlyCount++
+                }
+                AcceptanceStatus.REJECTED -> Unit
+            }
+            if (item.isAccepted) {
+                when (item.primaryGroup) {
+                    ClassificationGroup.GROUP_1 -> g1Count++
+                    ClassificationGroup.GROUP_2 -> g2Count++
+                    ClassificationGroup.GROUP_3 -> g3Count++
+                    else -> Unit
+                }
+                for (pat in item.matchedPatterns) {
+                    when (pat) {
+                        PatternId.PATTERN_1 -> p1Count++
+                        PatternId.PATTERN_2 -> p2Count++
+                        PatternId.PATTERN_3 -> p3Count++
+                        PatternId.PATTERN_4 -> p4Count++
+                        PatternId.PATTERN_5 -> p5Count++
+                        PatternId.PATTERN_6 -> p6Count++
+                        PatternId.PATTERN_7 -> p7Count++
+                    }
+                }
+            }
+        }
+        val rejectedCount = analyzedNumbers.size - acceptedCount
+
+        val statsTable20 = listOf(
+            StatRow20(1, "الظهورات الخام", extraction.rawOccurrences.size, "من وسوم <p>"),
+            StatRow20(2, "الفريدة", analyzedNumbers.size, "دون تكرار"),
+            StatRow20(3, "المقبولون", acceptedCount, "مطابق للمواصفة"),
+            StatRow20(4, "المستبعدون", rejectedCount, "خارج المواصفة"),
+            StatRow20(5, "مرجعي فقط", refOnlyCount),
+            StatRow20(6, "نمطي فقط", patOnlyCount),
+            StatRow20(7, "مزدوج", dualCount),
+            StatRow20(8, "المقبولون بحسب المجموعة ١", g1Count),
+            StatRow20(9, "المقبولون بحسب المجموعة ٢", g2Count),
+            StatRow20(10, "المقبولون بحسب المجموعة ٣", g3Count),
+            StatRow20(11, "المقبولون بحسب النمط 010AABBCCDD", p4Count),
+            StatRow20(12, "المقبولون بحسب النمط 010ABCDABCD", p2Count),
+            StatRow20(13, "المقبولون بحسب النمط 010ABABCDCD", p3Count),
+            StatRow20(14, "المقبولون بحسب النمط 010ABCBA010", p6Count),
+            StatRow20(15, "المقبولون بحسب النمط 010ABCDDCBA", p5Count),
+            StatRow20(16, "المقبولون بحسب النمط 010000ABCDE", p1Count),
+            StatRow20(17, "المقبولون بحسب النمط نهاية تصاعدية", p7Count),
+            StatRow20(18, "سلسلة بفارق ١", chains.size, "طول ≥ ٣"),
+            StatRow20(19, "زوج بفارق ١", pairs.size, "يشمل داخل السلاسل"),
+            StatRow20(20, "مجموعة بفارق ١٠", step10.size, "طول ≥ ٢"),
         )
 
-        val acceptedCount = analyzedNumbers.count { it.isAccepted }
-        val rejectedCount = analyzedNumbers.size - acceptedCount
-        val dualCount = analyzedNumbers.count { it.acceptanceStatus == AcceptanceStatus.ACCEPTED_DUAL }
-        val refOnlyCount = analyzedNumbers.count { it.acceptanceStatus == AcceptanceStatus.ACCEPTED_REFERENCE_ONLY }
-        val patOnlyCount = analyzedNumbers.count { it.acceptanceStatus == AcceptanceStatus.ACCEPTED_PATTERN_ONLY }
-
         val finalSummaryLine =
-            "الإجمالي الفريد: ${analyzedNumbers.size} • مقبول: $acceptedCount " +
+            "الفريدة: ${analyzedNumbers.size} • المقبولون: $acceptedCount " +
                 "(مزدوج $dualCount | مرجعي $refOnlyCount | نمطي $patOnlyCount) • " +
-                "مستبعد: $rejectedCount • المجموعة ٤: ${chains.size} سلسلة، ${pairs.size} زوج، ${step10.size} قفز(+١٠)"
+                "المستبعدون: $rejectedCount • المجموعة ٤: ${chains.size} سلسلة، ${pairs.size} زوج، ${step10.size} بفارق ١٠"
 
         val prelim = VipAnalysisResult(
             extraction = extraction,
@@ -101,73 +227,107 @@ object SpecAnalyzer {
             statsTable20 = statsTable20,
             finalSummaryLine = finalSummaryLine,
             markdownReport = "",
+            referenceOnlyCount = refOnlyCount,
+            dualCount = dualCount,
+            patternOnlyCount = patOnlyCount,
+            acceptedCount = acceptedCount,
+            rejectedCount = rejectedCount,
         )
         return prelim.copy(markdownReport = SpecReportFormatter.formatMarkdown(prelim))
     }
 
     internal fun analyzeSingleString(number: String, firstOccurrenceIndex: Int): AnalyzedNumber {
-        val p3 = findPartitions(number, targetOrder = 3)
-        val p4 = findPartitions(number, targetOrder = 4)
-        val p5 = findPartitions(number, targetOrder = 5)
-
+        // Section 6: ALWAYS execute BOTH checks completely on every unique number
+        val (p3, p4, p5) = findAllPartitions(number)
         val patterns = matchPatterns(number)
-        val hasPatterns = patterns.isNotEmpty()
-        val matchedRules = mutableListOf<ClassificationRule>()
-
-        // Group 1 rules (1.1..1.6)
-        if (p3.isNotEmpty()) {
-            if (hasPatterns) matchedRules += ClassificationRule.RULE_1_1
-            else matchedRules += ClassificationRule.RULE_1_2
-        }
-        if (p4.isNotEmpty()) {
-            if (hasPatterns) matchedRules += ClassificationRule.RULE_1_3
-            else matchedRules += ClassificationRule.RULE_1_4
-        }
-        if (p5.isNotEmpty()) {
-            if (hasPatterns) matchedRules += ClassificationRule.RULE_1_5
-            else matchedRules += ClassificationRule.RULE_1_6
-        }
-
-        // Group 2 rules (2.1..2.5)
-        if (patterns.size >= 3) {
-            matchedRules += ClassificationRule.RULE_2_1
-        } else if (patterns.size == 2) {
-            matchedRules += ClassificationRule.RULE_2_2
-        }
-        if (patterns.any { it == PatternId.PATTERN_1 || it == PatternId.PATTERN_3 || it == PatternId.PATTERN_5 }) {
-            matchedRules += ClassificationRule.RULE_2_3
-        }
-        if (patterns.any { it == PatternId.PATTERN_2 || it == PatternId.PATTERN_6 }) {
-            matchedRules += ClassificationRule.RULE_2_4
-        }
-        if (patterns.any { it == PatternId.PATTERN_4 || it == PatternId.PATTERN_7 }) {
-            matchedRules += ClassificationRule.RULE_2_5
-        }
-
-        // Group 3 rules (3.1..3.4)
-        val tail = number.substring(3) // 8 digits s[3..10]
-        val distinctTailDigits = tail.toSet().size
-        val maxTailDigitFreq = tail.groupingBy { it }.eachCount().values.maxOrNull() ?: 0
-        val isFourPairsInTail = tail[0] == tail[1] && tail[2] == tail[3] && tail[4] == tail[5] && tail[6] == tail[7]
-        val hasSymmetricEnd = (number.endsWith("00") && (0..6 step 2).any { tail[it] == tail[it + 1] }) ||
-            (tail[4] == tail[6] && tail[5] == tail[7] && tail[4] != tail[5]) ||
-            (tail[4] == tail[7] && tail[5] == tail[6] && tail[4] != tail[5])
-
-        if (distinctTailDigits <= 3) matchedRules += ClassificationRule.RULE_3_1
-        if (maxTailDigitFreq >= 5) matchedRules += ClassificationRule.RULE_3_2
-        if (isFourPairsInTail) matchedRules += ClassificationRule.RULE_3_3
-        if (hasSymmetricEnd) matchedRules += ClassificationRule.RULE_3_4
-
-        val sortedRules = matchedRules.distinct().sortedBy { it.priority }
-        val primaryRule = sortedRules.firstOrNull()
 
         val hasPartition = p3.isNotEmpty() || p4.isNotEmpty() || p5.isNotEmpty()
+        val hasPatterns = patterns.isNotEmpty()
+
         val acceptanceStatus = when {
             hasPartition && hasPatterns -> AcceptanceStatus.ACCEPTED_DUAL
             hasPartition -> AcceptanceStatus.ACCEPTED_REFERENCE_ONLY
-            hasPatterns || primaryRule != null -> AcceptanceStatus.ACCEPTED_PATTERN_ONLY
+            hasPatterns -> AcceptanceStatus.ACCEPTED_PATTERN_ONLY
             else -> AcceptanceStatus.REJECTED
         }
+
+        if (acceptanceStatus == AcceptanceStatus.REJECTED) {
+            return AnalyzedNumber(
+                number = number,
+                firstOccurrenceIndex = firstOccurrenceIndex,
+                p3Partitions = p3,
+                p4Partitions = p4,
+                p5Partitions = p5,
+                matchedPatterns = patterns,
+                allMatchedRules = emptyList(),
+                primaryRule = null,
+                acceptanceStatus = AcceptanceStatus.REJECTED,
+            )
+        }
+
+        val matchedRules = ArrayList<ClassificationRule>(6)
+        val hasPattern1 = PatternId.PATTERN_1 in patterns
+        val hasPattern2 = PatternId.PATTERN_2 in patterns
+        val hasPattern3 = PatternId.PATTERN_3 in patterns
+        val hasPattern4 = PatternId.PATTERN_4 in patterns
+        val hasPattern5 = PatternId.PATTERN_5 in patterns
+        val hasPattern6 = PatternId.PATTERN_6 in patterns
+        val hasPattern7 = PatternId.PATTERN_7 in patterns
+
+        var p5HasQuint = false
+        var p5HasAdjTriple = false
+        var p5HasLastQuad = false
+        var p5HasQuad = false
+        var p5HasNonAdjTriple = false
+
+        for (part in p5) {
+            val units = part.units
+            if (units.last().category == ReferenceUnitCategory.QUAD) {
+                p5HasLastQuad = true
+            }
+            var firstTripleIdx = -1
+            for (i in units.indices) {
+                val cat = units[i].category
+                when (cat) {
+                    ReferenceUnitCategory.QUINT -> p5HasQuint = true
+                    ReferenceUnitCategory.QUAD -> p5HasQuad = true
+                    ReferenceUnitCategory.TRIPLE -> {
+                        if (i > 0 && units[i - 1].category == ReferenceUnitCategory.TRIPLE) {
+                            p5HasAdjTriple = true
+                        }
+                        if (firstTripleIdx == -1) {
+                            firstTripleIdx = i
+                        } else if (i - firstTripleIdx >= 2) {
+                            p5HasNonAdjTriple = true
+                        }
+                    }
+                    else -> Unit
+                }
+            }
+        }
+
+        // Group 1 (1.1 .. 1.6)
+        if (p3.isNotEmpty()) matchedRules += ClassificationRule.RULE_1_1
+        if (p4.isNotEmpty()) matchedRules += ClassificationRule.RULE_1_2
+        if (hasPattern4) matchedRules += ClassificationRule.RULE_1_3
+        if (p5HasQuint) matchedRules += ClassificationRule.RULE_1_4
+        if (p5HasAdjTriple) matchedRules += ClassificationRule.RULE_1_5
+        if (p5HasLastQuad) matchedRules += ClassificationRule.RULE_1_6
+
+        // Group 2 (2.1 .. 2.5)
+        if (p5HasQuad) matchedRules += ClassificationRule.RULE_2_1
+        if (p5HasNonAdjTriple) matchedRules += ClassificationRule.RULE_2_2
+        if (p5.isNotEmpty()) matchedRules += ClassificationRule.RULE_2_3
+        if (hasPattern7) matchedRules += ClassificationRule.RULE_2_4
+        if (hasPattern1) matchedRules += ClassificationRule.RULE_2_5
+
+        // Group 3 (3.1 .. 3.4)
+        if (hasPattern3) matchedRules += ClassificationRule.RULE_3_1
+        if (hasPattern2) matchedRules += ClassificationRule.RULE_3_2
+        if (hasPattern6) matchedRules += ClassificationRule.RULE_3_3
+        if (hasPattern5) matchedRules += ClassificationRule.RULE_3_4
+
+        val primaryRule = matchedRules.firstOrNull()
 
         return AnalyzedNumber(
             number = number,
@@ -176,184 +336,135 @@ object SpecAnalyzer {
             p4Partitions = p4,
             p5Partitions = p5,
             matchedPatterns = patterns,
-            allMatchedRules = sortedRules,
+            allMatchedRules = matchedRules,
             primaryRule = primaryRule,
             acceptanceStatus = acceptanceStatus,
         )
     }
 
-    internal fun findPartitions(number: String, targetOrder: Int): List<ReferencePartition> {
-        val results = LinkedHashMap<String, ReferencePartition>()
-        val path = ArrayList<ReferenceUnit>(targetOrder)
+    internal fun findAllPartitions(
+        number: String,
+    ): Triple<List<ReferencePartition>, List<ReferencePartition>, List<ReferencePartition>> {
+        if (number.length != 11) return Triple(emptyList(), emptyList(), emptyList())
 
-        fun dfs(pos: Int) {
-            val remainingUnits = targetOrder - path.size
-            val remainingChars = number.length - pos
-            if (remainingUnits == 0) {
-                if (pos == number.length) {
-                    val partition = ReferencePartition(order = targetOrder, units = path.toList())
-                    results.putIfAbsent(partition.formatted, partition)
+        val p3 = ArrayList<ReferencePartition>(4)
+        val p4 = ArrayList<ReferencePartition>(8)
+        val p5 = ArrayList<ReferencePartition>(16)
+        val path = arrayOfNulls<ReferenceUnit>(5)
+        val digitTable = ReferenceRepository.unitsByDigitArray
+
+        fun dfs(pos: Int, depth: Int) {
+            val remainingChars = 11 - pos
+            if (remainingChars == 0) {
+                when (depth) {
+                    3 -> p3.add(ReferencePartition(3, listOf(path[0]!!, path[1]!!, path[2]!!)))
+                    4 -> p4.add(ReferencePartition(4, listOf(path[0]!!, path[1]!!, path[2]!!, path[3]!!)))
+                    5 -> p5.add(ReferencePartition(5, listOf(path[0]!!, path[1]!!, path[2]!!, path[3]!!, path[4]!!)))
                 }
                 return
             }
-            if (remainingChars < remainingUnits || remainingChars > remainingUnits * 6) return
+            if (depth == 5) return
+            val maxRemainingSlots = 5 - depth
+            if (remainingChars > maxRemainingSlots * 6) return
 
-            val candidates = ReferenceRepository.unitsByFirstChar[number[pos]].orEmpty()
+            val digit = number[pos] - '0'
+            if (digit !in 0..9) return
+            val candidates = digitTable[digit]
+            val exactNeededOnLastSlot = (depth == 4)
+
             for (unit in candidates) {
                 val len = unit.code.length
-                if (pos + len <= number.length && number.regionMatches(pos, unit.code, 0, len)) {
-                    path.add(unit)
-                    dfs(pos + len)
-                    path.removeAt(path.lastIndex)
+                if (exactNeededOnLastSlot && len != remainingChars) continue
+                if (len <= remainingChars && number.regionMatches(pos, unit.code, 0, len)) {
+                    path[depth] = unit
+                    dfs(pos + len, depth + 1)
                 }
             }
         }
 
-        dfs(0)
-        return results.values.sortedBy { it.formatted }
+        dfs(0, 0)
+        if (p3.size > 1) p3.sortWith(PARTITION_COMPARATOR)
+        if (p4.size > 1) p4.sortWith(PARTITION_COMPARATOR)
+        if (p5.size > 1) p5.sortWith(PARTITION_COMPARATOR)
+        return Triple(p3, p4, p5)
+    }
+
+    internal fun findPartitions(number: String, targetOrder: Int): List<ReferencePartition> {
+        val (p3, p4, p5) = findAllPartitions(number)
+        return when (targetOrder) {
+            3 -> p3
+            4 -> p4
+            5 -> p5
+            else -> emptyList()
+        }
     }
 
     internal fun matchPatterns(s: String): List<PatternId> {
-        if (s.length != 11) return emptyList()
-        val tail = s.substring(3) // s[3..10]
-        val matched = mutableListOf<PatternId>()
+        if (s.length != 11 || s[0] != '0' || s[1] != '1' || s[2] != '0') return emptyList()
+        val matched = ArrayList<PatternId>(3)
 
-        // Pattern 1: 5+ identical consecutive digits in s[0..10]
-        if (hasConsecutiveIdenticalRun(s, minLen = 5)) {
+        // Pattern 1: 010000ABCDE
+        if (s[3] == '0' && s[4] == '0' && s[5] == '0') {
             matched += PatternId.PATTERN_1
         }
 
-        // Pattern 2: 3+ consecutive repeated-digit pairs (AA BB CC) in s[0..10]
-        if (hasThreeConsecutivePairs(s)) {
+        // Pattern 2: 010ABCDABCD
+        if (s[3] == s[7] && s[4] == s[8] && s[5] == s[9] && s[6] == s[10]) {
             matched += PatternId.PATTERN_2
         }
 
-        // Pattern 3: Repeating blocks ABABAB, ABCABC, or ABCDABCD in s[0..10]
-        if (hasRepeatingBlockPattern(s)) {
+        // Pattern 3: 010ABABCDCD
+        if (s[3] == s[5] && s[4] == s[6] && s[7] == s[9] && s[8] == s[10]) {
             matched += PatternId.PATTERN_3
         }
 
-        // Pattern 4: 4+ consecutive ascending or descending digits (step +1 or -1) in s[0..10]
-        if (hasMonotonicSequence(s, minLen = 4)) {
+        // Pattern 4: 010AABBCCDD
+        if (s[3] == s[4] && s[5] == s[6] && s[7] == s[8] && s[9] == s[10]) {
             matched += PatternId.PATTERN_4
         }
 
-        // Pattern 5: Palindrome substring of length >= 6 in s[0..10]
-        if (hasPalindromeSubstring(s, minLen = 6)) {
+        // Pattern 5: 010ABCDDCBA
+        if (s[3] == s[10] && s[4] == s[9] && s[5] == s[8] && s[6] == s[7]) {
             matched += PatternId.PATTERN_5
         }
 
-        // Pattern 6: 4 identical consecutive digits OR enclosing identical 3-digit wings in tail
-        if (hasConsecutiveIdenticalRun(s, minLen = 4) ||
-            (tail.substring(0, 3) == tail.substring(5, 8)) ||
-            (tail.substring(0, 2) == tail.substring(6, 8) && tail[0] == tail[1])
-        ) {
+        // Pattern 6: 010ABCBA010
+        if (s[8] == '0' && s[9] == '1' && s[10] == '0' && s[3] == s[7] && s[4] == s[6]) {
             matched += PatternId.PATTERN_6
         }
 
-        // Pattern 7: Adjacent triplets (AAABBB) OR ends with 000+
-        if (hasAdjacentTriplets(s) || s.endsWith("000")) {
+        // Pattern 7: Ascending tail — last 4 digits in 0123..6789 (which covers last 5 in 01234..56789)
+        if (s[7].code + 1 == s[8].code &&
+            s[8].code + 1 == s[9].code &&
+            s[9].code + 1 == s[10].code
+        ) {
             matched += PatternId.PATTERN_7
         }
 
         return matched
     }
 
-    private fun hasConsecutiveIdenticalRun(s: String, minLen: Int): Boolean {
-        var run = 1
-        for (i in 1 until s.length) {
-            if (s[i] == s[i - 1]) {
-                run++
-                if (run >= minLen) return true
-            } else {
-                run = 1
-            }
-        }
-        return false
-    }
-
-    private fun hasThreeConsecutivePairs(s: String): Boolean {
-        for (i in 0..(s.length - 6)) {
-            if (s[i] == s[i + 1] && s[i + 2] == s[i + 3] && s[i + 4] == s[i + 5]) {
-                return true
-            }
-        }
-        return false
-    }
-
-    private fun hasRepeatingBlockPattern(s: String): Boolean {
-        // ABABAB (6 chars)
-        for (i in 0..(s.length - 6)) {
-            val ab = s.substring(i, i + 2)
-            if (s.substring(i + 2, i + 4) == ab && s.substring(i + 4, i + 6) == ab && ab[0] != ab[1]) {
-                return true
-            }
-        }
-        // ABCABC (6 chars)
-        for (i in 0..(s.length - 6)) {
-            val abc = s.substring(i, i + 3)
-            if (s.substring(i + 3, i + 6) == abc && abc.toSet().size > 1) {
-                return true
-            }
-        }
-        // ABCDABCD (8 chars)
-        for (i in 0..(s.length - 8)) {
-            val abcd = s.substring(i, i + 4)
-            if (s.substring(i + 4, i + 8) == abcd && abcd.toSet().size > 1) {
-                return true
-            }
-        }
-        return false
-    }
-
-    private fun hasMonotonicSequence(s: String, minLen: Int): Boolean {
-        var asc = 1
-        var desc = 1
-        for (i in 1 until s.length) {
-            val diff = s[i] - s[i - 1]
-            asc = if (diff == 1) asc + 1 else 1
-            desc = if (diff == -1) desc + 1 else 1
-            if (asc >= minLen || desc >= minLen) return true
-        }
-        return false
-    }
-
-    private fun hasPalindromeSubstring(s: String, minLen: Int): Boolean {
-        for (start in 0..(s.length - minLen)) {
-            for (end in (start + minLen)..s.length) {
-                val sub = s.substring(start, end)
-                if (sub == sub.reversed() && sub.toSet().size >= 2) {
-                    return true
-                }
-            }
-        }
-        return false
-    }
-
-    private fun hasAdjacentTriplets(s: String): Boolean {
-        for (i in 0..(s.length - 6)) {
-            if (s[i] == s[i + 1] && s[i + 1] == s[i + 2] &&
-                s[i + 3] == s[i + 4] && s[i + 4] == s[i + 5]
-            ) {
-                return true
-            }
-        }
-        return false
-    }
-
     internal fun computeGroup4Relations(
-        uniqueNumbers: List<String>,
+        acceptedUniqueNumbers: List<String>,
     ): Triple<List<Group4ConsecutiveChain>, List<Group4Pair>, List<Group4Step10Sequence>> {
-        if (uniqueNumbers.size < 2) {
+        if (acceptedUniqueNumbers.size < 2) {
             return Triple(emptyList(), emptyList(), emptyList())
         }
 
-        val sorted = uniqueNumbers
+        val sorted = acceptedUniqueNumbers
             .map { it to it.toLong() }
             .sortedBy { it.second }
 
+        // 1) Maximal consecutive chains (+1, k >= 3)
+        // 2) Every consecutive pair (S1, S2) with V(S2) - V(S1) = 1 (including pairs inside chains)
         val chains = mutableListOf<Group4ConsecutiveChain>()
         val pairs = mutableListOf<Group4Pair>()
+
+        for (i in 0 until sorted.size - 1) {
+            if (sorted[i + 1].second - sorted[i].second == 1L) {
+                pairs += Group4Pair(first = sorted[i].first, second = sorted[i + 1].first)
+            }
+        }
 
         var runStart = 0
         for (i in 1..sorted.size) {
@@ -364,23 +475,20 @@ object SpecAnalyzer {
                     chains += Group4ConsecutiveChain(
                         numbers = sorted.subList(runStart, i).map { it.first },
                     )
-                } else if (runLen == 2) {
-                    pairs += Group4Pair(
-                        first = sorted[runStart].first,
-                        second = sorted[runStart + 1].first,
-                    )
                 }
                 runStart = i
             }
         }
 
-        // Maximal arithmetic chains of step +10
-        val valueToStr = sorted.associate { it.second to it.first }
+        // 3) Maximal arithmetic sequences of step +10 (k >= 2)
+        val valueToStr = HashMap<Long, String>(sorted.size * 2)
+        for ((str, value) in sorted) {
+            valueToStr[value] = str
+        }
         val step10List = mutableListOf<Group4Step10Sequence>()
-        val visitedStep10 = HashSet<Long>()
+        val visitedStep10 = HashSet<Long>(sorted.size)
         for ((numStr, value) in sorted) {
             if (value in visitedStep10) continue
-            // Only start from sequence head (value - 10 not present)
             if (valueToStr.containsKey(value - 10L)) continue
             if (!valueToStr.containsKey(value + 10L)) continue
 
@@ -398,49 +506,5 @@ object SpecAnalyzer {
         }
 
         return Triple(chains, pairs, step10List)
-    }
-
-    private fun build20RowStatsTable(
-        extraction: HtmlParagraphExtractionResult,
-        analyzedNumbers: List<AnalyzedNumber>,
-        chains: List<Group4ConsecutiveChain>,
-        pairs: List<Group4Pair>,
-        step10: List<Group4Step10Sequence>,
-    ): List<StatRow20> {
-        val accepted = analyzedNumbers.count { it.isAccepted }
-        val rejected = analyzedNumbers.size - accepted
-        val refOnly = analyzedNumbers.count { it.acceptanceStatus == AcceptanceStatus.ACCEPTED_REFERENCE_ONLY }
-        val dual = analyzedNumbers.count { it.acceptanceStatus == AcceptanceStatus.ACCEPTED_DUAL }
-        val patOnly = analyzedNumbers.count { it.acceptanceStatus == AcceptanceStatus.ACCEPTED_PATTERN_ONLY }
-
-        fun ruleCount(rule: ClassificationRule): Int =
-            analyzedNumbers.count { it.primaryRule == rule }
-
-        val g1Count = analyzedNumbers.count { it.primaryGroup == ClassificationGroup.GROUP_1 }
-        val g2Count = analyzedNumbers.count { it.primaryGroup == ClassificationGroup.GROUP_2 }
-        val g3Count = analyzedNumbers.count { it.primaryGroup == ClassificationGroup.GROUP_3 }
-
-        return listOf(
-            StatRow20(1, "إجمالي الظهورات الخام في <p>", extraction.rawOccurrences.size, "بما في ذلك التكرارات"),
-            StatRow20(2, "إجمالي الأرقام الفريدة (010)", analyzedNumbers.size, "بعد إزالة التكرار"),
-            StatRow20(3, "إجمالي الأرقام المقبولة", accepted, "مطابقة للتقسيم أو الأنماط"),
-            StatRow20(4, "إجمالي الأرقام المستبعدة", rejected, "خارج القواعد المعتمدة"),
-            StatRow20(5, "مقبول مرجعيًا فقط", refOnly, "تقسيم مرجعي بدون نمط"),
-            StatRow20(6, "مقبول مزدوج (مرجعي + نمطي)", dual, "أعلى أولوية تصنيف"),
-            StatRow20(7, "مقبول نمطيًا فقط", patOnly, "نمط أو معيار مساعد بدون تقسيم"),
-            StatRow20(8, "المجموعة ١ — التصنيف المرجعي الكامل", g1Count, "القواعد ١.١ إلى ١.٦"),
-            StatRow20(9, "  └ القاعدة ١.١ (P₃ + نمط)", ruleCount(ClassificationRule.RULE_1_1)),
-            StatRow20(10, "  └ القاعدة ١.٢ (P₃ مرجعي فقط)", ruleCount(ClassificationRule.RULE_1_2)),
-            StatRow20(11, "  └ القاعدة ١.٣ (P₄ + نمط)", ruleCount(ClassificationRule.RULE_1_3)),
-            StatRow20(12, "  └ القاعدة ١.٤ (P₄ مرجعي فقط)", ruleCount(ClassificationRule.RULE_1_4)),
-            StatRow20(13, "  └ القاعدة ١.٥ (P₅ + نمط)", ruleCount(ClassificationRule.RULE_1_5)),
-            StatRow20(14, "  └ القاعدة ١.٦ (P₅ مرجعي فقط)", ruleCount(ClassificationRule.RULE_1_6)),
-            StatRow20(15, "المجموعة ٢ — الأنماط الهيكلية", g2Count, "القواعد ٢.١ إلى ٢.٥"),
-            StatRow20(16, "المجموعة ٣ — المعايير المساعدة", g3Count, "القواعد ٣.١ إلى ٣.٤"),
-            StatRow20(17, "المجموعة ٤ — سلاسل متتالية (+١، طول ≥ ٣)", chains.size),
-            StatRow20(18, "المجموعة ٤ — أزواج متتالية (+١)", pairs.size),
-            StatRow20(19, "المجموعة ٤ — متواليات قفز (+١٠)", step10.size),
-            StatRow20(20, "عدد وسوم <p> المفحوصة", extraction.sourceParagraphCount),
-        )
     }
 }

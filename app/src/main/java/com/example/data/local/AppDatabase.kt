@@ -10,7 +10,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [MonitorSnapshotEntity::class, CustomCounterEntity::class],
-    version = 4,
+    version = 5,
     exportSchema = false,
 )
 @TypeConverters(DirectionConverter::class)
@@ -58,13 +58,27 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_monitor_snapshots_counterKey_timestampMs ON monitor_snapshots(counterKey, timestampMs)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_monitor_snapshots_timestampMs ON monitor_snapshots(timestampMs)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_custom_counters_counterKey ON custom_counters(counterKey)"
+                )
+            }
+        }
+
         fun build(context: Context): AppDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
                 AppDatabase::class.java,
                 "red_counter_monitor.db",
             )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .build()
     }
 }

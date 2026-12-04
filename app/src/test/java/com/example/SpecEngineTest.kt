@@ -12,13 +12,14 @@ import com.example.vip.SpecAnalyzer
 import com.example.vip.VipBatchScrollScript
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SpecEngineTest {
 
     @Test
-    fun referenceRepositoryHasExact98UnitsAndCategories() {
+    fun referenceRepositoryHasExact98UnitsIncluding12To19Doubles() {
         val units = ReferenceRepository.allUnits
         assertEquals(98, units.size)
         assertEquals(98, units.map { it.code }.toSet().size)
@@ -34,6 +35,11 @@ class SpecEngineTest {
 
         val specialCodes = byCategory[ReferenceUnitCategory.SPECIAL]!!.map { it.code }
         assertTrue(specialCodes.containsAll(listOf("010", "0100", "01000")))
+
+        val doubleCodes = byCategory[ReferenceUnitCategory.DOUBLE]!!.map { it.code }.toSet()
+        assertTrue(doubleCodes.containsAll(listOf("12", "13", "14", "15", "16", "17", "18", "19")))
+        assertFalse(doubleCodes.contains("23"))
+        assertFalse(doubleCodes.contains("89"))
     }
 
     @Test
@@ -65,50 +71,109 @@ class SpecEngineTest {
     }
 
     @Test
-    fun specAnalyzerClassifiesPartitionsPatternsRulesAndGroup4Accurately() {
-        // 010-0000-0000 -> P3 (010, 0000, 0000) + Pattern 1 -> Rule 1.1 Dual
+    fun specAnalyzerRejectsNumbersOutsideSpecAndAcceptsExactPatternsAndPartitions() {
+        // Rejected number: no P3/P4/P5 and no Pattern 1..7 (notably 23/45/67/89 are NOT in R!)
+        val outsideSpec = SpecAnalyzer.analyzeSingleNumber("01023456781")!!
+        assertFalse(outsideSpec.isAccepted)
+        assertEquals(AcceptanceStatus.REJECTED, outsideSpec.acceptanceStatus)
+        assertNull(outsideSpec.primaryRule)
+
+        // Rejected arbitrary random number (formerly would have leaked through Group 3 heuristics)
+        val nonSpecDigits = SpecAnalyzer.analyzeSingleNumber("01021232124")!!
+        assertFalse(nonSpecDigits.isAccepted)
+        assertEquals(AcceptanceStatus.REJECTED, nonSpecDigits.acceptanceStatus)
+
+        // P3 + Pattern 1 -> Rule 1.1 Dual
         val topVip = SpecAnalyzer.analyzeSingleNumber("01000000000")!!
         assertTrue(topVip.p3Partitions.isNotEmpty())
         assertTrue(topVip.matchedPatterns.contains(PatternId.PATTERN_1))
         assertEquals(ClassificationRule.RULE_1_1, topVip.primaryRule)
         assertEquals(AcceptanceStatus.ACCEPTED_DUAL, topVip.acceptanceStatus)
 
-        // 01000100200 -> P3? 010-00-100-200 is 4 units (P4), let's check a clean P3 ref-only number: 0100-1111-222? Wait 0100 (4) + 1111 (4) + 222 (3) = 11 chars!
+        // Exact partition format "u1 + u2 + u3"
         val refOnlyP3 = SpecAnalyzer.analyzeSingleNumber("01001111222")!!
-        assertTrue(refOnlyP3.p3Partitions.any { it.formatted == "0100-1111-222" })
+        assertTrue(refOnlyP3.p3Partitions.any { it.formatted == "0100 + 1111 + 222" })
+        assertEquals(AcceptanceStatus.ACCEPTED_REFERENCE_ONLY, refOnlyP3.acceptanceStatus)
 
-        // Ascending pattern (Pattern 4): 01012349182 -> 1234 in s[3..6]
-        val monotonic = SpecAnalyzer.analyzeSingleNumber("01012349182")!!
-        assertTrue(monotonic.matchedPatterns.contains(PatternId.PATTERN_4))
-        assertTrue(monotonic.isAccepted)
+        // Pattern 1: 010000ABCDE (pattern-only when unpartitionable in <= 5 units) -> Rule 2.5
+        val pat1 = SpecAnalyzer.analyzeSingleNumber("01000023468")!!
+        assertTrue(pat1.matchedPatterns.contains(PatternId.PATTERN_1))
+        assertEquals(ClassificationRule.RULE_2_5, pat1.primaryRule)
+        assertEquals(AcceptanceStatus.ACCEPTED_PATTERN_ONLY, pat1.acceptanceStatus)
 
-        // Group 4 chains (+1 len >= 3), pairs (+1), and step +10
+        // Pattern 2: 010ABCDABCD (different letters MAY be equal, e.g. 24682468) -> Rule 3.2
+        val pat2 = SpecAnalyzer.analyzeSingleNumber("01024682468")!!
+        assertTrue(pat2.matchedPatterns.contains(PatternId.PATTERN_2))
+        assertEquals(ClassificationRule.RULE_3_2, pat2.primaryRule)
+
+        // Pattern 3: 010ABABCDCD -> Rule 3.1
+        val pat3 = SpecAnalyzer.analyzeSingleNumber("01024246868")!!
+        assertTrue(pat3.matchedPatterns.contains(PatternId.PATTERN_3))
+        assertEquals(ClassificationRule.RULE_3_1, pat3.primaryRule)
+
+        // Pattern 4: 010AABBCCDD -> P5/P4 note: check Rule 1.3 vs P4; 010 + 11 + 22 + 33 + 44 is 5 units, no P3/P4 -> Rule 1.3
+        val pat4 = SpecAnalyzer.analyzeSingleNumber("01011223344")!!
+        assertTrue(pat4.matchedPatterns.contains(PatternId.PATTERN_4))
+        assertEquals(ClassificationRule.RULE_1_3, pat4.primaryRule)
+
+        // Pattern 5: 010ABCDDCBA -> Rule 3.4
+        val pat5 = SpecAnalyzer.analyzeSingleNumber("01024688642")!!
+        assertTrue(pat5.matchedPatterns.contains(PatternId.PATTERN_5))
+        assertEquals(ClassificationRule.RULE_3_4, pat5.primaryRule)
+
+        // Pattern 6: 010ABCBA010 -> Rule 3.3
+        val pat6 = SpecAnalyzer.analyzeSingleNumber("01024642010")!!
+        assertTrue(pat6.matchedPatterns.contains(PatternId.PATTERN_6))
+        assertEquals(ClassificationRule.RULE_3_3, pat6.primaryRule)
+
+        // Pattern 7: Ascending tail (4 or 5 digits) -> Rule 2.4
+        val pat7 = SpecAnalyzer.analyzeSingleNumber("01083912345")!!
+        assertTrue(pat7.matchedPatterns.contains(PatternId.PATTERN_7))
+        assertEquals(ClassificationRule.RULE_2_4, pat7.primaryRule)
+    }
+
+    @Test
+    fun group4RunsStrictlyOnAcceptedNumbersAndIncludesChainPairs() {
+        // 01013579246/7/8 are REJECTED numbers -> must NOT form a Group 4 chain!
+        // 01000012345, 01000012346, 01000012347 are ACCEPTED (Pattern 1) -> 1 chain of 3 AND 2 pairs!
+        // 01000024610, 01000024620, 01000024630 are ACCEPTED (Pattern 1) -> 1 step-10 sequence of 3!
         val html = """
             <p>01013579246</p>
             <p>01013579247</p>
             <p>01013579248</p>
-            <p>01081726350</p>
-            <p>01081726351</p>
-            <p>01092837410</p>
-            <p>01092837420</p>
-            <p>01092837430</p>
+            <p>01000012345</p>
+            <p>01000012346</p>
+            <p>01000012347</p>
+            <p>01000024610</p>
+            <p>01000024620</p>
+            <p>01000024630</p>
         """.trimIndent()
+
         val analysis = SpecAnalyzer.analyzeHtml(html)
+        assertEquals(9, analysis.analyzedNumbers.size)
+        assertEquals(6, analysis.acceptedCount)
+        assertEquals(3, analysis.rejectedCount)
+
+        // Only accepted numbers appear in Group 4
         assertEquals(1, analysis.consecutiveChains.size)
-        assertEquals(3, analysis.consecutiveChains.first().length)
-        assertEquals(1, analysis.consecutivePairs.size)
+        assertEquals(listOf("01000012345", "01000012346", "01000012347"), analysis.consecutiveChains.first().numbers)
+
+        // Spec 8.2: pairs +1 INCLUDES pairs inside a chain
+        assertEquals(2, analysis.consecutivePairs.size)
+        assertEquals("01000012345" to "01000012346", analysis.consecutivePairs[0].first to analysis.consecutivePairs[0].second)
+        assertEquals("01000012346" to "01000012347", analysis.consecutivePairs[1].first to analysis.consecutivePairs[1].second)
+
         assertEquals(1, analysis.step10Sequences.size)
         assertEquals(3, analysis.step10Sequences.first().length)
 
+        // Check exact 20-row stats table labels
         assertEquals(20, analysis.statsTable20.size)
-        assertEquals(
-            analysis.analyzedNumbers.size,
-            analysis.acceptedCount + analysis.rejectedCount,
-        )
-        assertEquals(
-            analysis.acceptedCount,
-            analysis.referenceOnlyCount + analysis.dualCount + analysis.patternOnlyCount,
-        )
+        assertEquals("الظهورات الخام", analysis.statsTable20[0].label)
+        assertEquals("الفريدة", analysis.statsTable20[1].label)
+        assertEquals("المقبولون", analysis.statsTable20[2].label)
+        assertEquals("المستبعدون", analysis.statsTable20[3].label)
+        assertEquals("مجموعة بفارق ١٠", analysis.statsTable20[19].label)
+        assertFalse(analysis.markdownReport.contains("<p>"))
     }
 
     @Test
@@ -144,7 +209,7 @@ class SpecEngineTest {
     @Test
     fun performanceStressTest1200Numbers() {
         val sb = StringBuilder()
-        var current = 10_2000_0000L
+        val current = 10_0000_0000L
         repeat(1200) { idx ->
             val formatted = "0" + (current + idx * 7L).toString()
             sb.append("<p>").append(formatted).append("</p>\n")
@@ -153,7 +218,7 @@ class SpecEngineTest {
         val result = SpecAnalyzer.analyzeHtml(sb.toString())
         val elapsedMs = System.currentTimeMillis() - start
         assertEquals(1200, result.analyzedNumbers.size)
-        assertTrue("Expected analysis under 5000ms, took ${elapsedMs}ms", elapsedMs < 5000L)
+        assertTrue("Expected analysis under 3000ms, took ${elapsedMs}ms", elapsedMs < 3000L)
     }
 
     @Test
@@ -161,8 +226,8 @@ class SpecEngineTest {
         val html = """
             <p>01099999999</p>
             <p>01000000000</p>
-            <p>01012349182</p>
-            <p>01012348271</p>
+            <p>01000024680</p>
+            <p>01000013579</p>
             <p>01083917264</p>
         """.trimIndent()
         val analysis = SpecAnalyzer.analyzeHtml(html)
@@ -187,6 +252,6 @@ class SpecEngineTest {
             .first { it.group == ClassificationGroup.GROUP_2 }
             .ruleBuckets
             .first { it.rule == ClassificationRule.RULE_2_5 }
-        assertEquals(listOf("01012348271", "01012349182"), g2Bucket.numbers.map { it.number })
+        assertEquals(listOf("01000013579", "01000024680"), g2Bucket.numbers.map { it.number })
     }
 }

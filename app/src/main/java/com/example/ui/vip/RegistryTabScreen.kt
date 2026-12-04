@@ -393,15 +393,17 @@ private fun AnalyzedNumberCard(
             }
 
             if (item.primaryRule != null || item.matchedPatterns.isNotEmpty() || item.group4Tags.isNotEmpty()) {
-                val desc = buildList {
-                    item.primaryRule?.let { add("قاعدة ${it.code}: ${it.title}") }
-                    if (item.matchedPatterns.isNotEmpty()) {
-                        add(item.matchedPatterns.joinToString(" + ") { it.code })
-                    }
-                    if (item.group4Tags.isNotEmpty()) {
-                        add(item.group4Tags.joinToString(" • "))
-                    }
-                }.joinToString(" | ")
+                val desc = remember(item) {
+                    buildList {
+                        item.primaryRule?.let { add("قاعدة ${it.code}: ${it.title}") }
+                        if (item.matchedPatterns.isNotEmpty()) {
+                            add(item.matchedPatterns.joinToString(" + ") { it.title })
+                        }
+                        if (item.group4Tags.isNotEmpty()) {
+                            add(item.group4Tags.joinToString(" • "))
+                        }
+                    }.joinToString(" | ")
+                }
                 Text(
                     text = desc,
                     style = MaterialTheme.typography.bodySmall,

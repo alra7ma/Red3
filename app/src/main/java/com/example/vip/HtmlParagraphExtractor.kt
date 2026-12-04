@@ -30,9 +30,18 @@ object HtmlParagraphExtractor {
             )
         }
 
-        val sanitizedHtml = rawHtml
-            .replace(COMMENT_REGEX, " ")
-            .replace(STRIP_BLOCK_REGEX, " ")
+        var sanitizedHtml = rawHtml
+        if (sanitizedHtml.contains("<!--")) {
+            sanitizedHtml = sanitizedHtml.replace(COMMENT_REGEX, " ")
+        }
+        if (sanitizedHtml.contains('<')) {
+            val lower = sanitizedHtml.lowercase()
+            if (lower.contains("<script") || lower.contains("<style") ||
+                lower.contains("<noscript") || lower.contains("<template")
+            ) {
+                sanitizedHtml = sanitizedHtml.replace(STRIP_BLOCK_REGEX, " ")
+            }
+        }
 
         val rawOccurrences = mutableListOf<NumberOccurrence>()
         val uniqueSet = LinkedHashSet<String>()
@@ -43,13 +52,19 @@ object HtmlParagraphExtractor {
         PARAGRAPH_REGEX.findAll(sanitizedHtml).forEach { pMatch ->
             paragraphCount++
             val innerRaw = pMatch.groupValues[1]
+            if (!innerRaw.contains("010") && !innerRaw.contains("01")) return@forEach
+
             val cleanText = cleanParagraphInnerHtml(innerRaw)
-            if (cleanText.isBlank()) return@forEach
+            if (cleanText.isBlank() || !cleanText.contains("010")) return@forEach
 
             val numbersInParagraph = mutableListOf<String>()
             CANDIDATE_NUMBER_REGEX.findAll(cleanText).forEach { numMatch ->
                 val rawFormatted = numMatch.value.trim()
-                val digitsOnly = rawFormatted.filter { it.isDigit() }
+                val digitsOnly = buildString(11) {
+                    for (ch in rawFormatted) {
+                        if (ch in '0'..'9') append(ch)
+                    }
+                }
                 if (digitsOnly.length == 11 && digitsOnly.startsWith("010")) {
                     val occurrenceIdx = rawOccurrences.size
                     rawOccurrences += NumberOccurrence(
@@ -84,10 +99,18 @@ object HtmlParagraphExtractor {
     }
 
     internal fun cleanParagraphInnerHtml(innerHtml: String): String {
-        val withoutTags = innerHtml
-            .replace(BR_REGEX, " ")
-            .replace(INNER_TAG_REGEX, "")
-        val decoded = decodeHtmlEntities(withoutTags)
+        val withoutTags = if (innerHtml.contains('<')) {
+            innerHtml
+                .replace(BR_REGEX, " ")
+                .replace(INNER_TAG_REGEX, "")
+        } else {
+            innerHtml
+        }
+        val decoded = if (withoutTags.contains('&')) {
+            decodeHtmlEntities(withoutTags)
+        } else {
+            withoutTags
+        }
         return decoded
             .replace(INVISIBLE_CHARS_REGEX, "")
             .replace(COLLAPSE_SPACE_REGEX, " ")
@@ -95,6 +118,7 @@ object HtmlParagraphExtractor {
     }
 
     internal fun decodeHtmlEntities(input: String): String {
+        if (!input.contains('&')) return input
         var result = input
             .replace("&nbsp;", " ", ignoreCase = true)
             .replace("&#160;", " ")
@@ -107,20 +131,24 @@ object HtmlParagraphExtractor {
             .replace("&lrm;", "", ignoreCase = true)
             .replace("&rlm;", "", ignoreCase = true)
 
-        result = DECIMAL_ENTITY_REGEX.replace(result) { match ->
-            val code = match.groupValues[1].toIntOrNull()
-            if (code != null && code in 1..0x10FFFF) {
-                if (code == 160) " " else String(Character.toChars(code))
-            } else {
-                match.value
+        if (result.contains("&#")) {
+            result = DECIMAL_ENTITY_REGEX.replace(result) { match ->
+                val code = match.groupValues[1].toIntOrNull()
+                if (code != null && code in 1..0x10FFFF) {
+                    if (code == 160) " " else String(Character.toChars(code))
+                } else {
+                    match.value
+                }
             }
-        }
-        result = HEX_ENTITY_REGEX.replace(result) { match ->
-            val code = match.groupValues[1].toIntOrNull(16)
-            if (code != null && code in 1..0x10FFFF) {
-                if (code == 160) " " else String(Character.toChars(code))
-            } else {
-                match.value
+            if (result.contains("&#")) {
+                result = HEX_ENTITY_REGEX.replace(result) { match ->
+                    val code = match.groupValues[1].toIntOrNull(16)
+                    if (code != null && code in 1..0x10FFFF) {
+                        if (code == 160) " " else String(Character.toChars(code))
+                    } else {
+                        match.value
+                    }
+                }
             }
         }
         return result

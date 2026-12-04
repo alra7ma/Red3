@@ -1,18 +1,36 @@
+# Gradle & Kotlin caches
+.gradle/
+.kotlin/
+**/build/
+/build/
+.build-outputs/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Build & APK/AAB artifacts
+*.apk
+*.ap_
+*.aab
+*.dex
+*.class
+build.log
+dist/
+
+# IDE & OS files
 *.iml
-.gradle
-.kotlin
-/local.properties
-/.idea/caches
-/.idea/libraries
-/.idea/modules.xml
-/.idea/workspace.xml
-/.idea/navEditor.xml
-/.idea/assetWizardSettings.xml
+.idea/
 .DS_Store
-/build
-/captures
-.externalNativeBuild
-.cxx
+Thumbs.db
+*.hprof
+
+# Local secrets & signing keystores (keep template & encoded debug keystore)
 local.properties
+/local.properties
 .env
+.env.local
+!.env.example
+*.jks
+*.keystore
 debug.keystore
+!debug.keystore.base64

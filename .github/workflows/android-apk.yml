@@ -1,0 +1,151 @@
+name: Build & Release Android APK
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      run_tests:
+        description: "Run unit tests before packaging APK"
+        required: false
+        default: true
+        type: boolean
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-verify:
+    name: Test & Build APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Configure Gradle command
+        id: gradle
+        run: |
+          chmod +x gradlew 2>/dev/null || true
+          if [ -f gradlew ] && [ -f gradle/wrapper/gradle-wrapper.jar ]; then
+            echo "cmd=./gradlew" >> "$GITHUB_OUTPUT"
+          else
+            echo "cmd=gradle" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up Gradle & cache
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: wrapper
+
+      - name: Prepare signing keystore & environment config
+        run: |
+          if [ ! -f .env ] && [ -f .env.example ]; then
+            cp .env.example .env
+          fi
+          if [ ! -f debug.keystore ]; then
+            if [ -f debug.keystore.base64 ]; then
+              base64 -d debug.keystore.base64 > debug.keystore
+              echo "Restored debug.keystore from debug.keystore.base64"
+            else
+              keytool -genkeypair \
+                -keystore debug.keystore \
+                -storepass android \
+                -alias androiddebugkey \
+                -keypass android \
+                -keyalg RSA \
+                -keysize 2048 \
+                -validity 10000 \
+                -dname "CN=Android Debug,O=Android,C=US"
+              echo "Generated fallback debug.keystore"
+            fi
+          fi
+
+      - name: Extract app version metadata
+        id: meta
+        run: |
+          VNAME=$(grep -E 'versionName\s*=' app/build.gradle.kts | head -1 | sed -E 's/.*"([^"]+)".*/\1/' || true)
+          VCODE=$(grep -E 'versionCode\s*=' app/build.gradle.kts | head -1 | sed -E 's/[^0-9]//g' || true)
+          echo "version_name=${VNAME:-1.0}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${VCODE:-1}" >> "$GITHUB_OUTPUT"
+
+      - name: Run JVM unit tests
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.run_tests != false }}
+        run: |
+          ${{ steps.gradle.outputs.cmd }} :app:testDebugUnitTest --no-daemon --console=plain
+
+      - name: Build Debug APK
+        run: |
+          ${{ steps.gradle.outputs.cmd }} :app:assembleDebug --no-daemon --console=plain
+
+      - name: Package APK & SHA-256 checksum
+        id: pkg
+        run: |
+          RAW_APK=$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' | head -n 1)
+          if [ -z "$RAW_APK" ]; then
+            echo "Debug APK not found!" >&2
+            exit 1
+          fi
+          mkdir -p dist
+          APK_NAME="RedCounterMonitor-v${{ steps.meta.outputs.version_name }}-b${{ github.run_number }}-debug.apk"
+          cp "$RAW_APK" "dist/$APK_NAME"
+          (cd dist && sha256sum "$APK_NAME" > SHA256SUMS.txt)
+          echo "apk_name=$APK_NAME" >> "$GITHUB_OUTPUT"
+          echo "apk_path=dist/$APK_NAME" >> "$GITHUB_OUTPUT"
+          echo "sha_path=dist/SHA256SUMS.txt" >> "$GITHUB_OUTPUT"
+          ls -lh dist/
+
+      - name: Upload Build Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: RedCounterMonitor-v${{ steps.meta.outputs.version_name }}-b${{ github.run_number }}
+          path: |
+            dist/*.apk
+            dist/SHA256SUMS.txt
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: ${{ github.event_name != 'pull_request' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          APK_PATH="${{ steps.pkg.outputs.apk_path }}"
+          SHA_PATH="${{ steps.pkg.outputs.sha_path }}"
+          SHA_VAL=$(awk '{print $1}' "$SHA_PATH")
+          NOTES=$(cat <<EOF
+          **عداد الأرقام (RedCounterMonitor)**
+          - **الإصدار:** \`v${{ steps.meta.outputs.version_name }}\` (Build #${{ github.run_number }})
+          - **الفرع / المرجع:** \`${{ github.ref_name }}\`
+          - **SHA-256:** \`$SHA_VAL\`
+          - **آخر التزام:** \`${{ github.sha }}\`
+          EOF
+          )
+
+          if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            TAG="${{ github.ref_name }}"
+            gh release delete "$TAG" --cleanup-tag --yes 2>/dev/null || true
+            gh release create "$TAG" "$APK_PATH" "$SHA_PATH" \
+              --title "RedCounterMonitor $TAG" \
+              --notes "$NOTES"
+          else
+            gh release delete latest --cleanup-tag --yes 2>/dev/null || true
+            gh release create latest "$APK_PATH" "$SHA_PATH" \
+              --prerelease \
+              --title "RedCounterMonitor v${{ steps.meta.outputs.version_name }} (Build #${{ github.run_number }})" \
+              --notes "$NOTES"
+          fi

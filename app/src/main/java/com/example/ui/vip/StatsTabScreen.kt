@@ -215,7 +215,7 @@ fun StatsTabScreen(
                                     Text(
                                         text = "${row.index}. ${row.label}",
                                         style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = if (row.index <= 8 || row.index >= 15) FontWeight.Bold else FontWeight.Normal,
+                                        fontWeight = if (row.index <= 10 || row.index >= 18) FontWeight.Bold else FontWeight.Normal,
                                     )
                                     if (row.note.isNotBlank()) {
                                         Text(

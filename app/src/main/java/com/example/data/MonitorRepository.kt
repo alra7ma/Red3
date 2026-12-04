@@ -84,15 +84,7 @@ class MonitorRepository(
     private val customCountersFlow: Flow<List<CustomCounterEntity>> =
         customCounterDao?.observeAll() ?: flowOf(emptyList())
 
-    val countersFlow: Flow<List<CounterProfile>> = combine(
-        settingsStore.rawDataFlow,
-        customCountersFlow,
-    ) { rawPrefs, customList ->
-        val prefs = settingsStore.toMonitorPreferences(rawPrefs)
-        buildCounterProfiles(rawPrefs, prefs, customList)
-    }
-
-    val preferencesFlow: Flow<MonitorPreferences> = combine(
+    val prefsAndCountersFlow: Flow<Pair<MonitorPreferences, List<CounterProfile>>> = combine(
         settingsStore.rawDataFlow,
         customCountersFlow,
     ) { rawPrefs, customList ->
@@ -102,7 +94,7 @@ class MonitorRepository(
             ?: profiles.firstOrNull { it.preset == base.monitorPreset }
             ?: profiles.first()
         val stats = active.stats
-        base.copy(
+        val resolvedPrefs = base.copy(
             monitorPreset = active.preset,
             activeCounterKey = active.key,
             activeCounterName = active.title,
@@ -122,7 +114,16 @@ class MonitorRepository(
             minObservedCount = stats.minObservedCount,
             maxObservedCount = stats.maxObservedCount,
         )
-    }
+        resolvedPrefs to profiles
+    }.distinctUntilChanged()
+
+    val countersFlow: Flow<List<CounterProfile>> = prefsAndCountersFlow
+        .map { it.second }
+        .distinctUntilChanged()
+
+    val preferencesFlow: Flow<MonitorPreferences> = prefsAndCountersFlow
+        .map { it.first }
+        .distinctUntilChanged()
 
     val snapshotsFlow: Flow<List<MonitorSnapshotEntity>> = preferencesFlow
         .map { it.activeCounterKey }
@@ -372,10 +373,7 @@ class MonitorRepository(
         return when (val fetchResult = counterFetcher.fetchCounter(target.url, target.cssSelector)) {
             is FetchCounterResult.Success -> {
                 val reading = fetchResult.reading
-                val latestStats = settingsStore.readCounterStats(
-                    settingsStore.rawDataFlow.first(),
-                    target.key,
-                )
+                val latestStats = target.stats
                 val prev = latestStats.lastKnownCount
                 val direction = when {
                     prev == null -> ChangeDirection.BASELINE

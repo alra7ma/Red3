@@ -62,12 +62,11 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
     private val _sessionCheckoutUnlocked = MutableStateFlow(false)
 
     private val baseFlow = combine(
-        repository.preferencesFlow,
+        repository.prefsAndCountersFlow,
         repository.runtimeState,
-        repository.countersFlow,
         repository.activeSniperAlarm,
         _sessionCheckoutUnlocked,
-    ) { prefs, runtime, counters, sniperAlarm, sessionUnlocked ->
+    ) { (prefs, counters), runtime, sniperAlarm, sessionUnlocked ->
         BaseStateBundle(prefs, runtime, counters, sniperAlarm, sessionUnlocked)
     }
 
