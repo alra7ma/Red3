@@ -151,14 +151,14 @@ class WebViewCounterFetcher(private val context: Context) : CounterFetcher {
     companion object {
         private const val MOBILE_USER_AGENT =
             "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
-        private const val TOTAL_TIMEOUT_MS = 24_000L
-        private const val MAX_POLL_ATTEMPTS = 34
+        internal const val TOTAL_TIMEOUT_MS = 48_000L
+        internal const val MAX_POLL_ATTEMPTS = 68
 
         private fun adaptivePollDelayMs(attempt: Int): Long = when {
-            attempt < 6 -> 85L
-            attempt < 14 -> 160L
-            attempt < 22 -> 280L
-            else -> 450L
+            attempt < 6 -> 120L
+            attempt < 16 -> 240L
+            attempt < 32 -> 420L
+            else -> 650L
         }
     }
 
@@ -383,7 +383,9 @@ class WebViewCounterFetcher(private val context: Context) : CounterFetcher {
             delay(adaptivePollDelayMs(attempt))
         }
 
-        val hint = if (customSelector.isNotBlank()) {
+        val hint = if (lastDiagSource == "ZERO_COUNT") {
+            "أظهر الموقع القيمة (0) ويُرجح أنه خطأ مؤقت في خادم فودافون — لم تُحتسب كقراءة صحيحة."
+        } else if (customSelector.isNotBlank()) {
             "تعذر العثور على عداد الأرقام في الصفحة حالياً. تأكد من اكتمال تحميل الصفحة ثم أعد المحاولة."
         } else if (lastDiagSource == "NUMBERS_LOADED_NO_COUNTER") {
             "تم تحميل الصفحة لكن تعذر قراءة نص العداد."
@@ -502,7 +504,7 @@ class WebViewCounterFetcher(private val context: Context) : CounterFetcher {
                     source == "LIVE_CLOCK_COUNTER",
             )
 
-            if (parsedCount != null) {
+            if (parsedCount != null && parsedCount > 0L) {
                 FetchCounterResult.Success(
                     CounterReading(
                         totalCount = parsedCount,
@@ -511,6 +513,11 @@ class WebViewCounterFetcher(private val context: Context) : CounterFetcher {
                         cssSelector = selector,
                         pageUrl = url,
                     )
+                )
+            } else if (parsedCount != null) {
+                FetchCounterResult.Failure(
+                    reason = "أظهر الموقع القيمة (0) ويُرجح أنه خطأ مؤقت في الخادم — لم تُحتسب كقراءة صحيحة",
+                    rawSnippet = "ZERO_COUNT",
                 )
             } else {
                 FetchCounterResult.Failure(

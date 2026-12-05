@@ -87,4 +87,72 @@ class ExampleRobolectricTest {
         assertEquals(3, history.size)
         db.close()
     }
+
+    @Test
+    fun `zero count reading is treated as server error and recovery does not trigger false drop`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        val settings = SettingsDataStore(context)
+        settings.resetStats(MonitorPreset.VODAFONE_RED)
+
+        val readings = ArrayDeque(
+            listOf(
+                FetchCounterResult.Success(
+                    CounterReading(150L, "1 - 12 of 150", "DOM_BELOW_NUMBERS", "#counter", "https://example.com")
+                ),
+                FetchCounterResult.Success(
+                    CounterReading(0L, "0", "VODAFONE_FOOTER_COUNTER", "#counter", "https://example.com")
+                ),
+                FetchCounterResult.Success(
+                    CounterReading(150L, "1 - 12 of 150", "DOM_BELOW_NUMBERS", "#counter", "https://example.com")
+                ),
+            )
+        )
+
+        val fakeFetcher = object : CounterFetcher {
+            override suspend fun fetchCounter(url: String, customSelector: String): FetchCounterResult =
+                readings.removeFirst()
+        }
+
+        val repo = MonitorRepository(
+            snapshotDao = db.monitorSnapshotDao(),
+            settingsStore = settings,
+            counterFetcher = fakeFetcher,
+            notificationHelper = NotificationHelper(context),
+        )
+
+        val baseline = repo.performCounterCheck()
+        assertEquals(ChangeDirection.BASELINE, baseline.direction)
+        assertEquals(150L, baseline.currentCount)
+
+        val zeroCheck = repo.performCounterCheck()
+        assertEquals(ChangeDirection.ERROR, zeroCheck.direction)
+        assertEquals(150L, zeroCheck.currentCount)
+
+        val recovery = repo.performCounterCheck()
+        assertEquals(ChangeDirection.UNCHANGED, recovery.direction)
+        assertEquals(0L, recovery.delta)
+        assertEquals(150L, recovery.currentCount)
+
+        val prefs = repo.preferencesFlow.first()
+        assertEquals(150L, prefs.lastKnownCount)
+        assertEquals(0, prefs.increaseAlertsCount)
+        assertEquals(0, prefs.decreaseEventsCount)
+        db.close()
+    }
+
+    @Test
+    fun `fetcher doubles timeout to 48s and rejects zero readings at parser boundary`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val fetcher = com.example.data.web.WebViewCounterFetcher(context)
+        assertEquals(48_000L, com.example.data.web.WebViewCounterFetcher.TOTAL_TIMEOUT_MS)
+        assertEquals(68, com.example.data.web.WebViewCounterFetcher.MAX_POLL_ATTEMPTS)
+
+        val zeroJson = """{"found":true,"rawText":"0","source":"VODAFONE_FOOTER_COUNTER","selector":"#s"}"""
+        val quoted = org.json.JSONObject.quote(zeroJson)
+        val parsed = fetcher.parseJsEvaluationResult(quoted, "https://example.com", isCustomSelector = false)
+        org.junit.Assert.assertTrue(parsed is FetchCounterResult.Failure)
+    }
 }

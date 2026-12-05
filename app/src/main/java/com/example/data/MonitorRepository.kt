@@ -385,7 +385,36 @@ class MonitorRepository(
             is FetchCounterResult.Success -> {
                 val reading = fetchResult.reading
                 val latestStats = target.stats
-                val prev = latestStats.lastKnownCount
+                val validLastKnown = latestStats.lastKnownCount?.takeIf { it > 0L }
+                if (reading.totalCount <= 0L) {
+                    val zeroReason = "قراءة غير صالحة (0) — يُرجح خطأ مؤقت في خادم فودافون"
+                    settingsStore.recordCheckFailure(target.key, zeroReason, reading.timestampMs)
+                    snapshotDao.insertSnapshot(
+                        MonitorSnapshotEntity(
+                            monitorPreset = target.preset,
+                            counterKey = target.key,
+                            timestampMs = reading.timestampMs,
+                            previousCount = validLastKnown,
+                            currentCount = null,
+                            delta = 0L,
+                            direction = ChangeDirection.ERROR,
+                            rawCounterText = reading.rawCounterText,
+                            extractionSource = reading.extractionSource,
+                            errorMessage = zeroReason,
+                        )
+                    )
+                    return CheckOutcome(
+                        direction = ChangeDirection.ERROR,
+                        currentCount = validLastKnown,
+                        previousCount = validLastKnown,
+                        delta = 0L,
+                        rawText = reading.rawCounterText,
+                        errorMessage = zeroReason,
+                        counterTitle = target.title,
+                        minAlertDelta = target.effectiveMinAlertDelta,
+                    )
+                }
+                val prev = validLastKnown
                 val direction = when {
                     prev == null -> ChangeDirection.BASELINE
                     reading.totalCount > prev -> ChangeDirection.INCREASED
@@ -626,7 +655,15 @@ class MonitorRepository(
         val prefs = preferencesFlow.first()
         val active = countersFlow.first().firstOrNull { it.key == prefs.activeCounterKey }
             ?: return@withLock
-        val prev = active.stats.lastKnownCount
+        if (totalCount <= 0L) {
+            settingsStore.recordCheckFailure(
+                counterKey = active.key,
+                errorMessage = "قراءة غير صالحة (0) — يُرجح خطأ مؤقت في خادم فودافون",
+                timestampMs = System.currentTimeMillis(),
+            )
+            return@withLock
+        }
+        val prev = active.stats.lastKnownCount?.takeIf { it > 0L }
         val direction = when {
             prev == null -> ChangeDirection.BASELINE
             totalCount > prev -> ChangeDirection.INCREASED

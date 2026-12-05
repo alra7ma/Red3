@@ -13,7 +13,6 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.model.MonitorTarget
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -44,7 +43,6 @@ data class VipNumbersUiState(
     val archivedRuns: List<VipArchivedRun> = emptyList(),
     val activeRunId: String? = null,
     val isAnalyzing: Boolean = false,
-    val aiState: AiAnalystUiState = AiAnalystUiState.Idle,
     val vaultEntries: List<VipVaultEntry> = emptyList(),
     val webReloadToken: Int = 0,
 )
@@ -58,7 +56,6 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     private val appContext = application.applicationContext
-    private val aiRepository = VipAiAnalystRepository()
     private val vaultStore = VipVaultStore(appContext)
     private val archiveStore: VipRunArchiveStore =
         (application as? com.example.RedCounterApp)?.container?.vipRunArchiveStore
@@ -68,7 +65,6 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
     val uiState: StateFlow<VipNumbersUiState> = _uiState.asStateFlow()
 
     private var activeWebView: WebView? = null
-    private var aiJob: Job? = null
     private var pendingAutoStartAfterPageLoad: Boolean = false
     private var lastAutoStartedLaunchUrl: String? = null
 
@@ -275,7 +271,7 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
         val clamped = percent.coerceIn(0, 100)
         updatePageLoadPercent(clamped)
         if (pendingAutoStartAfterPageLoad &&
-            clamped >= 80 &&
+            clamped >= 95 &&
             currentUrl != null &&
             currentUrl != "about:blank" &&
             currentUrl.startsWith("https://")
@@ -368,7 +364,7 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
             }
             return
         }
-        val minReadyPercent = if (allowEarlyDomStart) 80 else 99
+        val minReadyPercent = if (allowEarlyDomStart) 95 else 99
         if (_uiState.value.pageLoadPercent in 1 until minReadyPercent) {
             pendingAutoStartAfterPageLoad = true
             _uiState.update {
@@ -447,28 +443,6 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
                 }
             }
         }
-    }
-
-    fun askAiAnalyst(question: String) {
-        val trimmed = question.trim()
-        if (trimmed.isBlank()) return
-        val analysis = _uiState.value.analysisResult
-        aiJob?.cancel()
-        aiJob = viewModelScope.launch {
-            _uiState.update { it.copy(aiState = AiAnalystUiState.Loading) }
-            aiRepository.streamAnalysis(
-                userQuestion = trimmed,
-                analysisResult = analysis,
-                onState = { newState ->
-                    _uiState.update { it.copy(aiState = newState) }
-                },
-            )
-        }
-    }
-
-    fun clearAiResult() {
-        aiJob?.cancel()
-        _uiState.update { it.copy(aiState = AiAnalystUiState.Idle) }
     }
 
     fun toggleVaultItem(item: AnalyzedNumber, onToggled: (Boolean) -> Unit = {}) {

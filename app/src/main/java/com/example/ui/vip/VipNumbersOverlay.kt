@@ -34,7 +34,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ListAlt
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Analytics
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material3.Badge
@@ -505,17 +504,6 @@ fun VipNumbersOverlay(
                                         coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
                                     },
                                 )
-
-                                VipTab.AI_ANALYST -> AiAnalystTabScreen(
-                                    analysisResult = uiState.analysisResult,
-                                    aiState = uiState.aiState,
-                                    onAskQuestion = vipViewModel::askAiAnalyst,
-                                    onClearAi = vipViewModel::clearAiResult,
-                                    onReserveNumber = onReserveNumber,
-                                    onCopied = { msg ->
-                                        coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
-                                    },
-                                )
                             }
                         }
                     }
@@ -530,5 +518,4 @@ private fun VipTab.iconVector() = when (this) {
     VipTab.REGISTRY -> Icons.AutoMirrored.Filled.ListAlt
     VipTab.VAULT -> Icons.Filled.Bookmarks
     VipTab.STATS -> Icons.Filled.Analytics
-    VipTab.AI_ANALYST -> Icons.Filled.AutoAwesome
 }

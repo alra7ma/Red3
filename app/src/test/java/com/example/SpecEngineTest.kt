@@ -181,7 +181,11 @@ class SpecEngineTest {
     fun extractionScriptUsesSingleModeAnd10ScrollStagnationLimit() {
         assertEquals(listOf(ExtractionMode.BATCH28_UPWARD_SCROLL), ExtractionMode.entries)
         assertEquals(10, VipBatchScrollScript.STAGNANT_SCROLL_LIMIT)
+        assertEquals(3_000L, VipBatchScrollScript.PRE_SCROLL_DELAY_MS)
+        assertEquals(listOf("EXTRACT", "REGISTRY", "VAULT", "STATS"), com.example.vip.VipTab.entries.map { it.name })
         val js = VipBatchScrollScript.buildBatch28ScrollJs(targetCount = 140L)
+        assertTrue(js.contains("var preScrollDelayMs = 3000;"))
+        assertTrue(js.contains("waitBeforeScrollDelay(preScrollDelayMs)"))
         assertTrue(js.contains("__scrollOverNumbersUpward"))
         assertTrue(js.contains("findScrollableTargets"))
         assertTrue(js.contains("MutationObserver"))

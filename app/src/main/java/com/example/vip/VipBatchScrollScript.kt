@@ -13,6 +13,7 @@ enum class ExtractionMode(
 object VipBatchScrollScript {
     const val BATCH_SIZE = 28
     const val STAGNANT_SCROLL_LIMIT = 10
+    const val PRE_SCROLL_DELAY_MS = 3_000L
 
     fun buildCountParagraphsJs(): String = """
         (function() {
@@ -43,8 +44,10 @@ object VipBatchScrollScript {
     fun buildBatch28ScrollJs(
         targetCount: Long? = null,
         liteMode: Boolean = false,
+        preScrollDelayMs: Long = PRE_SCROLL_DELAY_MS,
     ): String {
         val normalizedTarget = targetCount?.takeIf { it > 0L } ?: 0L
+        val normalizedPreDelay = preScrollDelayMs.coerceAtLeast(0L)
         val liteFlag = if (liteMode) "true" else "false"
         return """
         (function() {
@@ -52,6 +55,7 @@ object VipBatchScrollScript {
             window.__vipBatchRunning = true;
             window.__vipStopRequested = false;
             window.__vipTargetCount = $normalizedTarget;
+            var preScrollDelayMs = $normalizedPreDelay;
             var isLiteMode = $liteFlag;
             if (typeof window.__vipInFlightRequests !== 'number') {
                 window.__vipInFlightRequests = 0;
@@ -439,26 +443,64 @@ object VipBatchScrollScript {
                 return { targets: targets, moved: moved };
             }
 
+            async function waitBeforeScrollDelay(totalMs) {
+                if (totalMs <= 0) return;
+                var startedAt = Date.now();
+                var lastSec = -1;
+                while (!window.__vipStopRequested) {
+                    var elapsed = Date.now() - startedAt;
+                    var remaining = totalMs - elapsed;
+                    if (remaining <= 0) break;
+                    var remSec = Math.ceil(remaining / 1000);
+                    if (remSec !== lastSec && bridge && bridge.onProgress) {
+                        lastSec = remSec;
+                        bridge.onProgress(
+                            1,
+                            0,
+                            0,
+                            uniqueNumbers.size,
+                            document.getElementsByTagName('p').length,
+                            'جاري تجهيز الصفحة قبل السحب (' + remSec + ' ث)…'
+                        );
+                    }
+                    await new Promise(function(resolve) {
+                        var done = false;
+                        var timer = setTimeout(finish, Math.min(200, remaining));
+                        var prevWake = wakeResolver;
+                        function finish() {
+                            if (done) return;
+                            done = true;
+                            clearTimeout(timer);
+                            if (wakeResolver === finish) {
+                                wakeResolver = prevWake || null;
+                            }
+                            resolve();
+                        }
+                        wakeResolver = finish;
+                    });
+                }
+            }
+
             async function waitForInitialNumbers() {
-                for (var attempt = 0; attempt < 240; attempt++) {
+                for (var attempt = 0; attempt < 300; attempt++) {
                     if (window.__vipStopRequested || hasReachedTarget()) return;
                     injectFastStyle();
                     collectParagraphs(false);
                     if (uniqueNumbers.size > 0 || hasReachedTarget()) return;
-                    if (attempt === 1 || attempt === 4 || attempt === 9 || attempt === 18) {
+                    if (attempt === 0 || attempt === 3 || attempt === 10 || attempt === 22 || attempt === 40) {
                         __scrollOverNumbersUpward();
                     }
-                    if (attempt % 20 === 0 && bridge && bridge.onProgress) {
+                    if (attempt % 15 === 0 && bridge && bridge.onProgress) {
                         bridge.onProgress(
                             1,
                             0,
                             0,
                             0,
                             lastParagraphCount,
-                            'جاري تهيئة القائمة…'
+                            'جاري التمرير وتهيئة القائمة…'
                         );
                     }
-                    await sleepOrWake(14);
+                    await sleepOrWake(30);
                 }
             }
 
@@ -609,6 +651,12 @@ object VipBatchScrollScript {
                         observer.observe(document.body, { childList: true, subtree: true });
                     }
 
+                    await waitBeforeScrollDelay(preScrollDelayMs);
+                    if (window.__vipStopRequested) {
+                        finishOnce(buildSuccessOrStopReason(true));
+                        return;
+                    }
+                    __scrollOverNumbersUpward();
                     await waitForInitialNumbers();
                     if (window.__vipStopRequested) {
                         finishOnce(buildSuccessOrStopReason(true));

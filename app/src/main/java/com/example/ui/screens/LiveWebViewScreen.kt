@@ -185,16 +185,17 @@ fun LiveWebViewScreen(
                                 source == "LIVE_CHANGING_COUNTER" ||
                                 source == "LIVE_CLOCK_COUNTER",
                         )
-                        val isFirstDetection = detectedCount == null && count != null
-                        detectedCount = count
-                        if (count != null) {
+                        val validCount = count?.takeIf { it > 0L }
+                        val isFirstDetection = detectedCount == null && validCount != null
+                        if (validCount != null) {
+                            detectedCount = validCount
                             val now = System.currentTimeMillis()
-                            val changedSinceSync = lastSyncedCount != count
+                            val changedSinceSync = lastSyncedCount != validCount
                             val syncThrottleElapsed = now - lastSyncAtMs >= 10_000L
                             if (forceSyncReading || isFirstDetection || (changedSinceSync && syncThrottleElapsed)) {
-                                lastSyncedCount = count
+                                lastSyncedCount = validCount
                                 lastSyncAtMs = now
-                                onLiveReadingDetected(count, text, source)
+                                onLiveReadingDetected(validCount, text, source)
                             }
                         }
                         if (highlightElement && selector.isNotBlank() && webViewAlive) {

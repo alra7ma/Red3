@@ -225,7 +225,6 @@ enum class VipTab(val arabicTitle: String) {
     REGISTRY("السجل"),
     VAULT("الخزنة"),
     STATS("الإحصاءات"),
-    AI_ANALYST("المحلل"),
 }
 
 data class RegistryRuleBucket(
