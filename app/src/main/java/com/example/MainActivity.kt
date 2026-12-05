@@ -172,6 +172,9 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_OPEN_VIP_PRESET = "extra_open_vip_preset"
         const val EXTRA_AUTO_START_VIP = "extra_auto_start_vip"
         const val EXTRA_VIP_TARGET_COUNT = "extra_vip_target_count"
+        const val EXTRA_OPEN_TAB = "extra_open_tab"
+        const val EXTRA_OPEN_TURBO_URL = "extra_open_turbo_url"
+        const val EXTRA_OPEN_TURBO_TITLE = "extra_open_turbo_title"
 
         const val ACTION_SHORTCUT_VIP_RED = "com.example.action.SHORTCUT_VIP_RED"
         const val ACTION_SHORTCUT_VIP_FLEX = "com.example.action.SHORTCUT_VIP_FLEX"
@@ -181,6 +184,7 @@ class MainActivity : ComponentActivity() {
     private val pendingTurboLaunch = MutableStateFlow<TurboCheckoutLaunch?>(null)
     private val pendingVipLaunch = MutableStateFlow<VipNumbersLaunch?>(null)
     private val pendingShortcutTurboActive = MutableStateFlow(false)
+    private val pendingRequestedTab = MutableStateFlow<AppTab?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -188,6 +192,7 @@ class MainActivity : ComponentActivity() {
         handleSniperActionIntent(intent)
         handleVipLaunchIntent(intent)
         handleShortcutIntent(intent)
+        handleFloatingOverlayExtras(intent)
         setContent {
             val viewModel: MonitorViewModel = viewModel()
             val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -216,6 +221,8 @@ class MainActivity : ComponentActivity() {
                         onClearPendingVipLaunch = { pendingVipLaunch.value = null },
                         pendingShortcutTurboActive = pendingShortcutTurboActive,
                         onClearPendingShortcutTurbo = { pendingShortcutTurboActive.value = false },
+                        pendingRequestedTab = pendingRequestedTab,
+                        onClearPendingRequestedTab = { pendingRequestedTab.value = null },
                     )
                 }
             }
@@ -228,6 +235,7 @@ class MainActivity : ComponentActivity() {
         handleSniperActionIntent(intent)
         handleVipLaunchIntent(intent)
         handleShortcutIntent(intent)
+        handleFloatingOverlayExtras(intent)
     }
 
     private fun handleShortcutIntent(incoming: Intent?) {
@@ -299,6 +307,25 @@ class MainActivity : ComponentActivity() {
             pendingTurboLaunch.value = TurboCheckoutLaunch(url = urlToOpen, title = counterTitle)
         }
     }
+
+    private fun handleFloatingOverlayExtras(incoming: Intent?) {
+        if (incoming == null) return
+        val tabName = incoming.getStringExtra(EXTRA_OPEN_TAB)
+        if (!tabName.isNullOrBlank()) {
+            incoming.removeExtra(EXTRA_OPEN_TAB)
+            runCatching { AppTab.valueOf(tabName) }.getOrNull()?.let { tab ->
+                pendingRequestedTab.value = tab
+            }
+        }
+        val turboUrl = incoming.getStringExtra(EXTRA_OPEN_TURBO_URL)
+        if (!turboUrl.isNullOrBlank()) {
+            val turboTitle = incoming.getStringExtra(EXTRA_OPEN_TURBO_TITLE)
+                ?.takeIf { it.isNotBlank() } ?: "العداد المراقب"
+            incoming.removeExtra(EXTRA_OPEN_TURBO_URL)
+            incoming.removeExtra(EXTRA_OPEN_TURBO_TITLE)
+            pendingTurboLaunch.value = TurboCheckoutLaunch(url = turboUrl, title = turboTitle)
+        }
+    }
 }
 
 @SuppressLint("BatteryLife")
@@ -312,6 +339,8 @@ fun RedCounterMonitorRoot(
     onClearPendingVipLaunch: () -> Unit = {},
     pendingShortcutTurboActive: MutableStateFlow<Boolean>? = null,
     onClearPendingShortcutTurbo: () -> Unit = {},
+    pendingRequestedTab: MutableStateFlow<AppTab?>? = null,
+    onClearPendingRequestedTab: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -320,6 +349,7 @@ fun RedCounterMonitorRoot(
     val snackbarHostState = remember { SnackbarHostState() }
     var currentTab by rememberSaveable { mutableStateOf(AppTab.DASHBOARD) }
     var autoEnablePickerForCustom by rememberSaveable { mutableStateOf(false) }
+    var isLivePageFullscreen by rememberSaveable { mutableStateOf(false) }
     var dashboardSniperCounter by remember { mutableStateOf<CounterProfile?>(null) }
     var pendingOverlayEnableAfterGrant by remember { mutableStateOf(false) }
     var activeTurboCheckout by remember { mutableStateOf<TurboCheckoutLaunch?>(null) }
@@ -359,6 +389,16 @@ fun RedCounterMonitorRoot(
                     title = state.prefs.activeCounterName,
                 )
                 onClearPendingShortcutTurbo()
+            }
+        }
+    }
+
+    if (pendingRequestedTab != null) {
+        val requestedTab by pendingRequestedTab.collectAsStateWithLifecycle()
+        LaunchedEffect(requestedTab) {
+            requestedTab?.let { tab ->
+                currentTab = tab
+                onClearPendingRequestedTab()
             }
         }
     }
@@ -551,7 +591,7 @@ fun RedCounterMonitorRoot(
         }
     }
 
-    // 3-Step First-Launch Onboarding
+    // 6-Step Detailed First-Launch Onboarding
     if (!state.prefs.hasCompletedOnboarding) {
         OnboardingDialog(onFinish = viewModel::completeOnboarding)
     }
@@ -644,7 +684,19 @@ fun RedCounterMonitorRoot(
         )
     }
 
-    BackHandler(enabled = currentTab != AppTab.DASHBOARD) {
+    LaunchedEffect(currentTab) {
+        if (currentTab != AppTab.LIVE_PAGE && isLivePageFullscreen) {
+            isLivePageFullscreen = false
+        }
+    }
+
+    val isLiveFullscreenActive = currentTab == AppTab.LIVE_PAGE && isLivePageFullscreen
+
+    BackHandler(enabled = isLiveFullscreenActive) {
+        isLivePageFullscreen = false
+    }
+
+    BackHandler(enabled = currentTab != AppTab.DASHBOARD && !isLiveFullscreenActive) {
         currentTab = AppTab.DASHBOARD
     }
 
@@ -656,6 +708,7 @@ fun RedCounterMonitorRoot(
             contentWindowInsets = WindowInsets.safeDrawing,
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             topBar = {
+                if (!isLiveFullscreenActive) {
                 val topBarTitle = when (state.prefs.monitorPreset) {
                     MonitorPreset.VODAFONE_RED -> "عداد أرقام ريد"
                     MonitorPreset.VODAFONE_FLEX -> "عداد أرقام فليكس"
@@ -672,7 +725,13 @@ fun RedCounterMonitorRoot(
                                 modifier = Modifier
                                     .size(9.dp)
                                     .clip(CircleShape)
-                                    .background(if (isLive) SignalEmerald else activeAccent),
+                                    .background(
+                                        when {
+                                            state.runtime.isPausedNoInternet -> com.example.ui.theme.SignalAmber
+                                            isLive -> SignalEmerald
+                                            else -> activeAccent
+                                        }
+                                    ),
                             )
                             Text(
                                 text = topBarTitle,
@@ -687,9 +746,10 @@ fun RedCounterMonitorRoot(
                         containerColor = MaterialTheme.colorScheme.background,
                     ),
                 )
+                }
             },
             bottomBar = {
-                if (!useRail) {
+                if (!useRail && !isLiveFullscreenActive) {
                     NavigationBar {
                         AppTab.entries.forEach { tab ->
                             val selected = currentTab == tab
@@ -715,7 +775,7 @@ fun RedCounterMonitorRoot(
                     .fillMaxSize()
                     .padding(innerPadding),
             ) {
-                if (useRail) {
+                if (useRail && !isLiveFullscreenActive) {
                     NavigationRail(modifier = Modifier.fillMaxHeight()) {
                         AppTab.entries.forEach { tab ->
                             val selected = currentTab == tab
@@ -809,6 +869,7 @@ fun RedCounterMonitorRoot(
                                 onOpenSettingsTab = { currentTab = AppTab.SETTINGS },
                                 onOpenLivePickerTab = { currentTab = AppTab.LIVE_PAGE },
                                 onOpenHistoryTab = { currentTab = AppTab.HISTORY },
+                                onDeleteSnapshot = viewModel::deleteSnapshot,
                             )
 
                             AppTab.LIVE_PAGE -> LiveWebViewScreen(
@@ -816,6 +877,8 @@ fun RedCounterMonitorRoot(
                                 targetUrl = state.prefs.effectiveTargetUrl,
                                 customCssSelector = state.prefs.effectiveCssSelector,
                                 autoEnablePickerOnLoad = autoEnablePickerForCustom,
+                                isFullscreen = isLivePageFullscreen,
+                                onToggleFullscreen = { isLivePageFullscreen = !isLivePageFullscreen },
                                 onAutoPickerConsumed = { autoEnablePickerForCustom = false },
                                 onLiveReadingDetected = viewModel::onLivePageReading,
                                 onElementPicked = viewModel::onCustomElementPicked,
@@ -827,6 +890,7 @@ fun RedCounterMonitorRoot(
                                 counters = state.counters,
                                 activeCounterKey = state.prefs.activeCounterKey,
                                 onClearHistory = viewModel::clearHistoryByCounterKey,
+                                onDeleteSnapshot = viewModel::deleteSnapshot,
                             )
 
                             AppTab.SETTINGS -> SettingsScreen(
@@ -859,6 +923,7 @@ fun RedCounterMonitorRoot(
                                 onRequestIgnoreBatteryOptimizations = ::openBatteryExemptionSettings,
                                 onRequestUnrestrictedData = ::openUnrestrictedDataSettings,
                                 onFloatingOverlayChange = viewModel::setFloatingOverlayEnabled,
+                                onFloatingOverlayConfigChange = viewModel::updateFloatingOverlayConfig,
                                 onRequestOverlayPermission = ::requestOverlayPermission,
                                 onTestAlert = viewModel::triggerTestAlert,
                                 onParallelMonitoringChange = viewModel::setParallelMonitoringEnabled,

@@ -17,6 +17,8 @@ import com.example.model.CheckoutAutofillProfile
 import com.example.model.CounterCategory
 import com.example.model.CounterConfig
 import com.example.model.CounterStats
+import com.example.model.FloatingOverlayConfig
+import com.example.model.FloatingTapAction
 import com.example.model.MonitorPreferences
 import com.example.model.MonitorPreset
 import com.example.model.MonitorTarget
@@ -53,6 +55,7 @@ class SettingsDataStore(private val context: Context) {
         val QUIET_PENDING_EVENTS_JSON = stringPreferencesKey("quiet_pending_events_json")
         val LAST_MORNING_SUMMARY_DATE = stringPreferencesKey("last_morning_summary_date")
         val FLOATING_OVERLAY_ENABLED = booleanPreferencesKey("floating_overlay_enabled")
+        val FLOATING_OVERLAY_CONFIG_JSON = stringPreferencesKey("floating_overlay_config_json")
         val SNIPER_RULES_JSON = stringPreferencesKey("sniper_rules_json")
         val COUNTER_CONFIGS_JSON = stringPreferencesKey("counter_configs_json")
         val CHECKOUT_PROFILE_JSON = stringPreferencesKey("checkout_profile_json")
@@ -151,6 +154,7 @@ class SettingsDataStore(private val context: Context) {
             quietEndMinutes = prefs[Keys.QUIET_END_MINUTES] ?: (8 * 60),
             morningSummaryEnabled = prefs[Keys.MORNING_SUMMARY_ENABLED] ?: true,
             floatingOverlayEnabled = prefs[Keys.FLOATING_OVERLAY_ENABLED] ?: false,
+            floatingOverlayConfig = readFloatingOverlayConfig(prefs),
             checkoutProfile = activeCheckoutProfile,
             checkoutProfiles = checkoutProfiles,
             activeCheckoutProfileId = activeCheckoutId,
@@ -284,7 +288,11 @@ class SettingsDataStore(private val context: Context) {
     }
 
     suspend fun updateIntervalSeconds(seconds: Int) {
-        context.monitorDataStore.edit { it[Keys.INTERVAL_SECONDS] = seconds.coerceAtLeast(15) }
+        val clamped = seconds.coerceIn(
+            com.example.util.IntervalDurationHelper.MIN_INTERVAL_SECONDS,
+            com.example.util.IntervalDurationHelper.MAX_INTERVAL_SECONDS,
+        )
+        context.monitorDataStore.edit { it[Keys.INTERVAL_SECONDS] = clamped }
     }
 
     suspend fun updateCustomCssSelector(selector: String) {
@@ -375,6 +383,23 @@ class SettingsDataStore(private val context: Context) {
         return result
     }
 
+    suspend fun removeQuietAlertEvent(counterKey: String, timestampMs: Long) {
+        context.monitorDataStore.edit { prefs ->
+            val current = parseQuietEvents(prefs[Keys.QUIET_PENDING_EVENTS_JSON].orEmpty())
+            if (current.isEmpty()) return@edit
+            val filtered = current.filterNot {
+                it.counterKey == counterKey && it.timestampMs == timestampMs
+            }
+            if (filtered.size != current.size) {
+                if (filtered.isEmpty()) {
+                    prefs.remove(Keys.QUIET_PENDING_EVENTS_JSON)
+                } else {
+                    prefs[Keys.QUIET_PENDING_EVENTS_JSON] = serializeQuietEvents(filtered)
+                }
+            }
+        }
+    }
+
     fun getLastMorningSummaryDateKey(prefs: Preferences): String =
         prefs[Keys.LAST_MORNING_SUMMARY_DATE].orEmpty()
 
@@ -385,6 +410,52 @@ class SettingsDataStore(private val context: Context) {
     suspend fun setFloatingOverlayEnabled(enabled: Boolean) {
         context.monitorDataStore.edit { it[Keys.FLOATING_OVERLAY_ENABLED] = enabled }
     }
+
+    suspend fun setFloatingOverlayConfig(config: FloatingOverlayConfig) {
+        context.monitorDataStore.edit {
+            it[Keys.FLOATING_OVERLAY_CONFIG_JSON] = serializeFloatingOverlayConfig(config)
+        }
+    }
+
+    private fun readFloatingOverlayConfig(prefs: Preferences): FloatingOverlayConfig {
+        val raw = prefs[Keys.FLOATING_OVERLAY_CONFIG_JSON].orEmpty()
+        if (raw.isBlank()) return FloatingOverlayConfig()
+        return runCatching {
+            val obj = JSONObject(raw)
+            FloatingOverlayConfig(
+                pinnedCounterKey = obj.optString("pinnedCounterKey", ""),
+                showStatusDot = obj.optBoolean("showStatusDot", true),
+                showCounterName = obj.optBoolean("showCounterName", true),
+                showCountValue = obj.optBoolean("showCountValue", true),
+                showDeltaChip = obj.optBoolean("showDeltaChip", true),
+                showVipButton = obj.optBoolean("showVipButton", true),
+                showRefreshButton = obj.optBoolean("showRefreshButton", true),
+                showMonitorToggleButton = obj.optBoolean("showMonitorToggleButton", false),
+                showTurboCheckoutButton = obj.optBoolean("showTurboCheckoutButton", false),
+                showCloseButton = obj.optBoolean("showCloseButton", true),
+                primaryTapAction = runCatching {
+                    FloatingTapAction.valueOf(
+                        obj.optString("primaryTapAction", FloatingTapAction.OPEN_APP.name)
+                    )
+                }.getOrDefault(FloatingTapAction.OPEN_APP),
+            )
+        }.getOrDefault(FloatingOverlayConfig())
+    }
+
+    private fun serializeFloatingOverlayConfig(config: FloatingOverlayConfig): String =
+        JSONObject().apply {
+            put("pinnedCounterKey", config.pinnedCounterKey)
+            put("showStatusDot", config.showStatusDot)
+            put("showCounterName", config.showCounterName)
+            put("showCountValue", config.showCountValue)
+            put("showDeltaChip", config.showDeltaChip)
+            put("showVipButton", config.showVipButton)
+            put("showRefreshButton", config.showRefreshButton)
+            put("showMonitorToggleButton", config.showMonitorToggleButton)
+            put("showTurboCheckoutButton", config.showTurboCheckoutButton)
+            put("showCloseButton", config.showCloseButton)
+            put("primaryTapAction", config.primaryTapAction.name)
+        }.toString()
 
     fun readCheckoutProfiles(prefs: Preferences): List<CheckoutAutofillProfile> {
         val rawArr = prefs[Keys.CHECKOUT_PROFILES_JSON].orEmpty()
@@ -609,7 +680,9 @@ class SettingsDataStore(private val context: Context) {
                     val key = keys.next()
                     val c = obj.optJSONObject(key) ?: continue
                     val intervalOverride = if (c.has("intervalSecondsOverride")) {
-                        c.optInt("intervalSecondsOverride").takeIf { it >= 15 }
+                        c.optInt("intervalSecondsOverride").takeIf {
+                            it in com.example.util.IntervalDurationHelper.MIN_INTERVAL_SECONDS..com.example.util.IntervalDurationHelper.MAX_INTERVAL_SECONDS
+                        }
                     } else null
                     val minDelta = if (c.has("minAlertDelta")) {
                         c.optLong("minAlertDelta").takeIf { it >= 1L }
@@ -680,7 +753,10 @@ class SettingsDataStore(private val context: Context) {
 
     suspend fun applyRestoredSettings(payload: LocalBackupPayload) {
         context.monitorDataStore.edit { prefs ->
-            prefs[Keys.INTERVAL_SECONDS] = payload.intervalSeconds.coerceAtLeast(15)
+            prefs[Keys.INTERVAL_SECONDS] = payload.intervalSeconds.coerceIn(
+                com.example.util.IntervalDurationHelper.MIN_INTERVAL_SECONDS,
+                com.example.util.IntervalDurationHelper.MAX_INTERVAL_SECONDS,
+            )
             prefs[Keys.PARALLEL_MONITORING] = payload.parallelMonitoringEnabled
             prefs[Keys.PARALLEL_RED_ENABLED] = payload.parallelRedEnabled
             prefs[Keys.PARALLEL_FLEX_ENABLED] = payload.parallelFlexEnabled
@@ -699,6 +775,8 @@ class SettingsDataStore(private val context: Context) {
             prefs[Keys.THEME_MODE] = payload.themeMode.name
             prefs[Keys.THEME_PALETTE] = payload.themePalette.name
             prefs[Keys.AUTO_VIP_SNAPSHOT_ON_DROP] = payload.autoVipSnapshotOnDropEnabled
+            prefs[Keys.FLOATING_OVERLAY_CONFIG_JSON] =
+                serializeFloatingOverlayConfig(payload.floatingOverlayConfig)
 
             val mergedRules = readSniperRules(prefs).toMutableMap()
             mergedRules.putAll(payload.sniperRules)
@@ -863,21 +941,37 @@ class SettingsDataStore(private val context: Context) {
 
     suspend fun restoreCounterStats(counterKey: String, stats: CounterStats) {
         context.monitorDataStore.edit { prefs ->
-            stats.lastKnownCount?.let { prefs[longCountStatKey(counterKey, "last_known_count")] = it }
-            stats.previousCount?.let { prefs[longCountStatKey(counterKey, "previous_count")] = it }
-            prefs[longCountStatKey(counterKey, "last_delta")] = stats.lastDelta
-            prefs[stringStatKey(counterKey, "last_direction")] = stats.lastDirection.name
-            prefs[stringStatKey(counterKey, "last_raw_text")] = stats.lastRawText
-            prefs[stringStatKey(counterKey, "last_source")] = stats.lastExtractionSource
-            stats.lastCheckTimestampMs?.let { prefs[longStatKey(counterKey, "last_check_ms")] = it }
-            stats.lastAlertTimestampMs?.let { prefs[longStatKey(counterKey, "last_alert_ms")] = it }
-            stats.lastErrorMessage?.let { prefs[stringStatKey(counterKey, "last_error")] = it }
-            prefs[intStatKey(counterKey, "total_checks")] = stats.totalChecksCount
-            prefs[intStatKey(counterKey, "increase_alerts")] = stats.increaseAlertsCount
-            prefs[intStatKey(counterKey, "decrease_events")] = stats.decreaseEventsCount
-            stats.minObservedCount?.let { prefs[longCountStatKey(counterKey, "min_observed")] = it }
-            stats.maxObservedCount?.let { prefs[longCountStatKey(counterKey, "max_observed")] = it }
+            writeCounterStats(prefs, counterKey, stats)
         }
+    }
+
+    suspend fun replaceCounterStats(counterKey: String, stats: CounterStats) {
+        context.monitorDataStore.edit { prefs ->
+            clearCounterStats(prefs, counterKey)
+            writeCounterStats(prefs, counterKey, stats)
+        }
+    }
+
+    private fun writeCounterStats(
+        prefs: MutablePreferences,
+        counterKey: String,
+        stats: CounterStats,
+    ) {
+        stats.lastKnownCount?.let { prefs[longCountStatKey(counterKey, "last_known_count")] = it }
+        stats.previousCount?.let { prefs[longCountStatKey(counterKey, "previous_count")] = it }
+        prefs[longCountStatKey(counterKey, "last_delta")] = stats.lastDelta
+        prefs[stringStatKey(counterKey, "last_direction")] = stats.lastDirection.name
+        prefs[stringStatKey(counterKey, "last_raw_text")] = stats.lastRawText
+        prefs[stringStatKey(counterKey, "last_source")] = stats.lastExtractionSource
+        stats.lastCheckTimestampMs?.let { prefs[longStatKey(counterKey, "last_check_ms")] = it }
+        stats.lastChangedTimestampMs?.let { prefs[longStatKey(counterKey, "last_changed_ms")] = it }
+        stats.lastAlertTimestampMs?.let { prefs[longStatKey(counterKey, "last_alert_ms")] = it }
+        stats.lastErrorMessage?.let { prefs[stringStatKey(counterKey, "last_error")] = it }
+        prefs[intStatKey(counterKey, "total_checks")] = stats.totalChecksCount
+        prefs[intStatKey(counterKey, "increase_alerts")] = stats.increaseAlertsCount
+        prefs[intStatKey(counterKey, "decrease_events")] = stats.decreaseEventsCount
+        stats.minObservedCount?.let { prefs[longCountStatKey(counterKey, "min_observed")] = it }
+        stats.maxObservedCount?.let { prefs[longCountStatKey(counterKey, "max_observed")] = it }
     }
 
     private fun clearCounterStats(prefs: MutablePreferences, counterKey: String) {

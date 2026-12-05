@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
 import android.net.Network
+import android.net.NetworkCapabilities
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.IBinder
@@ -24,6 +25,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -36,6 +38,18 @@ class RedMonitorService : Service() {
         const val ACTION_SYNC_NOTIFICATION = "com.example.action.SYNC_NOTIFICATION"
         private const val EXTRA_USE_FOREGROUND = "extra_use_foreground"
         private const val WATCHDOG_REQUEST_CODE = 404
+
+        fun hasActiveNetwork(context: Context): Boolean {
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                ?: return true
+            val network = cm.activeNetwork ?: return false
+            val caps = cm.getNetworkCapabilities(network) ?: return false
+            val hasTransport = caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) ||
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) ||
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+            return hasTransport && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        }
 
         fun start(context: Context, showPersistentNotification: Boolean = true) {
             val intent = Intent(context, RedMonitorService::class.java).apply {
@@ -130,7 +144,9 @@ class RedMonitorService : Service() {
     private var keepRunning: Boolean = false
 
     @Volatile
-    private var wasNetworkUnavailable: Boolean = false
+    private var isPausedForNoInternet: Boolean = false
+
+    private val networkAvailableFlow = MutableStateFlow(true)
 
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
@@ -145,6 +161,7 @@ class RedMonitorService : Service() {
         repository = app.container.repository
         notificationHelper = app.container.notificationHelper
         notificationHelper.createChannels()
+        networkAvailableFlow.value = hasActiveNetwork(this)
         registerNetworkRecoveryCallback()
     }
 
@@ -157,20 +174,25 @@ class RedMonitorService : Service() {
             }
             ACTION_SYNC_NOTIFICATION -> {
                 keepRunning = true
+                val online = hasActiveNetwork(this)
+                networkAvailableFlow.value = online
+                isPausedForNoInternet = !online
+                repository.setPausedNoInternet(!online)
                 if (startedAsForeground) {
-                    ensureForegroundStarted()
+                    ensureForegroundStarted(isPausedNoInternet = !online)
                 }
-                acquireLocks()
+                if (online) acquireLocks() else releaseLocks()
                 serviceScope.launch {
                     val prefs = repository.preferencesFlow.first()
                     val effectiveInterval = repository.getEffectiveActiveIntervalSeconds()
                     if (prefs.showPersistentNotification) {
-                        ensureForegroundStarted()
+                        ensureForegroundStarted(isPausedNoInternet = isPausedForNoInternet)
                         notificationHelper.updateServiceStatusNotification(
                             currentCount = prefs.lastKnownCount,
                             lastCheckMs = prefs.lastCheckTimestampMs,
                             intervalSeconds = effectiveInterval,
-                            isCheckingNow = repository.runtimeState.value.isCheckingNow,
+                            isCheckingNow = !isPausedForNoInternet && repository.runtimeState.value.isCheckingNow,
+                            isPausedNoInternet = isPausedForNoInternet,
                         )
                     } else {
                         stopForeground(STOP_FOREGROUND_REMOVE)
@@ -183,15 +205,31 @@ class RedMonitorService : Service() {
             }
             ACTION_CHECK_NOW -> {
                 keepRunning = true
+                val online = hasActiveNetwork(this)
+                networkAvailableFlow.value = online
+                if (!online) {
+                    if (startedAsForeground) {
+                        ensureForegroundStarted(isPausedNoInternet = true)
+                    }
+                    serviceScope.launch { enterOfflinePauseState() }
+                    if (monitorLoopJob?.isActive != true) {
+                        startMonitoringLoop()
+                    }
+                    return START_STICKY
+                }
+                isPausedForNoInternet = false
+                repository.setPausedNoInternet(false)
                 if (startedAsForeground) {
-                    ensureForegroundStarted()
+                    ensureForegroundStarted(isPausedNoInternet = false)
                 }
                 acquireLocks()
                 if (monitorLoopJob?.isActive == true) {
                     serviceScope.launch {
                         runSingleCycleSafely(respectPerCounterIntervals = false)
-                        val delayMs = repository.computeNextLoopDelayMs()
-                        repository.updateNextCheckTimestamp(System.currentTimeMillis() + delayMs)
+                        if (!isPausedForNoInternet) {
+                            val delayMs = repository.computeNextLoopDelayMs()
+                            repository.updateNextCheckTimestamp(System.currentTimeMillis() + delayMs)
+                        }
                     }
                 } else {
                     startMonitoringLoop()
@@ -200,10 +238,13 @@ class RedMonitorService : Service() {
             else -> {
                 // Covers ACTION_START and null intent when OS restarts START_STICKY service
                 keepRunning = true
+                val online = hasActiveNetwork(this)
+                networkAvailableFlow.value = online
+                isPausedForNoInternet = !online
                 if (startedAsForeground) {
-                    ensureForegroundStarted()
+                    ensureForegroundStarted(isPausedNoInternet = !online)
                 }
-                acquireLocks()
+                if (online) acquireLocks() else releaseLocks()
                 startMonitoringLoop()
             }
         }
@@ -234,20 +275,66 @@ class RedMonitorService : Service() {
             val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
             val callback = object : ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: Network) {
-                    if (keepRunning && wasNetworkUnavailable) {
-                        wasNetworkUnavailable = false
-                        serviceScope.launch {
-                            runSingleCycleSafely(respectPerCounterIntervals = false)
-                        }
-                    }
+                    handleConnectivityTransition()
+                }
+
+                override fun onCapabilitiesChanged(
+                    network: Network,
+                    networkCapabilities: NetworkCapabilities,
+                ) {
+                    handleConnectivityTransition()
                 }
 
                 override fun onLost(network: Network) {
-                    wasNetworkUnavailable = true
+                    handleConnectivityTransition()
                 }
             }
             cm.registerDefaultNetworkCallback(callback)
             networkCallback = callback
+        }
+    }
+
+    private fun handleConnectivityTransition() {
+        if (!keepRunning) return
+        val online = hasActiveNetwork(this@RedMonitorService)
+        networkAvailableFlow.value = online
+        serviceScope.launch {
+            if (!keepRunning) return@launch
+            if (!online) {
+                if (!isPausedForNoInternet) {
+                    enterOfflinePauseState()
+                }
+            } else if (isPausedForNoInternet) {
+                isPausedForNoInternet = false
+                repository.setPausedNoInternet(false)
+                acquireLocks()
+                // Restart loop so monitoring resumes immediately without waiting for any leftover sleep
+                monitorLoopJob?.cancel()
+                monitorLoopJob = null
+                startMonitoringLoop()
+            }
+        }
+    }
+
+    private suspend fun enterOfflinePauseState() {
+        isPausedForNoInternet = true
+        networkAvailableFlow.value = false
+        repository.setPausedNoInternet(true)
+        releaseLocks()
+        val prefs = repository.preferencesFlow.first()
+        val interval = repository.getEffectiveActiveIntervalSeconds()
+        if (prefs.showPersistentNotification) {
+            ensureForegroundStarted(isPausedNoInternet = true)
+            notificationHelper.updateServiceStatusNotification(
+                currentCount = prefs.lastKnownCount,
+                lastCheckMs = prefs.lastCheckTimestampMs,
+                intervalSeconds = interval,
+                isCheckingNow = false,
+                isPausedNoInternet = true,
+            )
+        } else {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            notificationHelper.cancelServiceStatusNotification()
         }
     }
 
@@ -301,12 +388,13 @@ class RedMonitorService : Service() {
         }
     }
 
-    private fun ensureForegroundStarted() {
+    private fun ensureForegroundStarted(isPausedNoInternet: Boolean = false) {
         val notification = notificationHelper.buildServiceStatusNotification(
             currentCount = null,
             lastCheckMs = null,
             intervalSeconds = 60,
-            isCheckingNow = true,
+            isCheckingNow = !isPausedNoInternet,
+            isPausedNoInternet = isPausedNoInternet,
         )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(
@@ -326,8 +414,23 @@ class RedMonitorService : Service() {
         monitorLoopJob = serviceScope.launch {
             repository.setMonitoringEnabled(true)
             while (keepRunning) {
+                if (!hasActiveNetwork(this@RedMonitorService)) {
+                    enterOfflinePauseState()
+                    networkAvailableFlow.first { it }
+                    if (!keepRunning) break
+                    isPausedForNoInternet = false
+                    repository.setPausedNoInternet(false)
+                }
+
                 acquireLocks()
                 runSingleCycleSafely(respectPerCounterIntervals = true)
+
+                if (isPausedForNoInternet || !hasActiveNetwork(this@RedMonitorService)) {
+                    enterOfflinePauseState()
+                    networkAvailableFlow.first { it }
+                    continue
+                }
+
                 val delayMs = repository.computeNextLoopDelayMs()
                 val nextCheckAt = System.currentTimeMillis() + delayMs
                 repository.updateNextCheckTimestamp(nextCheckAt)
@@ -340,15 +443,21 @@ class RedMonitorService : Service() {
 
     private suspend fun runSingleCycleSafely(respectPerCounterIntervals: Boolean = false) {
         try {
+            if (!hasActiveNetwork(this)) {
+                enterOfflinePauseState()
+                return
+            }
+
             val prePrefs = repository.preferencesFlow.first()
             val preInterval = repository.getEffectiveActiveIntervalSeconds()
             if (prePrefs.showPersistentNotification) {
-                ensureForegroundStarted()
+                ensureForegroundStarted(isPausedNoInternet = false)
                 notificationHelper.updateServiceStatusNotification(
                     currentCount = prePrefs.lastKnownCount,
                     lastCheckMs = prePrefs.lastCheckTimestampMs,
                     intervalSeconds = preInterval,
                     isCheckingNow = true,
+                    isPausedNoInternet = false,
                 )
             } else {
                 stopForeground(STOP_FOREGROUND_REMOVE)
@@ -356,6 +465,11 @@ class RedMonitorService : Service() {
             }
 
             repository.performCounterCheck(respectPerCounterIntervals = respectPerCounterIntervals)
+
+            if (!hasActiveNetwork(this)) {
+                enterOfflinePauseState()
+                return
+            }
 
             val postPrefs = repository.preferencesFlow.first()
             val postInterval = repository.getEffectiveActiveIntervalSeconds()
@@ -365,6 +479,7 @@ class RedMonitorService : Service() {
                     lastCheckMs = postPrefs.lastCheckTimestampMs,
                     intervalSeconds = postInterval,
                     isCheckingNow = false,
+                    isPausedNoInternet = false,
                 )
             } else {
                 stopForeground(STOP_FOREGROUND_REMOVE)
@@ -373,18 +488,22 @@ class RedMonitorService : Service() {
         } catch (ce: CancellationException) {
             throw ce
         } catch (_: Throwable) {
-            // Keep monitoring loop alive across transient errors
+            if (!hasActiveNetwork(this)) {
+                runCatching { enterOfflinePauseState() }
+            }
         }
     }
 
     private fun stopMonitoring() {
         keepRunning = false
+        isPausedForNoInternet = false
         cancelWatchdog(applicationContext)
         unregisterNetworkRecoveryCallback()
         monitorLoopJob?.cancel()
         monitorLoopJob = null
         releaseLocks()
         serviceScope.launch {
+            repository.setPausedNoInternet(false)
             repository.setMonitoringEnabled(false)
             repository.setServiceRunning(false)
             stopForeground(STOP_FOREGROUND_REMOVE)

@@ -51,11 +51,14 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.model.AppThemeMode
 import com.example.model.AppThemePalette
+import com.example.model.CounterProfile
+import com.example.model.FloatingOverlayConfig
 import com.example.model.MonitorPreferences
 
 @Composable
 fun SettingsAppearanceSystemContent(
     prefs: MonitorPreferences,
+    counters: List<CounterProfile> = emptyList(),
     isIgnoringBatteryOptimizations: Boolean,
     isBackgroundDataUnrestricted: Boolean,
     hasOverlayPermission: Boolean,
@@ -64,6 +67,7 @@ fun SettingsAppearanceSystemContent(
     onRequestIgnoreBatteryOptimizations: () -> Unit,
     onRequestUnrestrictedData: () -> Unit,
     onFloatingOverlayChange: (Boolean) -> Unit,
+    onFloatingOverlayConfigChange: (FloatingOverlayConfig) -> Unit = {},
     onRequestOverlayPermission: () -> Unit,
     onReplayOnboarding: () -> Unit,
     onExportLocalBackup: () -> Unit,
@@ -256,6 +260,14 @@ fun SettingsAppearanceSystemContent(
             Text("منح إذن العائم")
         }
     }
+
+    FloatingOverlayCustomizerCard(
+        config = prefs.floatingOverlayConfig,
+        counters = counters,
+        activeCounterKey = prefs.activeCounterKey,
+        activeCounterName = prefs.activeCounterName,
+        onConfigChange = onFloatingOverlayConfigChange,
+    )
 
     Surface(
         shape = MaterialTheme.shapes.medium,

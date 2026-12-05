@@ -21,7 +21,7 @@ class ServiceWatchdogReceiver : BroadcastReceiver() {
             try {
                 val prefs = app.container.repository.preferencesFlow.first()
                 if (prefs.isMonitoringEnabled) {
-                    val delayMs = prefs.intervalSeconds.coerceAtLeast(15) * 1000L
+                    val delayMs = prefs.intervalSeconds.coerceAtLeast(1) * 1000L
                     if (prefs.showPersistentNotification) {
                         val started = runCatching {
                             RedMonitorService.start(app, showPersistentNotification = true)

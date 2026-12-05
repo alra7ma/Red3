@@ -26,6 +26,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.TouchApp
@@ -93,6 +95,8 @@ fun LiveWebViewScreen(
     targetUrl: String,
     customCssSelector: String,
     autoEnablePickerOnLoad: Boolean = false,
+    isFullscreen: Boolean = false,
+    onToggleFullscreen: () -> Unit = {},
     onAutoPickerConsumed: () -> Unit = {},
     onLiveReadingDetected: (totalCount: Long, rawText: String, source: String) -> Unit,
     onElementPicked: (cssSelector: String, text: String) -> Unit,
@@ -381,59 +385,83 @@ fun LiveWebViewScreen(
         }
     }
 
-    Column(modifier = modifier.fillMaxSize()) {
-        Surface(
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 2.dp,
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
+    Box(modifier = modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            if (!isFullscreen) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 2.dp,
                 ) {
-                    val modeLabel = when (monitorPreset) {
-                        MonitorPreset.VODAFONE_RED -> "فودافون ريد"
-                        MonitorPreset.VODAFONE_FLEX -> "فودافون فليكس"
-                        MonitorPreset.CUSTOM -> if (customCssSelector.isNotBlank()) {
-                            stringResource(R.string.mode_locked_label)
-                        } else {
-                            stringResource(R.string.mode_auto_label)
-                        }
-                    }
-                    Text(
-                        text = modeLabel,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (!isCustomMode || customCssSelector.isNotBlank()) SignalEmerald
-                        else MaterialTheme.colorScheme.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (isCustomMode && customCssSelector.isNotBlank()) {
-                        OutlinedButton(
-                            onClick = {
-                                onResetToAuto()
-                                detectedCount = null
-                                runInspectAndHighlight("")
-                            },
-                            modifier = Modifier.height(40.dp),
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.RestartAlt,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
+                            val modeLabel = when (monitorPreset) {
+                                MonitorPreset.VODAFONE_RED -> "فودافون ريد"
+                                MonitorPreset.VODAFONE_FLEX -> "فودافون فليكس"
+                                MonitorPreset.CUSTOM -> if (customCssSelector.isNotBlank()) {
+                                    stringResource(R.string.mode_locked_label)
+                                } else {
+                                    stringResource(R.string.mode_auto_label)
+                                }
+                            }
+                            Text(
+                                text = modeLabel,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (!isCustomMode || customCssSelector.isNotBlank()) SignalEmerald
+                                else MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
                             )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("تلقائي")
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                if (isCustomMode && customCssSelector.isNotBlank()) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            onResetToAuto()
+                                            detectedCount = null
+                                            runInspectAndHighlight("")
+                                        },
+                                        modifier = Modifier.height(48.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.RestartAlt,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("تلقائي")
+                                    }
+                                }
+                                OutlinedButton(
+                                    onClick = onToggleFullscreen,
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .testTag("webview_fullscreen_button"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Fullscreen,
+                                        contentDescription = stringResource(R.string.btn_fullscreen_page),
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = stringResource(R.string.btn_fullscreen_page),
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
                         }
-                    }
-                }
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -583,67 +611,121 @@ fun LiveWebViewScreen(
                 }
             }
         }
+            }
 
-        if (isLoading) {
-            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-        }
+            if (isLoading) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
 
-        Box(modifier = Modifier.weight(1f)) {
-            AndroidView(
-                factory = { containerLayout },
-                modifier = Modifier.fillMaxSize(),
-            )
-        }
+            Box(modifier = Modifier.weight(1f)) {
+                AndroidView(
+                    factory = { containerLayout },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
 
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            tonalElevation = 4.dp,
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = if (detectedRawText.isNotBlank()) {
-                            "العداد: \"$detectedRawText\""
-                        } else if (isCustomMode) {
-                            "اختر «تحديد يدوي» ثم المس العداد"
-                        } else {
-                            "جاري القراءة…"
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (isCustomMode && detectedSelector.isNotBlank()) {
-                        Text(
-                            text = detectedSelector,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+            if (!isFullscreen) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    tonalElevation = 4.dp,
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (detectedRawText.isNotBlank()) {
+                                    "العداد: \"$detectedRawText\""
+                                } else if (isCustomMode) {
+                                    "اختر «تحديد يدوي» ثم المس العداد"
+                                } else {
+                                    "جاري القراءة…"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (isCustomMode && detectedSelector.isNotBlank()) {
+                                Text(
+                                    text = detectedSelector,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        if (detectedCount != null) {
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Surface(
+                                shape = MaterialTheme.shapes.small,
+                                color = MaterialTheme.colorScheme.primary,
+                            ) {
+                                Text(
+                                    text = CountFormatter.formatCount(detectedCount!!),
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontFamily = JetBrainsMonoFamily,
+                                        fontWeight = FontWeight.Bold,
+                                    ),
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                )
+                            }
+                        }
                     }
                 }
-                if (detectedCount != null) {
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Surface(
-                        shape = MaterialTheme.shapes.small,
-                        color = MaterialTheme.colorScheme.primary,
-                    ) {
-                        Text(
-                            text = CountFormatter.formatCount(detectedCount!!),
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontFamily = JetBrainsMonoFamily,
-                                fontWeight = FontWeight.Bold,
-                            ),
-                            color = MaterialTheme.colorScheme.onPrimary,
-                        )
+            }
+        }
+
+        if (isFullscreen) {
+            Surface(
+                onClick = onToggleFullscreen,
+                shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                tonalElevation = 6.dp,
+                shadowElevation = 6.dp,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(12.dp)
+                    .height(48.dp)
+                    .testTag("webview_exit_fullscreen_button"),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.FullscreenExit,
+                        contentDescription = stringResource(R.string.btn_exit_fullscreen_page),
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.btn_exit_fullscreen_page),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    if (detectedCount != null) {
+                        Surface(
+                            shape = MaterialTheme.shapes.small,
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                        ) {
+                            Text(
+                                text = CountFormatter.formatCount(detectedCount!!),
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontFamily = JetBrainsMonoFamily,
+                                    fontWeight = FontWeight.Bold,
+                                ),
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
                     }
                 }
             }

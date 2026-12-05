@@ -4,6 +4,8 @@ import com.example.model.AppThemeMode
 import com.example.model.AppThemePalette
 import com.example.model.CounterCategory
 import com.example.model.CounterConfig
+import com.example.model.FloatingOverlayConfig
+import com.example.model.FloatingTapAction
 import com.example.model.MonitorPreferences
 import com.example.model.MonitorTarget
 import com.example.model.SniperRule
@@ -39,6 +41,7 @@ data class LocalBackupPayload(
     val themeMode: AppThemeMode,
     val themePalette: AppThemePalette = AppThemePalette.GEMINI_SAPPHIRE,
     val autoVipSnapshotOnDropEnabled: Boolean = false,
+    val floatingOverlayConfig: FloatingOverlayConfig = FloatingOverlayConfig(),
     val customCounters: List<BackupCustomCounter>,
     val sniperRules: Map<String, SniperRule>,
     val counterConfigs: Map<String, CounterConfig> = emptyMap(),
@@ -77,6 +80,20 @@ object LocalBackupHelper {
             put("themeMode", prefs.themeMode.name)
             put("themePalette", prefs.themePalette.name)
             put("autoVipSnapshotOnDropEnabled", prefs.autoVipSnapshotOnDropEnabled)
+            put("floatingOverlayConfig", JSONObject().apply {
+                val fc = prefs.floatingOverlayConfig
+                put("pinnedCounterKey", fc.pinnedCounterKey)
+                put("showStatusDot", fc.showStatusDot)
+                put("showCounterName", fc.showCounterName)
+                put("showCountValue", fc.showCountValue)
+                put("showDeltaChip", fc.showDeltaChip)
+                put("showVipButton", fc.showVipButton)
+                put("showRefreshButton", fc.showRefreshButton)
+                put("showMonitorToggleButton", fc.showMonitorToggleButton)
+                put("showTurboCheckoutButton", fc.showTurboCheckoutButton)
+                put("showCloseButton", fc.showCloseButton)
+                put("primaryTapAction", fc.primaryTapAction.name)
+            })
 
             val countersArray = JSONArray()
             customCounters.forEach { c ->
@@ -181,7 +198,9 @@ object LocalBackupHelper {
                     val key = keys.next()
                     val c = configsObj.optJSONObject(key) ?: continue
                     val intervalOverride = if (c.has("intervalSecondsOverride")) {
-                        c.optInt("intervalSecondsOverride").takeIf { it >= 15 }
+                        c.optInt("intervalSecondsOverride").takeIf {
+                            it in IntervalDurationHelper.MIN_INTERVAL_SECONDS..IntervalDurationHelper.MAX_INTERVAL_SECONDS
+                        }
                     } else null
                     val minDelta = if (c.has("minAlertDelta")) {
                         c.optLong("minAlertDelta").takeIf { it >= 1L }
@@ -208,10 +227,31 @@ object LocalBackupHelper {
                 AppThemePalette.valueOf(root.optString("themePalette", AppThemePalette.GEMINI_SAPPHIRE.name))
             }.getOrDefault(AppThemePalette.GEMINI_SAPPHIRE)
 
+            val floatingCfg = root.optJSONObject("floatingOverlayConfig")?.let { f ->
+                FloatingOverlayConfig(
+                    pinnedCounterKey = f.optString("pinnedCounterKey", ""),
+                    showStatusDot = f.optBoolean("showStatusDot", true),
+                    showCounterName = f.optBoolean("showCounterName", true),
+                    showCountValue = f.optBoolean("showCountValue", true),
+                    showDeltaChip = f.optBoolean("showDeltaChip", true),
+                    showVipButton = f.optBoolean("showVipButton", true),
+                    showRefreshButton = f.optBoolean("showRefreshButton", true),
+                    showMonitorToggleButton = f.optBoolean("showMonitorToggleButton", false),
+                    showTurboCheckoutButton = f.optBoolean("showTurboCheckoutButton", false),
+                    showCloseButton = f.optBoolean("showCloseButton", true),
+                    primaryTapAction = runCatching {
+                        FloatingTapAction.valueOf(f.optString("primaryTapAction", FloatingTapAction.OPEN_APP.name))
+                    }.getOrDefault(FloatingTapAction.OPEN_APP),
+                )
+            } ?: FloatingOverlayConfig()
+
             LocalBackupPayload(
                 activeCounterKey = root.optString("activeCounterKey", MonitorTarget.KEY_RED)
                     .ifBlank { MonitorTarget.KEY_RED },
-                intervalSeconds = root.optInt("intervalSeconds", 60).coerceAtLeast(15),
+                intervalSeconds = root.optInt("intervalSeconds", 60).coerceIn(
+                    IntervalDurationHelper.MIN_INTERVAL_SECONDS,
+                    IntervalDurationHelper.MAX_INTERVAL_SECONDS,
+                ),
                 parallelMonitoringEnabled = root.optBoolean("parallelMonitoringEnabled", false),
                 parallelRedEnabled = root.optBoolean("parallelRedEnabled", true),
                 parallelFlexEnabled = root.optBoolean("parallelFlexEnabled", true),
@@ -230,6 +270,7 @@ object LocalBackupHelper {
                 themeMode = theme,
                 themePalette = palette,
                 autoVipSnapshotOnDropEnabled = root.optBoolean("autoVipSnapshotOnDropEnabled", false),
+                floatingOverlayConfig = floatingCfg,
                 customCounters = customCounters,
                 sniperRules = sniperMap,
                 counterConfigs = configsMap,

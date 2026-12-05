@@ -75,12 +75,14 @@ fun HistoryScreen(
     counters: List<CounterProfile>,
     activeCounterKey: String,
     onClearHistory: (counterKey: String, label: String) -> Unit,
+    onDeleteSnapshot: (snapshotId: Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var screenMode by remember { mutableStateOf(HistoryScreenMode.LOG) }
     var selectedCounterKey by remember { mutableStateOf(activeCounterKey) }
     var selectedFilter by remember { mutableStateOf(HistoryFilter.ALL) }
     var showConfirmClear by remember { mutableStateOf(false) }
+    var pendingDeleteSnapshot by remember { mutableStateOf<MonitorSnapshotEntity?>(null) }
 
     LaunchedEffect(activeCounterKey, counters) {
         if (counters.none { it.key == selectedCounterKey } || selectedCounterKey != activeCounterKey) {
@@ -142,6 +144,39 @@ fun HistoryScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showConfirmClear = false }) {
+                    Text("إلغاء")
+                }
+            },
+        )
+    }
+
+    pendingDeleteSnapshot?.let { target ->
+        val summaryLabel = if (target.direction == ChangeDirection.ERROR) {
+            target.errorMessage ?: "خطأ قراءة"
+        } else {
+            target.currentCount?.let { CountFormatter.formatCount(it) } ?: "—"
+        }
+        val timeLabel = TimeFormatter.formatDateTime12h(target.timestampMs)
+        AlertDialog(
+            onDismissRequest = { pendingDeleteSnapshot = null },
+            title = { Text(stringResource(R.string.snapshot_delete_confirm_title)) },
+            text = { Text(stringResource(R.string.snapshot_delete_confirm_body, summaryLabel, timeLabel)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingDeleteSnapshot = null
+                        onDeleteSnapshot(target.id)
+                    },
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error,
+                    ),
+                    modifier = Modifier.testTag("confirm_delete_snapshot_button"),
+                ) {
+                    Text(stringResource(R.string.btn_delete_forever))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteSnapshot = null }) {
                     Text("إلغاء")
                 }
             },
@@ -411,6 +446,7 @@ fun HistoryScreen(
                     SnapshotRowCard(
                         snapshot = snapshot,
                         minAlertDelta = minAlertDelta,
+                        onDeleteClick = { pendingDeleteSnapshot = snapshot },
                     )
                 }
             }

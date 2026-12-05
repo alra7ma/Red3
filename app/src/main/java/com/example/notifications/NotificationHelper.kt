@@ -128,6 +128,7 @@ class NotificationHelper(private val context: Context) {
         lastCheckMs: Long?,
         intervalSeconds: Int,
         isCheckingNow: Boolean,
+        isPausedNoInternet: Boolean = false,
     ): Notification {
         val openAppIntent = PendingIntent.getActivity(
             context,
@@ -158,6 +159,7 @@ class NotificationHelper(private val context: Context) {
 
         val appTitle = context.getString(R.string.app_name)
         val title = when {
+            isPausedNoInternet -> "$appTitle • المراقبة متوقفة (لا يوجد إنترنت)"
             isCheckingNow -> "$appTitle • جاري الفحص الآن…"
             currentCount != null -> "$appTitle نشط • القراءة: ${CountFormatter.formatCount(currentCount)}"
             else -> "$appTitle نشط • بانتظار أول قراءة"
@@ -166,25 +168,29 @@ class NotificationHelper(private val context: Context) {
         val timeText = lastCheckMs?.let {
             TimeFormatter.formatTime12h(it)
         } ?: "—"
-        val intervalLabel = if (intervalSeconds >= 60) {
-            "${intervalSeconds / 60} د"
+        val intervalLabel = com.example.util.IntervalDurationHelper.formatCompactShort(intervalSeconds)
+
+        val body = if (isPausedNoInternet) {
+            "المراقبة متوقفة لحين فتح بيانات الهاتف أو الواي فاي"
         } else {
-            "$intervalSeconds ث"
+            "آخر فحص: $timeText • التحديث كل $intervalLabel"
         }
 
-        val body = "آخر فحص: $timeText • التحديث كل $intervalLabel"
-
-        return NotificationCompat.Builder(context, CHANNEL_STATUS_ID)
+        val builder = NotificationCompat.Builder(context, CHANNEL_STATUS_ID)
             .setSmallIcon(android.R.drawable.ic_popup_sync)
             .setContentTitle(title)
             .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setContentIntent(openAppIntent)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .setColor(0xFFE60000.toInt())
-            .addAction(0, context.getString(R.string.notif_action_check), checkNowIntent)
-            .addAction(0, context.getString(R.string.notif_action_stop), stopIntent)
-            .build()
+            .setColor(if (isPausedNoInternet) 0xFFFFA000.toInt() else 0xFFE60000.toInt())
+
+        if (!isPausedNoInternet) {
+            builder.addAction(0, context.getString(R.string.notif_action_check), checkNowIntent)
+        }
+        builder.addAction(0, context.getString(R.string.notif_action_stop), stopIntent)
+        return builder.build()
     }
 
     fun updateServiceStatusNotification(
@@ -192,6 +198,7 @@ class NotificationHelper(private val context: Context) {
         lastCheckMs: Long?,
         intervalSeconds: Int,
         isCheckingNow: Boolean,
+        isPausedNoInternet: Boolean = false,
     ) {
         if (!hasNotificationPermission()) return
         val notif = buildServiceStatusNotification(
@@ -199,6 +206,7 @@ class NotificationHelper(private val context: Context) {
             lastCheckMs = lastCheckMs,
             intervalSeconds = intervalSeconds,
             isCheckingNow = isCheckingNow,
+            isPausedNoInternet = isPausedNoInternet,
         )
         NotificationManagerCompat.from(context).notify(STATUS_NOTIFICATION_ID, notif)
     }

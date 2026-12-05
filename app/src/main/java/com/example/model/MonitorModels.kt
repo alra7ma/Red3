@@ -38,7 +38,7 @@ enum class AppThemePalette(
     val arabicName: String,
     val description: String,
 ) {
-    GEMINI_SAPPHIRE("أزرق جيميناي", "أزرق وبنفسجي عصري"),
+    GEMINI_SAPPHIRE("الياقوت الأزرق", "أزرق وبنفسجي عصري"),
     ROYAL_GOLD("الذهبي الملكي", "فخامة الذهب والأسود العميق"),
     CARBON_DARK("كربون زمردي", "تباين حاد ولمسة زمردية"),
     CRYSTAL_DAY("كريستال ناصع", "نقاء أزرق فائق الوضوح"),
@@ -160,7 +160,10 @@ data class CounterProfile(
     val stats: CounterStats = CounterStats(),
 ) {
     fun effectiveIntervalSeconds(globalIntervalSeconds: Int): Int =
-        (config.intervalSecondsOverride ?: globalIntervalSeconds).coerceAtLeast(15)
+        (config.intervalSecondsOverride ?: globalIntervalSeconds).coerceIn(
+            com.example.util.IntervalDurationHelper.MIN_INTERVAL_SECONDS,
+            com.example.util.IntervalDurationHelper.MAX_INTERVAL_SECONDS,
+        )
 
     val effectiveMinAlertDelta: Long
         get() = (
@@ -220,6 +223,34 @@ data class CheckoutAutofillProfile(
         get() = configuredFieldCount > 0
 }
 
+enum class FloatingTapAction(val arabicTitle: String) {
+    OPEN_APP("فتح التطبيق"),
+    CHECK_NOW("فحص فوري"),
+    TOGGLE_MONITORING("تشغيل / إيقاف"),
+    OPEN_VIP("فرز المميز"),
+    OPEN_LIVE_PAGE("الصفحة الحية"),
+    OPEN_TURBO_CHECKOUT("الحجز السريع"),
+}
+
+data class FloatingOverlayConfig(
+    val pinnedCounterKey: String = "",
+    val showStatusDot: Boolean = true,
+    val showCounterName: Boolean = true,
+    val showCountValue: Boolean = true,
+    val showDeltaChip: Boolean = true,
+    val showVipButton: Boolean = true,
+    val showRefreshButton: Boolean = true,
+    val showMonitorToggleButton: Boolean = false,
+    val showTurboCheckoutButton: Boolean = false,
+    val showCloseButton: Boolean = true,
+    val primaryTapAction: FloatingTapAction = FloatingTapAction.OPEN_APP,
+) {
+    fun hasAnyContent(): Boolean =
+        showStatusDot || showCounterName || showCountValue || showDeltaChip ||
+            showVipButton || showRefreshButton || showMonitorToggleButton ||
+            showTurboCheckoutButton || showCloseButton
+}
+
 data class MonitorPreferences(
     val monitorPreset: MonitorPreset = MonitorPreset.VODAFONE_RED,
     val activeCounterKey: String = MonitorTarget.KEY_RED,
@@ -239,6 +270,7 @@ data class MonitorPreferences(
     val quietEndMinutes: Int = 8 * 60,
     val morningSummaryEnabled: Boolean = true,
     val floatingOverlayEnabled: Boolean = false,
+    val floatingOverlayConfig: FloatingOverlayConfig = FloatingOverlayConfig(),
     val checkoutProfile: CheckoutAutofillProfile = CheckoutAutofillProfile(),
     val checkoutProfiles: List<CheckoutAutofillProfile> = listOf(CheckoutAutofillProfile()),
     val activeCheckoutProfileId: String = "default",
@@ -291,6 +323,7 @@ data class LiveMonitorRuntimeState(
     val isServiceRunning: Boolean = false,
     val isCheckingNow: Boolean = false,
     val nextCheckTimestampMs: Long? = null,
+    val isPausedNoInternet: Boolean = false,
 )
 
 sealed class FetchCounterResult {

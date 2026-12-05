@@ -91,7 +91,7 @@ class RedCounterApp : Application() {
                     true
                 }.getOrDefault(false)
                 if (!started || !prefs.showPersistentNotification) {
-                    val delayMs = prefs.intervalSeconds.coerceAtLeast(15) * 1000L
+                    val delayMs = prefs.intervalSeconds.coerceAtLeast(1) * 1000L
                     RedMonitorService.scheduleWatchdog(this@RedCounterApp, delayMs)
                 }
             }

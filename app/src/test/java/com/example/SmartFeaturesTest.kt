@@ -35,10 +35,10 @@ class SmartFeaturesTest {
                 counterKey = "VODAFONE_RED",
                 timestampMs = h14,
                 previousCount = 100,
-                currentCount = 120,
-                delta = 20,
+                currentCount = 180,
+                delta = 80,
                 direction = ChangeDirection.INCREASED,
-                rawCounterText = "120",
+                rawCounterText = "180",
                 extractionSource = "JS",
             ),
             MonitorSnapshotEntity(
@@ -46,11 +46,11 @@ class SmartFeaturesTest {
                 monitorPreset = MonitorPreset.VODAFONE_RED,
                 counterKey = "VODAFONE_RED",
                 timestampMs = h14b,
-                previousCount = 120,
-                currentCount = 135,
-                delta = 15,
+                previousCount = 180,
+                currentCount = 240,
+                delta = 60,
                 direction = ChangeDirection.INCREASED,
-                rawCounterText = "135",
+                rawCounterText = "240",
                 extractionSource = "JS",
             ),
             MonitorSnapshotEntity(
@@ -59,21 +59,46 @@ class SmartFeaturesTest {
                 counterKey = "VODAFONE_RED",
                 timestampMs = h09,
                 previousCount = 90,
-                currentCount = 100,
-                delta = 10,
+                currentCount = 141,
+                delta = 51,
                 direction = ChangeDirection.INCREASED,
-                rawCounterText = "100",
+                rawCounterText = "141",
                 extractionSource = "JS",
             ),
-            // Decreased and unchanged snapshots must be excluded from drop heatmap
+            // Small increases (1, 2, 3, 4, 5, and boundary 50) must be excluded from Golden Hours
             MonitorSnapshotEntity(
                 id = 4,
                 monitorPreset = MonitorPreset.VODAFONE_RED,
                 counterKey = "VODAFONE_RED",
                 timestampMs = h22,
-                previousCount = 150,
+                previousCount = 141,
+                currentCount = 146,
+                delta = 5,
+                direction = ChangeDirection.INCREASED,
+                rawCounterText = "146",
+                extractionSource = "JS",
+            ),
+            MonitorSnapshotEntity(
+                id = 5,
+                monitorPreset = MonitorPreset.VODAFONE_RED,
+                counterKey = "VODAFONE_RED",
+                timestampMs = h22,
+                previousCount = 146,
+                currentCount = 196,
+                delta = 50,
+                direction = ChangeDirection.INCREASED,
+                rawCounterText = "196",
+                extractionSource = "JS",
+            ),
+            // Decreased snapshots must be excluded from drop heatmap
+            MonitorSnapshotEntity(
+                id = 6,
+                monitorPreset = MonitorPreset.VODAFONE_RED,
+                counterKey = "VODAFONE_RED",
+                timestampMs = h22,
+                previousCount = 196,
                 currentCount = 100,
-                delta = -50,
+                delta = -96,
                 direction = ChangeDirection.DECREASED,
                 rawCounterText = "100",
                 extractionSource = "JS",
@@ -83,13 +108,13 @@ class SmartFeaturesTest {
         val summary = DropHeatmapCalculator.compute(snapshots, zoneId = zone)
         assertEquals(24, summary.buckets.size)
         assertEquals(3, summary.totalJumps)
-        assertEquals(45L, summary.totalAdded)
-        assertEquals(35L, summary.maxTotalDelta)
+        assertEquals(191L, summary.totalAdded)
+        assertEquals(140L, summary.maxTotalDelta)
 
         val peak = requireNotNull(summary.peakHourBucket)
         assertEquals(14, peak.hour)
         assertEquals(2, peak.jumpCount)
-        assertEquals(35L, peak.totalDelta)
+        assertEquals(140L, peak.totalDelta)
         assertEquals("2م", peak.label12h)
         assertEquals("14", peak.label24h)
         assertEquals(0, summary.buckets[22].jumpCount)

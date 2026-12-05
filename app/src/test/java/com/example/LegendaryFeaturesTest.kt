@@ -135,14 +135,30 @@ class LegendaryFeaturesTest {
                 monitorPreset = MonitorPreset.VODAFONE_RED,
                 counterKey = "VODAFONE_RED",
                 timestampMs = ts,
-                previousCount = 100L + idx * 10L,
-                currentCount = 110L + idx * 10L,
-                delta = 10L,
+                previousCount = 100L + idx * 60L,
+                currentCount = 160L + idx * 60L,
+                delta = 60L,
                 direction = ChangeDirection.INCREASED,
-                rawCounterText = "${110 + idx * 10}",
+                rawCounterText = "${160 + idx * 60}",
                 extractionSource = "JS",
             )
         }
+
+        val smallOnly = listOf(1L, 2L, 3L, 4L, 5L, 50L).mapIndexed { idx, d ->
+            MonitorSnapshotEntity(
+                id = 100L + idx,
+                monitorPreset = MonitorPreset.VODAFONE_RED,
+                counterKey = "VODAFONE_RED",
+                timestampMs = t1 + idx * 60_000L,
+                previousCount = 100L,
+                currentCount = 100L + d,
+                delta = d,
+                direction = ChangeDirection.INCREASED,
+                rawCounterText = "${100 + d}",
+                extractionSource = "JS",
+            )
+        }
+        assertEquals(0, DropCadenceAnalyzer.analyze(smallOnly, nowMs = t5 + 60_000L).totalIncreaseDrops)
 
         val report = DropCadenceAnalyzer.analyze(snapshots, nowMs = t5 + 60_000L)
         assertTrue(report.hasPrediction)

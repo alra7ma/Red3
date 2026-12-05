@@ -21,7 +21,10 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import com.example.MainActivity
 import com.example.RedCounterApp
+import com.example.model.FloatingOverlayConfig
+import com.example.model.FloatingTapAction
 import com.example.model.MonitorPreset
+import com.example.model.MonitorTarget
 import com.example.util.CountFormatter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -59,15 +62,34 @@ class FloatingCounterOverlayService : Service() {
 
     private var bubbleBgDrawable: GradientDrawable? = null
     private var statusDotView: View? = null
+    private var textColumnView: LinearLayout? = null
     private var titleView: TextView? = null
     private var countView: TextView? = null
     private var deltaView: TextView? = null
+    private var fallbackBadgeView: TextView? = null
+    private var vipBtnView: TextView? = null
+    private var refreshBtnView: TextView? = null
+    private var monitorToggleBtnView: TextView? = null
+    private var turboBtnView: TextView? = null
+    private var closeBtnView: TextView? = null
 
     @Volatile
     private var currentPreset: MonitorPreset = MonitorPreset.VODAFONE_RED
 
     @Volatile
     private var currentKnownCount: Long? = null
+
+    @Volatile
+    private var currentTargetUrl: String = MonitorTarget.RED_URL
+
+    @Volatile
+    private var currentCounterTitle: String = "عداد الأرقام"
+
+    @Volatile
+    private var currentConfig: FloatingOverlayConfig = FloatingOverlayConfig()
+
+    @Volatile
+    private var currentIsMonitoringRunning: Boolean = false
 
     override fun onCreate() {
         super.onCreate()
@@ -129,6 +151,24 @@ class FloatingCounterOverlayService : Service() {
         })
         statusDotView = dot
 
+        val fallbackBadge = TextView(this).apply {
+            text = "عائم"
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            typeface = Typeface.DEFAULT_BOLD
+            visibility = View.GONE
+        }
+        container.addView(
+            fallbackBadge,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply {
+                marginEnd = dp(6)
+            },
+        )
+        fallbackBadgeView = fallbackBadge
+
         val textColumn = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.START
@@ -177,12 +217,38 @@ class FloatingCounterOverlayService : Service() {
         deltaView = deltaTv
 
         textColumn.addView(numbersRow)
-        container.addView(textColumn, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-        ).apply {
-            marginEnd = dp(10)
-        })
+        container.addView(
+            textColumn,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply {
+                marginEnd = dp(10)
+            },
+        )
+        textColumnView = textColumn
+
+        val monitorToggleBtn = TextView(this).apply {
+            text = "▶"
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.parseColor("#16A34A"))
+            }
+            contentDescription = "تشغيل أو إيقاف المراقبة"
+            visibility = View.GONE
+            setOnClickListener { toggleMonitoringFromBubble() }
+        }
+        container.addView(
+            monitorToggleBtn,
+            LinearLayout.LayoutParams(dp(30), dp(30)).apply {
+                marginEnd = dp(6)
+            },
+        )
+        monitorToggleBtnView = monitorToggleBtn
 
         val vipBtn = TextView(this).apply {
             text = "⚡ فرز"
@@ -199,12 +265,43 @@ class FloatingCounterOverlayService : Service() {
             contentDescription = "فرز الأرقام المميزة"
             setOnClickListener { launchVipFromBubble() }
         }
-        container.addView(vipBtn, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-            dp(30),
-        ).apply {
-            marginEnd = dp(6)
-        })
+        container.addView(
+            vipBtn,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                dp(30),
+            ).apply {
+                marginEnd = dp(6)
+            },
+        )
+        vipBtnView = vipBtn
+
+        val turboBtn = TextView(this).apply {
+            text = "حجز"
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setPadding(dp(9), 0, dp(9), 0)
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(15).toFloat()
+                setColor(Color.parseColor("#7C3AED"))
+            }
+            contentDescription = "فتح الحجز السريع"
+            visibility = View.GONE
+            setOnClickListener { launchTurboCheckoutFromBubble() }
+        }
+        container.addView(
+            turboBtn,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                dp(30),
+            ).apply {
+                marginEnd = dp(6)
+            },
+        )
+        turboBtnView = turboBtn
 
         val refreshBtn = TextView(this).apply {
             text = "↻"
@@ -218,9 +315,13 @@ class FloatingCounterOverlayService : Service() {
             contentDescription = "فحص فوري"
             setOnClickListener { triggerQuickCheck() }
         }
-        container.addView(refreshBtn, LinearLayout.LayoutParams(dp(30), dp(30)).apply {
-            marginEnd = dp(6)
-        })
+        container.addView(
+            refreshBtn,
+            LinearLayout.LayoutParams(dp(30), dp(30)).apply {
+                marginEnd = dp(6)
+            },
+        )
+        refreshBtnView = refreshBtn
 
         val closeBtn = TextView(this).apply {
             text = "✕"
@@ -232,9 +333,11 @@ class FloatingCounterOverlayService : Service() {
                 shape = GradientDrawable.OVAL
                 setColor(Color.parseColor("#2A2024"))
             }
+            contentDescription = "إغلاق العداد العائم"
             setOnClickListener { dismissOverlayFromBubble() }
         }
         container.addView(closeBtn, LinearLayout.LayoutParams(dp(28), dp(28)))
+        closeBtnView = closeBtn
 
         val windowType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -282,10 +385,7 @@ class FloatingCounterOverlayService : Service() {
                 }
                 MotionEvent.ACTION_UP -> {
                     if (!moved) {
-                        val openIntent = Intent(this, MainActivity::class.java).apply {
-                            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
-                        }
-                        runCatching { startActivity(openIntent) }
+                        handlePrimaryBubbleTap()
                     }
                     true
                 }
@@ -314,22 +414,44 @@ class FloatingCounterOverlayService : Service() {
                     stopSelf()
                     return@collect
                 }
-                val activeCounter = counters.firstOrNull { it.key == prefs.activeCounterKey }
-                currentPreset = if (prefs.monitorPreset == MonitorPreset.VODAFONE_FLEX) {
+                val config = prefs.floatingOverlayConfig
+                currentConfig = config
+
+                val displayCounter = config.pinnedCounterKey
+                    .takeIf { it.isNotBlank() }
+                    ?.let { key -> counters.firstOrNull { it.key == key } }
+                    ?: counters.firstOrNull { it.key == prefs.activeCounterKey }
+
+                val resolvedPreset = displayCounter?.preset ?: prefs.monitorPreset
+                currentPreset = if (resolvedPreset == MonitorPreset.VODAFONE_FLEX) {
                     MonitorPreset.VODAFONE_FLEX
                 } else {
                     MonitorPreset.VODAFONE_RED
                 }
-                currentKnownCount = prefs.lastKnownCount
-                val shortLabel = activeCounter?.shortTitle ?: prefs.activeCounterName
-                val isRunning = runtime.isServiceRunning || prefs.isMonitoringEnabled
+                currentTargetUrl = displayCounter?.url ?: prefs.effectiveTargetUrl
+                val shortLabel = displayCounter?.shortTitle ?: prefs.activeCounterName
+                currentCounterTitle = displayCounter?.title ?: prefs.activeCounterName
 
-                val accentArgb = activeCounter?.effectiveAccentColorArgb ?: 0xFFE60000L
+                val resolvedCount = displayCounter?.stats?.lastKnownCount
+                    ?: if (config.pinnedCounterKey.isBlank()) prefs.lastKnownCount else null
+                val resolvedDelta = displayCounter?.stats?.lastDelta
+                    ?: if (config.pinnedCounterKey.isBlank()) prefs.lastDelta else 0L
+                currentKnownCount = resolvedCount
+
+                val isRunning = runtime.isServiceRunning || prefs.isMonitoringEnabled
+                currentIsMonitoringRunning = isRunning
+
+                val accentArgb = displayCounter?.effectiveAccentColorArgb ?: 0xFFE60000L
                 val borderArgb = (accentArgb.toInt() and 0x00FFFFFF) or 0xAA000000.toInt()
                 bubbleBgDrawable?.setStroke(dp(1), borderArgb)
 
+                // Visibility of elements per user customization
+                statusDotView?.visibility = if (config.showStatusDot) View.VISIBLE else View.GONE
+                titleView?.visibility = if (config.showCounterName) View.VISIBLE else View.GONE
+                countView?.visibility = if (config.showCountValue) View.VISIBLE else View.GONE
+
                 titleView?.text = if (runtime.isCheckingNow) "$shortLabel • جاري الفحص…" else shortLabel
-                val countFormatted = prefs.lastKnownCount?.let { CountFormatter.formatCount(it) } ?: "—"
+                val countFormatted = resolvedCount?.let { CountFormatter.formatCount(it) } ?: "—"
                 countView?.let { cv ->
                     cv.text = countFormatted
                     val spSize = when {
@@ -349,12 +471,12 @@ class FloatingCounterOverlayService : Service() {
                     }
                 )
 
-                val d = prefs.lastDelta
                 val deltaTv = deltaView
-                if (deltaTv != null && d != 0L && prefs.lastKnownCount != null) {
+                val shouldShowDelta = config.showDeltaChip && resolvedDelta != 0L && resolvedCount != null
+                if (deltaTv != null && shouldShowDelta) {
                     deltaTv.visibility = View.VISIBLE
-                    deltaTv.text = CountFormatter.formatDelta(d)
-                    val isUp = d > 0L
+                    deltaTv.text = CountFormatter.formatDelta(resolvedDelta)
+                    val isUp = resolvedDelta > 0L
                     deltaTv.setTextColor(
                         Color.parseColor(if (isUp) "#00E676" else "#FFB300")
                     )
@@ -366,8 +488,61 @@ class FloatingCounterOverlayService : Service() {
                 } else {
                     deltaTv?.visibility = View.GONE
                 }
+
+                val showTextColumn = config.showCounterName || config.showCountValue || shouldShowDelta
+                textColumnView?.visibility = if (showTextColumn) View.VISIBLE else View.GONE
+
+                vipBtnView?.visibility = if (config.showVipButton) View.VISIBLE else View.GONE
+                refreshBtnView?.visibility = if (config.showRefreshButton) View.VISIBLE else View.GONE
+                turboBtnView?.visibility = if (config.showTurboCheckoutButton) View.VISIBLE else View.GONE
+                closeBtnView?.visibility = if (config.showCloseButton) View.VISIBLE else View.GONE
+
+                monitorToggleBtnView?.let { btn ->
+                    btn.visibility = if (config.showMonitorToggleButton) View.VISIBLE else View.GONE
+                    btn.text = if (isRunning) "⏸" else "▶"
+                    btn.background = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(Color.parseColor(if (isRunning) "#D97706" else "#16A34A"))
+                    }
+                }
+
+                val hasAnyMainContent = showTextColumn ||
+                    config.showVipButton ||
+                    config.showRefreshButton ||
+                    config.showMonitorToggleButton ||
+                    config.showTurboCheckoutButton ||
+                    config.showCloseButton
+                fallbackBadgeView?.visibility = if (!hasAnyMainContent) View.VISIBLE else View.GONE
             }
         }
+    }
+
+    private fun handlePrimaryBubbleTap() {
+        when (currentConfig.primaryTapAction) {
+            FloatingTapAction.OPEN_APP -> openMainApp()
+            FloatingTapAction.CHECK_NOW -> triggerQuickCheck()
+            FloatingTapAction.TOGGLE_MONITORING -> toggleMonitoringFromBubble()
+            FloatingTapAction.OPEN_VIP -> launchVipFromBubble()
+            FloatingTapAction.OPEN_LIVE_PAGE -> openLivePageFromBubble()
+            FloatingTapAction.OPEN_TURBO_CHECKOUT -> launchTurboCheckoutFromBubble()
+        }
+    }
+
+    private fun openMainApp() {
+        val openIntent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        runCatching { startActivity(openIntent) }
+    }
+
+    private fun openLivePageFromBubble() {
+        val openIntent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(MainActivity.EXTRA_OPEN_TAB, "LIVE_PAGE")
+        }
+        runCatching { startActivity(openIntent) }
     }
 
     private fun launchVipFromBubble() {
@@ -384,6 +559,17 @@ class FloatingCounterOverlayService : Service() {
         runCatching { startActivity(intent) }
     }
 
+    private fun launchTurboCheckoutFromBubble() {
+        val intent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(MainActivity.EXTRA_OPEN_TURBO_URL, currentTargetUrl)
+            putExtra(MainActivity.EXTRA_OPEN_TURBO_TITLE, currentCounterTitle)
+        }
+        runCatching { startActivity(intent) }
+    }
+
     private fun triggerQuickCheck() {
         val app = application as? RedCounterApp ?: return
         val repo = app.container.repository
@@ -393,6 +579,25 @@ class FloatingCounterOverlayService : Service() {
                 RedMonitorService.triggerImmediateCheck(applicationContext, prefs.showPersistentNotification)
             } else {
                 repo.performCounterCheck()
+            }
+        }
+    }
+
+    private fun toggleMonitoringFromBubble() {
+        val app = application as? RedCounterApp ?: return
+        val repo = app.container.repository
+        scope.launch {
+            val prefs = repo.preferencesFlow.first()
+            val isActive = repo.runtimeState.value.isServiceRunning || prefs.isMonitoringEnabled
+            if (isActive) {
+                repo.setServiceRunning(false)
+                RedMonitorService.cancelWatchdog(applicationContext)
+                RedMonitorService.stop(applicationContext)
+                repo.setMonitoringEnabled(false)
+                app.container.notificationHelper.cancelServiceStatusNotification()
+            } else {
+                repo.setServiceRunning(true)
+                RedMonitorService.start(applicationContext, prefs.showPersistentNotification)
             }
         }
     }

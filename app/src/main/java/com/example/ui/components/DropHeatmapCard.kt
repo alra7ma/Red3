@@ -74,9 +74,12 @@ data class DropHeatmapSummary(
 )
 
 object DropHeatmapCalculator {
+    const val MIN_BULK_DROP_DELTA_EXCLUSIVE = 50L
+
     fun compute(
         snapshots: List<MonitorSnapshotEntity>,
         zoneId: ZoneId = ZoneId.systemDefault(),
+        minDeltaExclusive: Long = MIN_BULK_DROP_DELTA_EXCLUSIVE,
     ): DropHeatmapSummary {
         val counts = IntArray(24)
         val deltas = LongArray(24)
@@ -84,7 +87,7 @@ object DropHeatmapCalculator {
         var totalAdded = 0L
 
         snapshots.forEach { snap ->
-            if (snap.direction == ChangeDirection.INCREASED && snap.delta > 0L) {
+            if (snap.direction == ChangeDirection.INCREASED && snap.delta > minDeltaExclusive) {
                 val hour = Instant.ofEpochMilli(snap.timestampMs)
                     .atZone(zoneId)
                     .hour
@@ -170,9 +173,9 @@ fun DropHeatmapCard(
                         )
                         Text(
                             text = if (summary.totalJumps > 0) {
-                                "${CountFormatter.formatCount(summary.totalJumps)} ضخ • +${CountFormatter.formatCount(summary.totalAdded)} رقم"
+                                "${CountFormatter.formatCount(summary.totalJumps)} ضخ (>50) • +${CountFormatter.formatCount(summary.totalAdded)} رقم"
                             } else {
-                                "تتجمع تلقائياً عند رصد أي ضخ جديد"
+                                "تتجمع تلقائياً عند رصد ضخ كبير يتخطى 50 رقماً"
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,

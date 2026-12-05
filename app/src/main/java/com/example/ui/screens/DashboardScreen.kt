@@ -57,6 +57,7 @@ import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -75,6 +76,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -96,6 +98,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.local.MonitorSnapshotEntity
+import com.example.model.ChangeDirection
 import com.example.model.CounterAccentPalette
 import com.example.model.CounterCategory
 import com.example.model.CounterProfile
@@ -140,12 +143,14 @@ fun DashboardScreen(
     onOpenSettingsTab: () -> Unit,
     onOpenLivePickerTab: () -> Unit,
     onOpenHistoryTab: () -> Unit,
+    onDeleteSnapshot: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val prefs = state.prefs
     val runtime = state.runtime
     val isActive = runtime.isServiceRunning || prefs.isMonitoringEnabled
+    var pendingDeleteSnapshot by remember { mutableStateOf<MonitorSnapshotEntity?>(null) }
 
     val needSecondTicker = isActive ||
         prefs.lastChangedTimestampMs != null ||
@@ -170,6 +175,39 @@ fun DashboardScreen(
         ?: MonitorTarget.INCREASE_ALERT_MIN_DELTA.toLong()
     val ratePerMinute = remember(state.chartPoints) {
         computeRatePerMinute(state.chartPoints)
+    }
+
+    pendingDeleteSnapshot?.let { target ->
+        val summaryLabel = if (target.direction == ChangeDirection.ERROR) {
+            target.errorMessage ?: "خطأ قراءة"
+        } else {
+            target.currentCount?.let { CountFormatter.formatCount(it) } ?: "—"
+        }
+        val timeLabel = TimeFormatter.formatDateTime12h(target.timestampMs)
+        AlertDialog(
+            onDismissRequest = { pendingDeleteSnapshot = null },
+            title = { Text(stringResource(R.string.snapshot_delete_confirm_title)) },
+            text = { Text(stringResource(R.string.snapshot_delete_confirm_body, summaryLabel, timeLabel)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingDeleteSnapshot = null
+                        onDeleteSnapshot(target.id)
+                    },
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error,
+                    ),
+                    modifier = Modifier.testTag("dashboard_confirm_delete_snapshot_button"),
+                ) {
+                    Text(stringResource(R.string.btn_delete_forever))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteSnapshot = null }) {
+                    Text("إلغاء")
+                }
+            },
+        )
     }
 
     LazyColumn(
@@ -235,6 +273,7 @@ fun DashboardScreen(
                 lastError = prefs.lastErrorMessage,
                 isMonitoringActive = isActive,
                 isCheckingNow = runtime.isCheckingNow,
+                isPausedNoInternet = runtime.isPausedNoInternet,
                 remainingSeconds = remainingSeconds,
                 isCustomMode = prefs.monitorPreset == MonitorPreset.CUSTOM,
                 parallelCount = parallelCount,
@@ -354,6 +393,7 @@ fun DashboardScreen(
                 SnapshotRowCard(
                     snapshot = snapshot,
                     minAlertDelta = minAlertDelta,
+                    onDeleteClick = { pendingDeleteSnapshot = snapshot },
                 )
             }
         }
@@ -558,6 +598,7 @@ private fun HeroCounterCard(
     lastError: String?,
     isMonitoringActive: Boolean,
     isCheckingNow: Boolean,
+    isPausedNoInternet: Boolean,
     remainingSeconds: Long?,
     isCustomMode: Boolean,
     parallelCount: Int,
@@ -654,8 +695,11 @@ private fun HeroCounterCard(
                 ) {
                     Surface(
                         shape = CircleShape,
-                        color = if (isMonitoringActive) SignalEmerald.copy(alpha = 0.16f)
-                        else Color.White.copy(alpha = 0.10f),
+                        color = when {
+                            isPausedNoInternet -> SignalAmber.copy(alpha = 0.22f)
+                            isMonitoringActive -> SignalEmerald.copy(alpha = 0.16f)
+                            else -> Color.White.copy(alpha = 0.10f)
+                        },
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -663,7 +707,7 @@ private fun HeroCounterCard(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Box(contentAlignment = Alignment.Center) {
-                                if (isMonitoringActive) {
+                                if (isMonitoringActive && !isPausedNoInternet) {
                                     Box(
                                         modifier = Modifier
                                             .size(12.dp)
@@ -677,12 +721,17 @@ private fun HeroCounterCard(
                                         .size(8.dp)
                                         .clip(CircleShape)
                                         .background(
-                                            if (isMonitoringActive) SignalEmerald else Color.Gray
+                                            when {
+                                                isPausedNoInternet -> SignalAmber
+                                                isMonitoringActive -> SignalEmerald
+                                                else -> Color.Gray
+                                            }
                                         ),
                                 )
                             }
                             Text(
                                 text = when {
+                                    isPausedNoInternet -> stringResource(R.string.status_paused_no_internet)
                                     isCheckingNow -> stringResource(R.string.status_scanning_now)
                                     isMonitoringActive -> stringResource(R.string.status_monitoring_active)
                                     else -> stringResource(R.string.status_monitoring_idle)

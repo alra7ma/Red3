@@ -38,7 +38,7 @@ class MonitorBootReceiver : BroadcastReceiver() {
                         } else {
                             RedMonitorService.scheduleWatchdog(
                                 context.applicationContext,
-                                prefs.intervalSeconds.coerceAtLeast(15) * 1000L,
+                                prefs.intervalSeconds.coerceAtLeast(1) * 1000L,
                             )
                         }
                     }

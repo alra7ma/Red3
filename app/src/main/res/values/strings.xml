@@ -16,6 +16,7 @@
     <string name="status_monitoring_active">يعمل الآن</string>
     <string name="status_monitoring_idle">متوقف</string>
     <string name="status_scanning_now">جاري الفحص…</string>
+    <string name="status_paused_no_internet">متوقف لعدم وجود إنترنت</string>
     <string name="total_numbers_label">العدد الإجمالي</string>
     <string name="no_reading_yet">—</string>
     <string name="no_reading_hint">اضغط «فحص فوري» للقراءة</string>
@@ -61,6 +62,18 @@
     <string name="chart_net_change">الصافي</string>
     <string name="chart_average">المتوسط</string>
     <string name="chart_range">المدى</string>
+    <string name="chart_zoom_in">تكبير المخطط</string>
+    <string name="chart_zoom_out">تصغير المخطط</string>
+    <string name="chart_zoom_reset">إعادة ضبط</string>
+    <string name="chart_expand_size">تكبير حجم المخطط</string>
+    <string name="chart_shrink_size">تصغير حجم المخطط</string>
+    <string name="chart_expand_short">توسيع</string>
+    <string name="chart_shrink_short">تصغير</string>
+    <string name="chart_hint_default">اسحب للمعاينة • اضغط مرتين أو باعد إصبعين للتكبير</string>
+    <string name="chart_hint_zoomed">اسحب يميناً أو يساراً للتمرير • اضغط على نقطة للمعاينة</string>
+    <string name="chart_prev_point">القراءة السابقة</string>
+    <string name="chart_next_point">القراءة التالية</string>
+    <string name="chart_visible_stats_tag">إحصائيات النطاق الظاهر</string>
     <string name="chart_comparison_title">مقارنة العدادات</string>
     <string name="chart_comparison_subtitle">تطور القراءات وصافي التغير</string>
 
@@ -78,6 +91,8 @@
     <string name="picker_instruction">المس العداد على الصفحة لقفل المراقبة عليه</string>
     <string name="mode_auto_label">اكتشاف تلقائي</string>
     <string name="mode_locked_label">محدد يدوياً</string>
+    <string name="btn_fullscreen_page">ملء الشاشة</string>
+    <string name="btn_exit_fullscreen_page">إنهاء ملء الشاشة</string>
 
     <!-- History -->
     <string name="history_title">سجل التغيرات</string>
@@ -90,6 +105,10 @@
     <string name="filter_decrease">التناقص</string>
     <string name="filter_error">الأخطاء</string>
     <string name="btn_clear_history">مسح</string>
+    <string name="snapshot_delete_cd">حذف السجل نهائياً</string>
+    <string name="snapshot_delete_confirm_title">حذف السجل نهائياً</string>
+    <string name="snapshot_delete_confirm_body">هل تريد حذف سجل (%1$s) بتاريخ %2$s نهائياً؟ سيُزال من السجل والمخطط والإحصائيات وكأنه لم يكن.</string>
+    <string name="btn_delete_forever">حذف نهائي</string>
     <string name="dir_baseline">مرجعية</string>
     <string name="dir_increased">زيادة</string>
     <string name="dir_decreased">تناقص</string>
@@ -108,6 +127,14 @@
 
     <!-- Settings Details -->
     <string name="settings_interval_title">فترة الفحص العامة</string>
+    <string name="settings_interval_custom_label">مدة مخصصة</string>
+    <string name="settings_interval_number_hint">الرقم</string>
+    <string name="settings_interval_apply">تطبيق</string>
+    <string name="settings_interval_invalid">أدخل رقماً صحيحاً أكبر من 0 (حتى ٣٦٥ يوماً)</string>
+    <string name="interval_unit_second">ثانية</string>
+    <string name="interval_unit_minute">دقيقة</string>
+    <string name="interval_unit_hour">ساعة</string>
+    <string name="interval_unit_day">يوم</string>
     <string name="settings_alerts_title">إعدادات التنبيه</string>
     <string name="settings_notify_increase">تنبيه عند الزيادة</string>
     <string name="settings_notify_decrease">تنبيه عند التناقص</string>
@@ -145,14 +172,77 @@
 
     <!-- Onboarding -->
     <string name="onboarding_skip">تخطي</string>
+    <string name="onboarding_previous">السابق</string>
     <string name="onboarding_next">التالي</string>
-    <string name="onboarding_finish">ابدأ الآن</string>
-    <string name="onboarding_step1_title">مراقبة لحظية دقيقة</string>
-    <string name="onboarding_step1_body">تابع أرقام ريد وفليكس وأي عداد ويب في الخلفية بأقصى سرعة.</string>
-    <string name="onboarding_step2_title">فرز المميز والقناص</string>
-    <string name="onboarding_step2_body">استخرج وصنّف الأرقام المميزة تلقائياً واضبط شروط القناص لكل عداد.</string>
-    <string name="onboarding_step3_title">خصوصية محلية كاملة</string>
-    <string name="onboarding_step3_body">جميع بياناتك محفوظة محلياً ومحمية بقفل النقش.</string>
+    <string name="onboarding_finish">ابدأ الاستخدام الآن</string>
+    <string name="onboarding_step_badge">الخطوة %1$d من %2$d</string>
+    <string name="onboarding_tip_label">نصيحة عملية</string>
+
+    <string name="onboarding_step1_tag">الرئيسية والمراقبة</string>
+    <string name="onboarding_step1_title">مراقبة لحظية متعددة العدادات</string>
+    <string name="onboarding_step1_summary">راقب عدادات فودافون ريد وفليكس وأي موقع ويب مخصص في نفس الوقت بدقة عالية واستقرار مستمر في الخلفية.</string>
+    <string name="onboarding_step1_p1_title">مراقبة متوازية وفحص مرن</string>
+    <string name="onboarding_step1_p1_desc">بدّل بين العدادات من الشريط العلوي، أو فعّل الفحص المتوازي مع ضبط المدة بالثانية أو الدقيقة أو الساعة أو اليوم.</string>
+    <string name="onboarding_step1_p2_title">العمل بالخلفية والعداد العائم</string>
+    <string name="onboarding_step1_p2_desc">تابع القراءة لحظياً عبر الإشعار الدائم أو النافذة العائمة فوق أي تطبيق، واستخدم أدوات الويدجت من الشاشة الرئيسية للهاتف.</string>
+    <string name="onboarding_step1_p3_title">إدارة ذكية للإنترنت والأخطاء</string>
+    <string name="onboarding_step1_p3_desc">يتوقف الفحص مؤقتاً عند انقطاع البيانات أو الواي فاي ويُستأنف تلقائياً فور عودتها، مع تجاهل قراءات الصفر الوهمية.</string>
+    <string name="onboarding_step1_tip">امنح التطبيق إذن الإشعارات واستثناء البطارية وبيانات الخلفية من البطاقات التنبيهية في الرئيسية لضمان عدم توقف المراقبة.</string>
+
+    <string name="onboarding_step2_tag">تبويب الصفحة</string>
+    <string name="onboarding_step2_title">معاينة الصفحة والتقاط العداد يدوياً</string>
+    <string name="onboarding_step2_summary">افتح موقع العداد مباشرة داخل التطبيق واختر باللمس الرقم الذي تريد قفل المراقبة عليه بدقة.</string>
+    <string name="onboarding_step2_p1_title">التحديد اليدوي باللمس</string>
+    <string name="onboarding_step2_p1_desc">اضغط «تحديد يدوي» ثم المس الرقم المطلوب على الصفحة لقفل المسار عليه، أو اضغط «الوضع التلقائي» للرجوع للاكتشاف الذكي.</string>
+    <string name="onboarding_step2_p2_title">إضافة عدادات ويب مخصصة</string>
+    <string name="onboarding_step2_p2_desc">من الإعدادات أضف أي رابط موقع جديد، وسيفتح لك تبويب الصفحة مباشرة لتحديد العداد الخاص به في ثوانٍ.</string>
+    <string name="onboarding_step2_p3_title">عرض ملء الشاشة</string>
+    <string name="onboarding_step2_p3_desc">استخدم زر «ملء الشاشة» لإخفاء الأشرطة والقوائم والتركيز على صفحة الموقع بالكامل مع زر عائم للعودة بأي لحظة.</string>
+    <string name="onboarding_step2_tip">انتظر بضع ثوانٍ حتى يكتمل تحميل الصفحة وظهور الأرقام بوضوح قبل تفعيل التحديد اليدوي.</string>
+
+    <string name="onboarding_step3_tag">التحليل والسجل</string>
+    <string name="onboarding_step3_title">مخطط بياني دقيق وسجل تغيرات متكامل</string>
+    <string name="onboarding_step3_summary">حلّل تحركات الأرقام لحظة بلحظة عبر مخطط تفاعلي عالي الدقة وخريطة للساعات الذهبية وسجل قابل للإدارة.</string>
+    <string name="onboarding_step3_p1_title">تكبير وتمرير ومعاينة النقاط</string>
+    <string name="onboarding_step3_p1_desc">كبّر المخطط بإصبعين أو بأزرار التوسيع، وتنقّل بين القراءات نقطة بنقطة أو اسحب للمعاينة مع حساب صافي التغير والمتوسط للنطاق الظاهر.</string>
+    <string name="onboarding_step3_p2_title">خريطة الساعات الذهبية للضخ الكبير</string>
+    <string name="onboarding_step3_p2_desc">ترصد الساعات الذهبية الزيادات الكبيرة التي تتجاوز 50 رقماً فقط وتستبعد التغيرات البسيطة لتكشف أوقات النزول الفعلية بدقة.</string>
+    <string name="onboarding_step3_p3_title">حذف نهائي لأي سجل</string>
+    <string name="onboarding_step3_p3_desc">في تبويب «السجل» أو أحدث التغيرات يمكنك تصفية الزيادات والأخطاء وحذف أي قراءة نهائياً لتختفي تماماً من السجل والمخطط والإحصائيات.</string>
+    <string name="onboarding_step3_tip">بدّل شكل المخطط بين «منحني» و«خط» و«متدرج» واختر وضع التوسيع لرؤية الفروق الدقيقة بوضوح أكبر.</string>
+
+    <string name="onboarding_step4_tag">فرز المميز VIP</string>
+    <string name="onboarding_step4_title">استخراج وتصنيف الأرقام المميزة تلقائياً</string>
+    <string name="onboarding_step4_summary">محرك مخصص لاستخراج أرقام ريد وفليكس من الصفحة وتصنيفها حسب درجة التميز مع مقارنة الجولات السابقة.</string>
+    <string name="onboarding_step4_p1_title">تصنيف فوري ومؤشر التميز</string>
+    <string name="onboarding_step4_p1_desc">يفرز الأرقام تلقائياً إلى أنماط متكررة ومتسلسلة ومزدوجة وثلاثية ورباعية مع درجة تقييم واضحة لكل رقم.</string>
+    <string name="onboarding_step4_p2_title">أرشيف الجولات والمقارنة</string>
+    <string name="onboarding_step4_p2_desc">قارن نتائج الجولة الحالية مع أي جولة سابقة لمعرفة الأرقام الجديدة فوراً، أو اطلب لقطة تلقائية عند الهبوط المفاجئ.</string>
+    <string name="onboarding_step4_p3_title">حجز مباشر من القائمة</string>
+    <string name="onboarding_step4_p3_desc">انقر على أي رقم مميز للانتقال فوراً إلى نافذة الحجز السريع مع نسخ الرقم وتجهيز بياناتك.</string>
+    <string name="onboarding_step4_tip">يمكنك فتح فرز ريد أو فليكس مباشرة من أزرار الرئيسية أو من اختصارات أيقونة التطبيق على شاشة الهاتف.</string>
+
+    <string name="onboarding_step5_tag">القناص والتنبيهات</string>
+    <string name="onboarding_step5_title">قناص الأرقام وتنبيهات مخصصة لكل عداد</string>
+    <string name="onboarding_step5_summary">لا تفوّت لحظة زيادة مهمة مع نظام القناص المنفصل وإعدادات الصوت والغفوة وكتم ساعات النوم.</string>
+    <string name="onboarding_step5_p1_title">شروط قناص مستقلة لكل عداد</string>
+    <string name="onboarding_step5_p1_desc">حدد الوصول إلى رقم مستهدف أو قفزة مفاجئة ليظهر تنبيه عاجل مع زر فتح صفحة الحجز مباشرة.</string>
+    <string name="onboarding_step5_p2_title">ضبط التنبيهات والنغمة والتهدئة</string>
+    <string name="onboarding_step5_p2_desc">تحكّم في حد الزيادة للتنبيه، وفترة التهدئة بين الإشعارات، ونغمة التنبيه والاهتزاز، ومؤقت الغفوة المؤقتة.</string>
+    <string name="onboarding_step5_p3_title">ساعات كتم النوم والملخص الصباحي</string>
+    <string name="onboarding_step5_p3_desc">حدّد أوقات الهدوء لإيقاف الإزعاج ليلاً مع إمكانية تفعيل تقرير صباحي يلخّص ما فاتك أثناء النوم.</string>
+    <string name="onboarding_step5_tip">استخدم زر «تجربة التنبيه» أو «اختبار القناص» في الإعدادات للتأكد من وضوح الصوت والاهتزاز قبل بدء المراقبة.</string>
+
+    <string name="onboarding_step6_tag">الحجز والأمان</string>
+    <string name="onboarding_step6_title">بيانات الحجز السريع، الخصوصية، والنسخ الاحتياطي</string>
+    <string name="onboarding_step6_summary">بياناتك تبقى على جهازك بالكامل مع حماية بقفل النقش وأدوات تسهيل الحجز واستعادة الإعدادات.</string>
+    <string name="onboarding_step6_p1_title">ملفات بيانات الحجز السريع</string>
+    <string name="onboarding_step6_p1_desc">احفظ الاسم والرقم القومي وبيانات التواصل في ملفات متعددة لإدراجها بسرعة داخل متصفح الحجز الفوري.</string>
+    <string name="onboarding_step6_p2_title">حماية بقفل النقش والقفل التلقائي</string>
+    <string name="onboarding_step6_p2_desc">أقفل بيانات الحجز بنقش سري، وفعّل القفل التلقائي فور مغادرة التطبيق لحماية خصوصيتك الكاملة.</string>
+    <string name="onboarding_step6_p3_title">النسخ الاحتياطي وإعادة الجولة</string>
+    <string name="onboarding_step6_p3_desc">صدّر إعداداتك وعداداتك المخصصة كملف محلي واستعده في أي وقت، كما يمكنك إعادة هذه الجولة من «الإعدادات ← المظهر والنظام».</string>
+    <string name="onboarding_step6_tip">احرص على تصدير نسخة احتياطية بعد إضافة عداداتك المخصصة وملفات الحجز للاحتفاظ بها بأمان.</string>
 
     <!-- Notifications -->
     <string name="notif_channel_status_name">حالة المراقبة</string>

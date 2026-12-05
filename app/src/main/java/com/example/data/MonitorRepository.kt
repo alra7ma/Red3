@@ -242,6 +242,18 @@ class MonitorRepository(
             it.copy(
                 isServiceRunning = running,
                 nextCheckTimestampMs = if (running) nextCheckTimestampMs else null,
+                isPausedNoInternet = if (running) it.isPausedNoInternet else false,
+            )
+        }
+        onStateChanged()
+    }
+
+    fun setPausedNoInternet(paused: Boolean) {
+        _runtimeState.update {
+            it.copy(
+                isPausedNoInternet = paused,
+                isCheckingNow = if (paused) false else it.isCheckingNow,
+                nextCheckTimestampMs = if (paused) null else it.nextCheckTimestampMs,
             )
         }
         onStateChanged()
@@ -274,7 +286,7 @@ class MonitorRepository(
         } else {
             listOfNotNull(activeCounter)
         }
-        if (targets.isEmpty()) return prefs.intervalSeconds.coerceAtLeast(15) * 1000L
+        if (targets.isEmpty()) return prefs.intervalSeconds.coerceAtLeast(1) * 1000L
 
         val now = System.currentTimeMillis()
         return targets.minOf { target ->
@@ -284,16 +296,16 @@ class MonitorRepository(
                 intervalMs
             } else {
                 val elapsed = (now - lastCheck).coerceAtLeast(0L)
-                (intervalMs - elapsed).coerceIn(5_000L, intervalMs)
+                (intervalMs - elapsed).coerceIn(1_000L, intervalMs)
             }
-        }.coerceAtLeast(5_000L)
+        }.coerceAtLeast(1_000L)
     }
 
     suspend fun getEffectiveActiveIntervalSeconds(): Int {
         val prefs = preferencesFlow.first()
         val active = countersFlow.first().firstOrNull { it.key == prefs.activeCounterKey }
         return active?.effectiveIntervalSeconds(prefs.intervalSeconds)
-            ?: prefs.intervalSeconds.coerceAtLeast(15)
+            ?: prefs.intervalSeconds.coerceAtLeast(1)
     }
 
     /**
@@ -971,6 +983,11 @@ class MonitorRepository(
         onStateChanged()
     }
 
+    suspend fun setFloatingOverlayConfig(config: com.example.model.FloatingOverlayConfig) {
+        settingsStore.setFloatingOverlayConfig(config)
+        onStateChanged()
+    }
+
     suspend fun setCheckoutProfile(profile: CheckoutAutofillProfile) {
         settingsStore.saveCheckoutProfileItem(profile, selectAsActive = true)
     }
@@ -1206,6 +1223,153 @@ class MonitorRepository(
         snapshotDao.clearByCounterKey(counterKey)
         settingsStore.resetStats(counterKey)
         onStateChanged()
+    }
+
+    /**
+     * Permanently deletes a single snapshot record and recalculates the chain of
+     * remaining snapshots plus the counter's cached stats so the deleted reading
+     * leaves no trace in history, charts, dashboard KPIs, or home widgets.
+     */
+    suspend fun deleteSnapshotById(snapshotId: Long): Boolean = checkMutex.withLock {
+        val target = snapshotDao.getSnapshotById(snapshotId) ?: return@withLock false
+        val counterKey = target.counterKey
+        val rawPrefs = settingsStore.rawDataFlow.first()
+        val currentStats = settingsStore.readCounterStats(rawPrefs, counterKey)
+
+        snapshotDao.deleteSnapshotById(snapshotId)
+        settingsStore.removeQuietAlertEvent(counterKey, target.timestampMs)
+
+        val remaining = snapshotDao.getAllByCounterKeyAscOnce(counterKey)
+        if (remaining.isEmpty()) {
+            settingsStore.resetStats(counterKey)
+            onStateChanged()
+            return@withLock true
+        }
+
+        var prevValidCount: Long? = null
+        var minObserved: Long? = null
+        var maxObserved: Long? = null
+        var increaseCount = 0
+        var decreaseCount = 0
+        var lastChangedMs: Long? = null
+        var lastValidSnap: MonitorSnapshotEntity? = null
+        val toUpdate = mutableListOf<MonitorSnapshotEntity>()
+
+        for (snap in remaining) {
+            if (snap.direction == ChangeDirection.ERROR || snap.currentCount == null) {
+                if (snap.previousCount != prevValidCount) {
+                    toUpdate += snap.copy(previousCount = prevValidCount)
+                }
+            } else {
+                val cur = snap.currentCount
+                val newPrev = prevValidCount
+                val newDir = when {
+                    newPrev == null -> ChangeDirection.BASELINE
+                    cur > newPrev -> ChangeDirection.INCREASED
+                    cur < newPrev -> ChangeDirection.DECREASED
+                    else -> ChangeDirection.UNCHANGED
+                }
+                val newDelta = if (newPrev != null) cur - newPrev else 0L
+                val updated = if (
+                    newPrev != snap.previousCount ||
+                    newDelta != snap.delta ||
+                    newDir != snap.direction
+                ) {
+                    val copy = snap.copy(
+                        previousCount = newPrev,
+                        delta = newDelta,
+                        direction = newDir,
+                    )
+                    toUpdate += copy
+                    copy
+                } else {
+                    snap
+                }
+
+                prevValidCount = cur
+                if (minObserved == null || cur < minObserved) minObserved = cur
+                if (maxObserved == null || cur > maxObserved) maxObserved = cur
+                if (newDir == ChangeDirection.INCREASED) increaseCount++
+                if (newDir == ChangeDirection.DECREASED) decreaseCount++
+                if (newDir != ChangeDirection.UNCHANGED) {
+                    lastChangedMs = updated.timestampMs
+                }
+                lastValidSnap = updated
+            }
+        }
+
+        if (toUpdate.isNotEmpty()) {
+            snapshotDao.updateSnapshots(toUpdate)
+        }
+
+        val latestAny = remaining.last()
+        val rebuiltStats = if (lastValidSnap == null) {
+            CounterStats(
+                lastKnownCount = null,
+                previousCount = null,
+                lastDelta = 0L,
+                lastDirection = ChangeDirection.ERROR,
+                lastRawText = latestAny.rawCounterText,
+                lastExtractionSource = latestAny.extractionSource,
+                lastCheckTimestampMs = latestAny.timestampMs,
+                lastChangedTimestampMs = null,
+                lastAlertTimestampMs = currentStats.lastAlertTimestampMs,
+                lastErrorMessage = latestAny.errorMessage,
+                totalChecksCount = remaining.size,
+                increaseAlertsCount = 0,
+                decreaseEventsCount = 0,
+                minObservedCount = null,
+                maxObservedCount = null,
+            )
+        } else {
+            val hadLaterUnchangedCheck = currentStats.lastCheckTimestampMs != null &&
+                currentStats.lastCheckTimestampMs > latestAny.timestampMs &&
+                target.timestampMs < currentStats.lastCheckTimestampMs &&
+                lastValidSnap.currentCount == currentStats.lastKnownCount
+
+            val resolvedLastCheckMs = if (hadLaterUnchangedCheck) {
+                currentStats.lastCheckTimestampMs
+            } else {
+                latestAny.timestampMs
+            }
+
+            val resolvedError = if (latestAny.direction == ChangeDirection.ERROR && !hadLaterUnchangedCheck) {
+                latestAny.errorMessage
+            } else {
+                null
+            }
+
+            val resolvedDirection = if (latestAny.direction == ChangeDirection.ERROR && !hadLaterUnchangedCheck) {
+                ChangeDirection.ERROR
+            } else {
+                lastValidSnap.direction
+            }
+
+            CounterStats(
+                lastKnownCount = lastValidSnap.currentCount,
+                previousCount = lastValidSnap.previousCount,
+                lastDelta = lastValidSnap.delta,
+                lastDirection = resolvedDirection,
+                lastRawText = lastValidSnap.rawCounterText,
+                lastExtractionSource = lastValidSnap.extractionSource,
+                lastCheckTimestampMs = resolvedLastCheckMs,
+                lastChangedTimestampMs = lastChangedMs ?: lastValidSnap.timestampMs,
+                lastAlertTimestampMs = currentStats.lastAlertTimestampMs,
+                lastErrorMessage = resolvedError,
+                totalChecksCount = maxOf(
+                    remaining.size,
+                    (currentStats.totalChecksCount - 1).coerceAtLeast(remaining.size),
+                ),
+                increaseAlertsCount = increaseCount,
+                decreaseEventsCount = decreaseCount,
+                minObservedCount = minObserved,
+                maxObservedCount = maxObserved,
+            )
+        }
+
+        settingsStore.replaceCounterStats(counterKey, rebuiltStats)
+        onStateChanged()
+        true
     }
 
     companion object {

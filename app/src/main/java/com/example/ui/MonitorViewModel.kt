@@ -347,6 +347,12 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun updateFloatingOverlayConfig(config: com.example.model.FloatingOverlayConfig) {
+        viewModelScope.launch {
+            repository.setFloatingOverlayConfig(config)
+        }
+    }
+
     fun setCheckoutProfile(profile: CheckoutAutofillProfile) {
         viewModelScope.launch {
             repository.saveCheckoutProfile(profile, selectAsActive = true)
@@ -635,10 +641,15 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun formatIntervalArabic(seconds: Int): String = when {
-        seconds < 60 -> "$seconds ثانية"
-        seconds == 60 -> "دقيقة واحدة"
-        seconds % 60 == 0 -> "${seconds / 60} دقائق"
-        else -> "$seconds ثانية"
+    fun deleteSnapshot(snapshotId: Long) {
+        viewModelScope.launch {
+            val deleted = repository.deleteSnapshotById(snapshotId)
+            if (deleted) {
+                _messages.tryEmit("تم حذف القراءة نهائياً")
+            }
+        }
     }
+
+    fun formatIntervalArabic(seconds: Int): String =
+        com.example.util.IntervalDurationHelper.formatArabic(seconds)
 }

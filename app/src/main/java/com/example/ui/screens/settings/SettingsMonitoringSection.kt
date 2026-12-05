@@ -16,9 +16,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.GpsFixed
@@ -35,20 +38,35 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.model.CounterProfile
@@ -58,6 +76,8 @@ import com.example.model.MonitorTarget
 import com.example.model.SniperRule
 import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.util.CountFormatter
+import com.example.util.IntervalDurationHelper
+import com.example.util.IntervalUnit
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -79,21 +99,59 @@ fun SettingsMonitoringContent(
     onClearCustomSelector: () -> Unit,
     onAddCustomCounterClick: () -> Unit,
 ) {
-    // Global Check Interval
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(
-            imageVector = Icons.Filled.Timer,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(18.dp),
-        )
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(
-            text = stringResource(R.string.settings_interval_title),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-        )
+    val focusManager = LocalFocusManager.current
+    val initialDecomposed = remember(prefs.intervalSeconds) {
+        IntervalDurationHelper.decomposeIntervalSeconds(prefs.intervalSeconds)
     }
+    var customAmountText by rememberSaveable { mutableStateOf(initialDecomposed.first.toString()) }
+    var selectedUnit by rememberSaveable { mutableStateOf(initialDecomposed.second) }
+
+    LaunchedEffect(prefs.intervalSeconds) {
+        val (amt, unit) = IntervalDurationHelper.decomposeIntervalSeconds(prefs.intervalSeconds)
+        customAmountText = amt.toString()
+        selectedUnit = unit
+    }
+
+    val parsedCustomSeconds = remember(customAmountText, selectedUnit) {
+        IntervalDurationHelper.toValidatedIntervalSeconds(customAmountText, selectedUnit)
+    }
+
+    // Global Check Interval
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = Icons.Filled.Timer,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = stringResource(R.string.settings_interval_title),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+        Surface(
+            shape = MaterialTheme.shapes.small,
+            color = MaterialTheme.colorScheme.primaryContainer,
+        ) {
+            Text(
+                text = formatInterval(prefs.intervalSeconds),
+                modifier = Modifier
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                    .testTag("active_global_interval_badge"),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+        }
+    }
+
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -105,6 +163,158 @@ fun SettingsMonitoringContent(
                 label = { Text(formatInterval(seconds)) },
                 modifier = Modifier.testTag("interval_chip_$seconds"),
             )
+        }
+    }
+
+    // Custom numeric input box + seconds / minutes / hours / days unit options
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_interval_custom_label),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                if (parsedCustomSeconds != null) {
+                    Text(
+                        text = "كل ${formatInterval(parsedCustomSeconds)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    OutlinedTextField(
+                        value = customAmountText,
+                        onValueChange = { raw ->
+                            val normalized = IntervalDurationHelper.normalizeDigits(raw)
+                            val digitsOnly = normalized.filter { it in '0'..'9' }.take(6)
+                            customAmountText = digitsOnly
+                        },
+                        placeholder = {
+                            Text(
+                                text = stringResource(R.string.settings_interval_number_hint),
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                        },
+                        singleLine = true,
+                        isError = customAmountText.isNotEmpty() && parsedCustomSeconds == null,
+                        textStyle = MaterialTheme.typography.titleMedium.copy(
+                            fontFamily = JetBrainsMonoFamily,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center,
+                        ),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Number,
+                            imeAction = ImeAction.Done,
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onDone = {
+                                if (parsedCustomSeconds != null) {
+                                    focusManager.clearFocus()
+                                    onSelectInterval(parsedCustomSeconds)
+                                }
+                            },
+                        ),
+                        modifier = Modifier
+                            .width(88.dp)
+                            .testTag("custom_interval_input"),
+                    )
+                }
+
+                FlowRow(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    IntervalUnit.entries.forEach { unit ->
+                        val isSelected = selectedUnit == unit
+                        Surface(
+                            onClick = { selectedUnit = unit },
+                            shape = MaterialTheme.shapes.small,
+                            color = if (isSelected) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(
+                                width = 1.dp,
+                                color = if (isSelected) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
+                            ),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("custom_interval_unit_${unit.name.lowercase()}"),
+                        ) {
+                            Text(
+                                text = stringResource(unit.labelRes),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (isSelected) MaterialTheme.colorScheme.onPrimary
+                                else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (customAmountText.isNotEmpty() && parsedCustomSeconds == null) {
+                Text(
+                    text = stringResource(R.string.settings_interval_invalid),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+
+            FilledTonalButton(
+                onClick = {
+                    if (parsedCustomSeconds != null) {
+                        focusManager.clearFocus()
+                        onSelectInterval(parsedCustomSeconds)
+                    }
+                },
+                enabled = parsedCustomSeconds != null,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("custom_interval_apply_button"),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Check,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = if (parsedCustomSeconds != null) {
+                        "${stringResource(R.string.settings_interval_apply)} (${formatInterval(parsedCustomSeconds)})"
+                    } else {
+                        stringResource(R.string.settings_interval_apply)
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 

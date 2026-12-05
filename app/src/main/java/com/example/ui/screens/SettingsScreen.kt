@@ -40,6 +40,7 @@ import com.example.model.CounterAccentPalette
 import com.example.model.CounterCategory
 import com.example.model.CounterConfig
 import com.example.model.CounterProfile
+import com.example.model.FloatingOverlayConfig
 import com.example.model.MonitorPreferences
 import com.example.model.MonitorPreset
 import com.example.model.SniperRule
@@ -102,6 +103,7 @@ fun SettingsScreen(
     onRequestIgnoreBatteryOptimizations: () -> Unit,
     onRequestUnrestrictedData: () -> Unit,
     onFloatingOverlayChange: (Boolean) -> Unit,
+    onFloatingOverlayConfigChange: (FloatingOverlayConfig) -> Unit = {},
     onRequestOverlayPermission: () -> Unit,
     onTestAlert: () -> Unit,
     onParallelMonitoringChange: (Boolean) -> Unit,
@@ -523,6 +525,7 @@ fun SettingsScreen(
             ) {
                 SettingsAppearanceSystemContent(
                     prefs = prefs,
+                    counters = counters,
                     isIgnoringBatteryOptimizations = isIgnoringBatteryOptimizations,
                     isBackgroundDataUnrestricted = isBackgroundDataUnrestricted,
                     hasOverlayPermission = hasOverlayPermission,
@@ -531,6 +534,7 @@ fun SettingsScreen(
                     onRequestIgnoreBatteryOptimizations = onRequestIgnoreBatteryOptimizations,
                     onRequestUnrestrictedData = onRequestUnrestrictedData,
                     onFloatingOverlayChange = onFloatingOverlayChange,
+                    onFloatingOverlayConfigChange = onFloatingOverlayConfigChange,
                     onRequestOverlayPermission = onRequestOverlayPermission,
                     onReplayOnboarding = onReplayOnboarding,
                     onExportLocalBackup = onExportLocalBackup,
