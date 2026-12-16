@@ -69,7 +69,6 @@ import com.example.model.CounterProfile
 import com.example.model.MonitorPreferences
 import com.example.model.MonitorPreset
 import com.example.model.MonitorTarget
-import com.example.model.SniperRule
 import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.util.CountFormatter
 import com.example.util.IntervalDurationHelper
@@ -87,7 +86,6 @@ fun SettingsMonitoringContent(
     onCounterParallelChange: (counterKey: String, enabled: Boolean) -> Unit,
     onSelectCounter: (counterKey: String) -> Unit,
     onOpenCounterConfig: (CounterProfile) -> Unit,
-    onOpenSniperConfig: (CounterProfile) -> Unit,
     onOpenVipNumbers: (MonitorPreset) -> Unit,
     onOpenLivePickerForCounter: (counterKey: String) -> Unit,
     onEditCustomCounter: (CounterProfile) -> Unit,
@@ -334,7 +332,7 @@ fun SettingsMonitoringContent(
             profile = profile,
             title = "فودافون ريد",
             subtitle = null,
-            badgeText = sniperBadgeText(profile.sniperRule) ?: "الأساسي",
+            badgeText = "الأساسي",
             countBadge = profile.stats.lastKnownCount?.let { CountFormatter.formatCount(it) },
             ruleSummary = buildRuleSummary(profile, prefs.intervalSeconds, formatInterval),
             selected = prefs.activeCounterKey == MonitorTarget.KEY_RED,
@@ -347,7 +345,6 @@ fun SettingsMonitoringContent(
                 CounterQuickActionsRow(
                     profile = profile,
                     onConfigureCounter = { onOpenCounterConfig(profile) },
-                    onConfigureSniper = { onOpenSniperConfig(profile) },
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 FilledTonalButton(
@@ -374,7 +371,7 @@ fun SettingsMonitoringContent(
             profile = profile,
             title = "فودافون فليكس",
             subtitle = null,
-            badgeText = sniperBadgeText(profile.sniperRule),
+            badgeText = null,
             countBadge = profile.stats.lastKnownCount?.let { CountFormatter.formatCount(it) },
             ruleSummary = buildRuleSummary(profile, prefs.intervalSeconds, formatInterval),
             selected = prefs.activeCounterKey == MonitorTarget.KEY_FLEX,
@@ -387,7 +384,6 @@ fun SettingsMonitoringContent(
                 CounterQuickActionsRow(
                     profile = profile,
                     onConfigureCounter = { onOpenCounterConfig(profile) },
-                    onConfigureSniper = { onOpenSniperConfig(profile) },
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 FilledTonalButton(
@@ -420,8 +416,7 @@ fun SettingsMonitoringContent(
 
         customCounters.forEach { custom ->
             val isSelected = prefs.activeCounterKey == custom.key
-            val customBadge = sniperBadgeText(custom.sniperRule)
-                ?: if (custom.cssSelector.isNotBlank()) "محدد" else null
+            val customBadge = if (custom.cssSelector.isNotBlank()) "محدد" else null
             CounterSelectorRow(
                 profile = custom,
                 title = custom.title,
@@ -443,7 +438,6 @@ fun SettingsMonitoringContent(
                     CounterQuickActionsRow(
                         profile = custom,
                         onConfigureCounter = { onOpenCounterConfig(custom) },
-                        onConfigureSniper = { onOpenSniperConfig(custom) },
                     )
                     Row(
                         modifier = Modifier
@@ -537,23 +531,12 @@ private fun buildRuleSummary(
     return "كل $intervalStr • ≥+$minDeltaStr$cdStr"
 }
 
-private fun sniperBadgeText(rule: SniperRule?): String? {
-    if (rule == null || !rule.enabled || !rule.hasCondition) return null
-    val parts = buildList {
-        rule.targetCount?.let { add("≥${CountFormatter.formatCount(it)}") }
-        rule.minJumpDelta?.let { add("+${CountFormatter.formatCount(it)}") }
-    }.joinToString(" • ")
-    return "قناص $parts"
-}
-
 @Composable
 private fun CounterQuickActionsRow(
     profile: CounterProfile,
     onConfigureCounter: () -> Unit,
-    onConfigureSniper: () -> Unit,
 ) {
     val accent = Color(profile.effectiveAccentColorArgb)
-    val sniperActive = profile.sniperRule.enabled && profile.sniperRule.hasCondition
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -564,7 +547,7 @@ private fun CounterQuickActionsRow(
         OutlinedButton(
             onClick = onConfigureCounter,
             modifier = Modifier
-                .weight(1f)
+                .fillMaxWidth()
                 .height(48.dp)
                 .testTag("counter_config_button_${profile.key}"),
             border = BorderStroke(1.dp, accent.copy(alpha = 0.55f)),
@@ -580,33 +563,6 @@ private fun CounterQuickActionsRow(
                 text = "تخصيص",
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-            )
-        }
-
-        OutlinedButton(
-            onClick = onConfigureSniper,
-            modifier = Modifier
-                .weight(1f)
-                .height(48.dp)
-                .testTag("sniper_rule_button_${profile.key}"),
-            border = BorderStroke(
-                1.dp,
-                if (sniperActive) accent.copy(alpha = 0.8f)
-                else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
-            ),
-        ) {
-            Icon(
-                imageVector = AppIcons.Filled.GpsFixed,
-                contentDescription = null,
-                tint = if (sniperActive) accent else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(15.dp),
-            )
-            Spacer(modifier = Modifier.width(5.dp))
-            Text(
-                text = if (sniperActive) "قناص مفعل" else "القناص",
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                color = if (sniperActive) accent else MaterialTheme.colorScheme.onSurface,
             )
         }
     }

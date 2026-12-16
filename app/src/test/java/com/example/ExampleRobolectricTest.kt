@@ -144,11 +144,11 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `fetcher doubles timeout to 48s and rejects zero readings at parser boundary`() {
+    fun `fetcher doubles timeout to 96s and rejects zero readings at parser boundary`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val fetcher = com.example.data.web.WebViewCounterFetcher(context)
-        assertEquals(48_000L, com.example.data.web.WebViewCounterFetcher.TOTAL_TIMEOUT_MS)
-        assertEquals(68, com.example.data.web.WebViewCounterFetcher.MAX_POLL_ATTEMPTS)
+        assertEquals(96_000L, com.example.data.web.WebViewCounterFetcher.TOTAL_TIMEOUT_MS)
+        assertEquals(136, com.example.data.web.WebViewCounterFetcher.MAX_POLL_ATTEMPTS)
 
         val zeroJson = """{"found":true,"rawText":"0","source":"VODAFONE_FOOTER_COUNTER","selector":"#s"}"""
         val quoted = org.json.JSONObject.quote(zeroJson)

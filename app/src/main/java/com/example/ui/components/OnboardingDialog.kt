@@ -94,6 +94,7 @@ private data class OnboardingStep(
 @Composable
 fun OnboardingDialog(
     onFinish: () -> Unit,
+    onImportBackupClick: (() -> Unit)? = null,
 ) {
     val primaryAccent = MaterialTheme.colorScheme.primary
     val steps = remember(primaryAccent) {
@@ -203,13 +204,13 @@ fun OnboardingDialog(
                 titleRes = R.string.onboarding_step5_title,
                 summaryRes = R.string.onboarding_step5_summary,
                 tipRes = R.string.onboarding_step5_tip,
-                heroIcon = AppIcons.Filled.GpsFixed,
+                heroIcon = AppIcons.Filled.NotificationsActive,
                 accent = GeminiViolet,
                 points = listOf(
                     OnboardingFeaturePoint(
                         titleRes = R.string.onboarding_step5_p1_title,
                         descriptionRes = R.string.onboarding_step5_p1_desc,
-                        icon = AppIcons.Filled.GpsFixed,
+                        icon = AppIcons.Filled.Tune,
                     ),
                     OnboardingFeaturePoint(
                         titleRes = R.string.onboarding_step5_p2_title,
@@ -332,16 +333,40 @@ fun OnboardingDialog(
                                     .testTag("onboarding_step_counter"),
                             )
                         }
-                        TextButton(
-                            onClick = onFinish,
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("onboarding_skip_button"),
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(
-                                text = stringResource(R.string.onboarding_skip),
-                                fontWeight = FontWeight.SemiBold,
-                            )
+                            if (onImportBackupClick != null) {
+                                TextButton(
+                                    onClick = onImportBackupClick,
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("onboarding_import_backup_button"),
+                                ) {
+                                    Icon(
+                                        imageVector = AppIcons.Filled.FileDownload,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = "استيراد نسخة",
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
+                            }
+                            TextButton(
+                                onClick = onFinish,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("onboarding_skip_button"),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.onboarding_skip),
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
                         }
                     }
 

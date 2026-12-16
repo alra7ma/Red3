@@ -99,7 +99,7 @@ object CounterTextParser {
 
                 val matches = STANDALONE_INT_REGEX.findAll(cleanedStandalone)
                     .mapNotNull { parsePositiveLong(it.groupValues[1]) }
-                    .filter { it in 0L..MAX_SUPPORTED_COUNT }
+                    .filter { it in 1L..MAX_SUPPORTED_COUNT }
                     .toList()
                 if (matches.size == 1) {
                     return matches.first()
@@ -113,9 +113,60 @@ object CounterTextParser {
         return null
     }
 
+    /**
+     * Returns true only when [rawText] explicitly represents a zero counter value (e.g., "0",
+     * "Total: 0", or "Showing 0 - 0 of 0"), so fetch diagnostics can report a temporary server zero
+     * error without ever treating 0 as a valid reading.
+     */
+    fun isExplicitZeroCount(rawText: String, allowStandaloneInteger: Boolean = false): Boolean {
+        if (parseTotalCount(rawText, allowStandaloneInteger) != null) return false
+        val cleaned = normalizeDigits(rawText)
+            .replace("\u00A0", " ")
+            .replace(Regex("""\s+"""), " ")
+            .trim()
+        if (cleaned.isEmpty()) return false
+
+        val withoutNoise = PAGE_INDICATOR_REGEX.replace(
+            PHONE_NUMBER_REGEX.replace(cleaned, " "),
+            " ",
+        ).trim()
+        if (withoutNoise.isEmpty()) return false
+
+        RANGE_OF_TOTAL_REGEX.find(withoutNoise)?.let { match ->
+            if (parseZeroToken(match.groupValues[1])) return true
+        }
+        OF_TOTAL_REGEX.find(withoutNoise)?.let { match ->
+            if (parseZeroToken(match.groupValues[1])) return true
+        }
+        LABELED_TOTAL_REGEX.find(withoutNoise)?.let { match ->
+            if (parseZeroToken(match.groupValues[1])) return true
+        }
+        NUMBER_BEFORE_LABEL_REGEX.find(withoutNoise)?.let { match ->
+            if (parseZeroToken(match.groupValues[1])) return true
+        }
+
+        if (allowStandaloneInteger && !CURRENCY_ONLY_REGEX.containsMatchIn(withoutNoise)) {
+            val cleanedStandalone = TIME_OR_DATE_REGEX.replace(withoutNoise, " ").trim()
+            if (cleanedStandalone.isNotEmpty()) {
+                val matches = STANDALONE_INT_REGEX.findAll(cleanedStandalone)
+                    .map { it.groupValues[1] }
+                    .toList()
+                if (matches.isNotEmpty() && parseZeroToken(matches.last())) {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
     private fun parsePositiveLong(token: String): Long? {
         val digitsOnly = token.replace(",", "").replace(" ", "").trim()
         val value = digitsOnly.toLongOrNull() ?: return null
-        return if (value in 0L..MAX_SUPPORTED_COUNT) value else null
+        return if (value in 1L..MAX_SUPPORTED_COUNT) value else null
+    }
+
+    private fun parseZeroToken(token: String): Boolean {
+        val digitsOnly = token.replace(",", "").replace(" ", "").trim()
+        return digitsOnly.toLongOrNull() == 0L
     }
 }

@@ -46,12 +46,10 @@ import com.example.model.CounterProfile
 import com.example.model.FloatingOverlayConfig
 import com.example.model.MonitorPreferences
 import com.example.model.MonitorPreset
-import com.example.model.SniperRule
 import com.example.ui.components.CheckoutProfileDialog
 import com.example.ui.components.CounterConfigDialog
 import com.example.ui.components.PatternDialogMode
 import com.example.ui.components.PatternLockDialog
-import com.example.ui.components.SniperRuleDialog
 import com.example.ui.screens.settings.SettingsAccordionCard
 import com.example.ui.screens.settings.SettingsAlertsContent
 import com.example.ui.screens.settings.SettingsAppearanceSystemContent
@@ -113,8 +111,6 @@ fun SettingsScreen(
     onCounterParallelChange: (counterKey: String, enabled: Boolean) -> Unit,
     onSelectCounter: (counterKey: String) -> Unit,
     onUpdateCounterConfig: (counterKey: String, config: CounterConfig) -> Unit,
-    onUpdateSniperRule: (counterKey: String, rule: SniperRule) -> Unit,
-    onTestSniperAlarm: () -> Unit,
     onOpenVipNumbers: (MonitorPreset) -> Unit,
     onAddCustomCounter: (name: String, url: String, initialConfig: CounterConfig) -> Unit,
     onUpdateCustomCounter: (counterKey: String, name: String, url: String) -> Unit,
@@ -134,6 +130,7 @@ fun SettingsScreen(
     onReplayOnboarding: () -> Unit,
     onExportLocalBackup: () -> Unit,
     onImportLocalBackup: () -> Unit,
+    totalSnapshotsCount: Int = 0,
     modifier: Modifier = Modifier,
 ) {
     var expandedSections by remember {
@@ -151,7 +148,6 @@ fun SettingsScreen(
     var showAddCustomDialog by remember { mutableStateOf(false) }
     var editingCounter by remember { mutableStateOf<CounterProfile?>(null) }
     var configDialogCounter by remember { mutableStateOf<CounterProfile?>(null) }
-    var sniperDialogCounter by remember { mutableStateOf<CounterProfile?>(null) }
     var editingCheckoutProfile by remember { mutableStateOf<CheckoutAutofillProfile?>(null) }
     var isCreatingNewCheckoutProfile by remember { mutableStateOf(false) }
     var patternFlowRequest by remember { mutableStateOf<SettingsPatternAction?>(null) }
@@ -262,15 +258,6 @@ fun SettingsScreen(
             formatInterval = formatInterval,
             onDismiss = { configDialogCounter = null },
             onSave = { updatedConfig -> onUpdateCounterConfig(targetCounter.key, updatedConfig) },
-        )
-    }
-
-    sniperDialogCounter?.let { targetCounter ->
-        SniperRuleDialog(
-            counter = targetCounter,
-            onDismiss = { sniperDialogCounter = null },
-            onSaveRule = { rule -> onUpdateSniperRule(targetCounter.key, rule) },
-            onTestAlarm = onTestSniperAlarm,
         )
     }
 
@@ -428,7 +415,6 @@ fun SettingsScreen(
                     onCounterParallelChange = onCounterParallelChange,
                     onSelectCounter = onSelectCounter,
                     onOpenCounterConfig = { configDialogCounter = it },
-                    onOpenSniperConfig = { sniperDialogCounter = it },
                     onOpenVipNumbers = onOpenVipNumbers,
                     onOpenLivePickerForCounter = onOpenLivePickerForCounter,
                     onEditCustomCounter = { custom ->
@@ -548,6 +534,7 @@ fun SettingsScreen(
                 SettingsAppearanceSystemContent(
                     prefs = prefs,
                     counters = counters,
+                    totalSnapshotsCount = totalSnapshotsCount,
                     isIgnoringBatteryOptimizations = isIgnoringBatteryOptimizations,
                     isBackgroundDataUnrestricted = isBackgroundDataUnrestricted,
                     hasOverlayPermission = hasOverlayPermission,

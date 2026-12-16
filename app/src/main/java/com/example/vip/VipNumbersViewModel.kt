@@ -5,11 +5,6 @@ import android.content.Context
 import android.net.Uri
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
-import androidx.datastore.core.DataStore
-import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.preferences.preferencesDataStore
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.model.MonitorTarget
@@ -17,15 +12,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.lang.ref.WeakReference
-
-private val Context.specPreferencesDataStore: DataStore<Preferences> by
-    preferencesDataStore(name = "spec_preferences")
 
 data class VipNumbersUiState(
     val targetUrl: String = MonitorTarget.RED_URL,
@@ -51,17 +42,16 @@ data class VipNumbersUiState(
 
 class VipNumbersViewModel(application: Application) : AndroidViewModel(application) {
 
-    private object Keys {
-        val TARGET_URL = stringPreferencesKey("target_url")
-        val EXTRACTION_MODE = stringPreferencesKey("extraction_mode")
-        val LITE_EXTRACTION_MODE = androidx.datastore.preferences.core.booleanPreferencesKey("lite_extraction_mode")
-    }
-
     private val appContext = application.applicationContext
-    private val vaultStore = VipVaultStore(appContext)
+    private val vaultStore: VipVaultStore =
+        (application as? com.example.RedCounterApp)?.container?.vipVaultStore
+            ?: VipVaultStore(appContext)
     private val archiveStore: VipRunArchiveStore =
         (application as? com.example.RedCounterApp)?.container?.vipRunArchiveStore
             ?: VipRunArchiveStore(appContext)
+    private val specPrefsStore: VipSpecPreferencesStore =
+        (application as? com.example.RedCounterApp)?.container?.vipSpecPrefsStore
+            ?: VipSpecPreferencesStore(appContext)
 
     private val _uiState = MutableStateFlow(VipNumbersUiState())
     val uiState: StateFlow<VipNumbersUiState> = _uiState.asStateFlow()
@@ -83,17 +73,12 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
 
     init {
         viewModelScope.launch {
-            val prefs = appContext.specPreferencesDataStore.data.first()
-            val savedUrl = prefs[Keys.TARGET_URL]?.takeIf { it.isNotBlank() } ?: MonitorTarget.RED_URL
-            val savedMode = prefs[Keys.EXTRACTION_MODE]?.let { raw ->
-                runCatching { ExtractionMode.valueOf(raw) }.getOrNull()
-            } ?: ExtractionMode.BATCH28_UPWARD_SCROLL
-            val liteEnabled = prefs[Keys.LITE_EXTRACTION_MODE] ?: false
+            val saved = specPrefsStore.readOnce()
             _uiState.update { state ->
                 state.copy(
-                    targetUrl = if (hasPreparedLaunch) state.targetUrl else savedUrl,
-                    extractionMode = savedMode,
-                    liteExtractionMode = liteEnabled,
+                    targetUrl = if (hasPreparedLaunch) state.targetUrl else saved.targetUrl,
+                    extractionMode = saved.extractionMode,
+                    liteExtractionMode = saved.liteExtractionMode,
                 )
             }
         }
@@ -172,10 +157,10 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
             )
         }
         viewModelScope.launch {
-            appContext.specPreferencesDataStore.edit { prefs ->
-                prefs[Keys.TARGET_URL] = resolvedUrl
-                prefs[Keys.EXTRACTION_MODE] = ExtractionMode.BATCH28_UPWARD_SCROLL.name
-            }
+            specPrefsStore.saveTargetAndMode(
+                targetUrl = resolvedUrl,
+                extractionMode = ExtractionMode.BATCH28_UPWARD_SCROLL,
+            )
         }
     }
 
@@ -224,9 +209,7 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
     fun setLiteExtractionMode(enabled: Boolean) {
         _uiState.update { it.copy(liteExtractionMode = enabled) }
         viewModelScope.launch {
-            appContext.specPreferencesDataStore.edit { prefs ->
-                prefs[Keys.LITE_EXTRACTION_MODE] = enabled
-            }
+            specPrefsStore.saveLiteExtractionMode(enabled)
         }
     }
 

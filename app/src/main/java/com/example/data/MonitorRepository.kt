@@ -6,7 +6,6 @@ import com.example.data.local.MonitorSnapshotDao
 import com.example.data.local.MonitorSnapshotEntity
 import com.example.data.local.SettingsDataStore
 import com.example.data.web.CounterFetcher
-import com.example.model.ActiveSniperAlarm
 import com.example.model.AppThemeMode
 import com.example.model.AppThemePalette
 import com.example.model.ChangeDirection
@@ -20,10 +19,11 @@ import com.example.model.MonitorPreferences
 import com.example.model.MonitorPreset
 import com.example.model.MonitorTarget
 import com.example.model.QuietAlertEvent
-import com.example.model.SniperRule
 import com.example.notifications.NotificationHelper
-import com.example.service.SniperAlarmController
 import com.example.util.BackupCustomCounter
+import com.example.util.BackupSnapshot
+import com.example.util.BackupSummary
+import com.example.util.BackupVipSpecPreferences
 import com.example.util.CountFormatter
 import com.example.util.LocalBackupHelper
 import com.example.util.PatternLockHelper
@@ -60,7 +60,6 @@ data class CheckOutcome(
 data class DeletedCustomCounterBackup(
     val entity: CustomCounterEntity,
     val config: CounterConfig,
-    val sniperRule: SniperRule,
     val stats: CounterStats,
     val snapshots: List<MonitorSnapshotEntity>,
     val wasActive: Boolean,
@@ -73,8 +72,9 @@ class MonitorRepository(
     private val counterFetcher: CounterFetcher,
     private val notificationHelper: NotificationHelper,
     private val customCounterDao: CustomCounterDao? = null,
-    private val sniperAlarmController: SniperAlarmController? = null,
     private val vipRunArchiveStore: com.example.vip.VipRunArchiveStore? = null,
+    private val vipVaultStore: com.example.vip.VipVaultStore? = null,
+    private val vipSpecPrefsStore: com.example.vip.VipSpecPreferencesStore? = null,
     private val onStateChanged: () -> Unit = {},
 ) {
     private val fetchMutex = Mutex()
@@ -82,9 +82,6 @@ class MonitorRepository(
 
     private val _runtimeState = MutableStateFlow(LiveMonitorRuntimeState())
     val runtimeState: StateFlow<LiveMonitorRuntimeState> = _runtimeState.asStateFlow()
-
-    val activeSniperAlarm: StateFlow<ActiveSniperAlarm?> =
-        sniperAlarmController?.activeAlarm ?: MutableStateFlow<ActiveSniperAlarm?>(null).asStateFlow()
 
     private val customCountersFlow: Flow<List<CustomCounterEntity>> =
         customCounterDao?.observeAll() ?: flowOf(emptyList())
@@ -150,7 +147,6 @@ class MonitorRepository(
         prefs: MonitorPreferences,
         customList: List<CustomCounterEntity>,
     ): List<CounterProfile> {
-        val sniperRules = settingsStore.readSniperRules(rawPrefs)
         val configs = settingsStore.readCounterConfigs(rawPrefs)
         val red = CounterProfile(
             key = MonitorTarget.KEY_RED,
@@ -161,7 +157,6 @@ class MonitorRepository(
             cssSelector = MonitorTarget.RED_COUNTER_SELECTOR,
             isBuiltIn = true,
             includeInParallel = prefs.parallelRedEnabled,
-            sniperRule = sniperRules[MonitorTarget.KEY_RED] ?: SniperRule(),
             config = configs[MonitorTarget.KEY_RED] ?: CounterConfig(),
             stats = settingsStore.readCounterStats(rawPrefs, MonitorTarget.KEY_RED),
         )
@@ -174,7 +169,6 @@ class MonitorRepository(
             cssSelector = "",
             isBuiltIn = true,
             includeInParallel = prefs.parallelFlexEnabled,
-            sniperRule = sniperRules[MonitorTarget.KEY_FLEX] ?: SniperRule(),
             config = configs[MonitorTarget.KEY_FLEX] ?: CounterConfig(),
             stats = settingsStore.readCounterStats(rawPrefs, MonitorTarget.KEY_FLEX),
         )
@@ -189,7 +183,6 @@ class MonitorRepository(
                     cssSelector = entity.cssSelector,
                     isBuiltIn = false,
                     includeInParallel = entity.includeInParallel,
-                    sniperRule = sniperRules[entity.counterKey] ?: SniperRule(),
                     config = configs[entity.counterKey] ?: CounterConfig(),
                     stats = settingsStore.readCounterStats(rawPrefs, entity.counterKey),
                 )
@@ -207,7 +200,6 @@ class MonitorRepository(
                         cssSelector = legacy?.second.orEmpty(),
                         isBuiltIn = false,
                         includeInParallel = true,
-                        sniperRule = sniperRules[MonitorTarget.KEY_LEGACY_CUSTOM] ?: SniperRule(),
                         config = configs[MonitorTarget.KEY_LEGACY_CUSTOM] ?: CounterConfig(),
                         stats = settingsStore.readCounterStats(rawPrefs, MonitorTarget.KEY_LEGACY_CUSTOM),
                     )
@@ -393,7 +385,7 @@ class MonitorRepository(
         val (fetchResult, capturedParagraphsHtml) = counterFetcher.fetchCounterWithSnapshotOnIncrease(
             url = target.url,
             customSelector = target.cssSelector,
-            previousCount = target.stats.lastKnownCount,
+            previousCount = target.stats.lastKnownCount?.takeIf { it > 0L },
             captureOnIncrease = shouldCaptureVipSnapshot,
         )
         return stateWriteMutex.withLock {
@@ -433,6 +425,8 @@ class MonitorRepository(
                         )
                     }
                     val prev = validLastKnown
+                    val previousReadingWasZero = isZeroReadingFailure(latestStats.lastErrorMessage) ||
+                        (latestStats.lastKnownCount != null && latestStats.lastKnownCount <= 0L)
                     val direction = when {
                         prev == null -> ChangeDirection.BASELINE
                         reading.totalCount > prev -> ChangeDirection.INCREASED
@@ -496,6 +490,7 @@ class MonitorRepository(
                         direction = direction,
                         rawText = reading.rawCounterText,
                         timestampMs = reading.timestampMs,
+                        previousReadingWasZero = previousReadingWasZero,
                     )
 
                     CheckOutcome(
@@ -511,13 +506,14 @@ class MonitorRepository(
 
                 is FetchCounterResult.Failure -> {
                     val nowTs = System.currentTimeMillis()
+                    val validLastKnown = freshTarget.stats.lastKnownCount?.takeIf { it > 0L }
                     settingsStore.recordCheckFailure(freshTarget.key, fetchResult.reason, nowTs)
                     snapshotDao.insertSnapshot(
                         MonitorSnapshotEntity(
                             monitorPreset = freshTarget.preset,
                             counterKey = freshTarget.key,
                             timestampMs = nowTs,
-                            previousCount = freshTarget.stats.lastKnownCount,
+                            previousCount = validLastKnown,
                             currentCount = null,
                             delta = 0L,
                             direction = ChangeDirection.ERROR,
@@ -528,8 +524,8 @@ class MonitorRepository(
                     )
                     CheckOutcome(
                         direction = ChangeDirection.ERROR,
-                        currentCount = freshTarget.stats.lastKnownCount,
-                        previousCount = freshTarget.stats.lastKnownCount,
+                        currentCount = validLastKnown,
+                        previousCount = validLastKnown,
                         delta = 0L,
                         rawText = "",
                         errorMessage = fetchResult.reason,
@@ -550,39 +546,16 @@ class MonitorRepository(
         direction: ChangeDirection,
         rawText: String,
         timestampMs: Long,
+        previousReadingWasZero: Boolean = false,
     ) {
-        val sniperReason = evaluateSniperRule(
-            rule = target.sniperRule,
-            previousCount = previousCount,
-            newCount = newCount,
-            delta = delta,
-        )
-        if (sniperReason != null && sniperAlarmController != null) {
-            sniperAlarmController.triggerAlarm(
-                alarm = ActiveSniperAlarm(
-                    counterKey = target.key,
-                    counterTitle = target.title,
-                    previousCount = previousCount,
-                    newCount = newCount,
-                    delta = delta,
-                    reasonText = sniperReason,
-                    targetUrl = target.url,
-                    triggeredAtMs = timestampMs,
-                ),
-                bypassSilent = target.sniperRule.bypassSilent,
-                vibrationEnabled = prefs.vibrationEnabled,
-                alertToneUriString = prefs.alertToneUri,
-            )
-            return
-        }
-
-        if (previousCount == null) return
+        if (previousCount == null || previousCount <= 0L) return
         val minAlertDelta = target.effectiveMinAlertDelta
         val isFlashDrop = shouldTriggerFlashDrop(
             prefs = prefs,
             previousCount = previousCount,
             direction = direction,
             delta = delta,
+            previousReadingWasZero = previousReadingWasZero,
         )
         val shouldNotifyIncrease = direction == ChangeDirection.INCREASED &&
             prefs.notifyOnIncrease &&
@@ -683,6 +656,8 @@ class MonitorRepository(
             return@withLock
         }
         val prev = active.stats.lastKnownCount?.takeIf { it > 0L }
+        val previousReadingWasZero = isZeroReadingFailure(active.stats.lastErrorMessage) ||
+            (active.stats.lastKnownCount != null && active.stats.lastKnownCount <= 0L)
         val direction = when {
             prev == null -> ChangeDirection.BASELINE
             totalCount > prev -> ChangeDirection.INCREASED
@@ -728,6 +703,7 @@ class MonitorRepository(
             direction = direction,
             rawText = rawText,
             timestampMs = now,
+            previousReadingWasZero = previousReadingWasZero,
         )
         onStateChanged()
     }
@@ -746,7 +722,7 @@ class MonitorRepository(
             startMinutes = prefs.quietStartMinutes,
         )
         val nightSnapshots = snapshotDao.getSnapshotsSinceOnce(windowStartMs)
-            .filter { it.currentCount != null && it.direction != ChangeDirection.ERROR }
+            .filter { (it.currentCount ?: 0L) > 0L && it.direction != ChangeDirection.ERROR }
         val allCounters = countersFlow.first()
 
         val timeText = QuietHoursHelper.formatMinutes12h(prefs.quietEndMinutes)
@@ -905,7 +881,6 @@ class MonitorRepository(
         val backup = DeletedCustomCounterBackup(
             entity = entity,
             config = settingsStore.readCounterConfigs(rawPrefs)[counterKey] ?: CounterConfig(),
-            sniperRule = settingsStore.readSniperRules(rawPrefs)[counterKey] ?: SniperRule(),
             stats = settingsStore.readCounterStats(rawPrefs, counterKey),
             snapshots = snapshotDao.getAllByCounterKeyOnce(counterKey),
             wasActive = activeKey == counterKey,
@@ -914,7 +889,6 @@ class MonitorRepository(
         dao.deleteByKey(counterKey)
         snapshotDao.clearByCounterKey(counterKey)
         settingsStore.resetStats(counterKey)
-        settingsStore.removeSniperRule(counterKey)
         settingsStore.removeCounterConfig(counterKey)
         if (activeKey == counterKey) {
             settingsStore.setActiveCounter(
@@ -931,9 +905,6 @@ class MonitorRepository(
         dao.insert(backup.entity)
         if (!backup.config.isDefault) {
             settingsStore.setCounterConfig(backup.entity.counterKey, backup.config)
-        }
-        if (backup.sniperRule.enabled || backup.sniperRule.hasCondition) {
-            settingsStore.setSniperRule(backup.entity.counterKey, backup.sniperRule)
         }
         settingsStore.restoreCounterStats(backup.entity.counterKey, backup.stats)
         backup.snapshots.forEach { snap ->
@@ -953,36 +924,6 @@ class MonitorRepository(
     suspend fun setCounterConfig(counterKey: String, config: CounterConfig) {
         settingsStore.setCounterConfig(counterKey, config)
         onStateChanged()
-    }
-
-    suspend fun setSniperRule(counterKey: String, rule: SniperRule) {
-        settingsStore.setSniperRule(counterKey, rule)
-        onStateChanged()
-    }
-
-    fun dismissSniperAlarm() {
-        sniperAlarmController?.stopAlarm(cancelNotification = true)
-    }
-
-    suspend fun triggerTestSniperAlarm() {
-        val prefs = preferencesFlow.first()
-        val active = countersFlow.first().firstOrNull { it.key == prefs.activeCounterKey }
-            ?: countersFlow.first().first()
-        val base = active.stats.lastKnownCount ?: 120L
-        sniperAlarmController?.triggerAlarm(
-            alarm = ActiveSniperAlarm(
-                counterKey = active.key,
-                counterTitle = active.title,
-                previousCount = base,
-                newCount = base + 12L,
-                delta = 12L,
-                reasonText = "اختبار جرس القناص الحرج",
-                targetUrl = active.url,
-            ),
-            bypassSilent = active.sniperRule.bypassSilent,
-            vibrationEnabled = prefs.vibrationEnabled,
-            alertToneUriString = prefs.alertToneUri,
-        )
     }
 
     suspend fun setFloatingOverlayEnabled(enabled: Boolean) {
@@ -1046,43 +987,191 @@ class MonitorRepository(
     }
 
     suspend fun exportLocalBackupJson(): String {
+        ensureLegacyCustomMigrated()
         val rawPrefs = settingsStore.rawDataFlow.first()
         val prefs = preferencesFlow.first()
-        val customEntities = customCounterDao?.getAllOnce().orEmpty().map {
+        val customEntities = customCounterDao?.getAllOnce().orEmpty()
+        val backupCustomCounters = customEntities.map {
             BackupCustomCounter(
                 counterKey = it.counterKey,
                 name = it.name,
                 url = it.url,
                 cssSelector = it.cssSelector,
                 includeInParallel = it.includeInParallel,
+                createdAtMs = it.createdAtMs,
             )
         }
-        val sniperRules = settingsStore.readSniperRules(rawPrefs)
-        val configs = settingsStore.readCounterConfigs(rawPrefs)
-        return LocalBackupHelper.serialize(prefs, customEntities, sniperRules, configs)
-    }
+        val allSnapshots = snapshotDao.getAllSnapshotsAscOnce()
+        val backupSnapshots = allSnapshots.map { snap ->
+            BackupSnapshot(
+                monitorPreset = snap.monitorPreset,
+                counterKey = snap.counterKey,
+                timestampMs = snap.timestampMs,
+                previousCount = snap.previousCount,
+                currentCount = snap.currentCount,
+                delta = snap.delta,
+                direction = snap.direction,
+                rawCounterText = snap.rawCounterText,
+                extractionSource = snap.extractionSource,
+                errorMessage = snap.errorMessage,
+            )
+        }
 
-    suspend fun importLocalBackupJson(jsonText: String): Boolean {
-        val payload = LocalBackupHelper.parse(jsonText) ?: return false
-        val dao = customCounterDao
-        if (dao != null) {
-            payload.customCounters.forEach { backup ->
-                val existing = dao.getByKey(backup.counterKey)
-                val entity = CustomCounterEntity(
-                    counterKey = backup.counterKey,
-                    name = backup.name,
-                    url = backup.url,
-                    cssSelector = backup.cssSelector,
-                    includeInParallel = backup.includeInParallel,
-                )
-                if (existing == null) dao.insert(entity) else dao.update(entity)
+        val allCounterKeys = buildSet {
+            add(MonitorTarget.KEY_RED)
+            add(MonitorTarget.KEY_FLEX)
+            add(MonitorTarget.KEY_LEGACY_CUSTOM)
+            customEntities.forEach { add(it.counterKey) }
+            allSnapshots.forEach { add(it.counterKey) }
+        }
+        val counterStats = buildMap {
+            allCounterKeys.forEach { key ->
+                val stats = settingsStore.readCounterStats(rawPrefs, key)
+                val hasData = stats.lastKnownCount != null ||
+                    stats.previousCount != null ||
+                    stats.lastCheckTimestampMs != null ||
+                    stats.totalChecksCount > 0 ||
+                    !stats.lastErrorMessage.isNullOrBlank()
+                if (hasData) {
+                    put(key, stats)
+                }
             }
         }
-        settingsStore.applyRestoredSettings(payload)
-        selectCounter(payload.activeCounterKey)
-        onStateChanged()
-        return true
+
+        val configs = settingsStore.readCounterConfigs(rawPrefs)
+        val quietPendingEvents = settingsStore.readQuietPendingEvents(rawPrefs)
+        val lastMorningSummaryDateKey = settingsStore.getLastMorningSummaryDateKey(rawPrefs)
+
+        val decryptionFailed = settingsStore.isCheckoutProfilesDecryptionFailed(rawPrefs)
+        val checkoutProfiles = if (!decryptionFailed) {
+            settingsStore.readCheckoutProfiles(rawPrefs)
+        } else {
+            null
+        }
+        val activeCheckoutProfileId = if (!decryptionFailed) {
+            prefs.activeCheckoutProfileId
+        } else {
+            null
+        }
+        val checkoutPatternHash = settingsStore.readCheckoutPatternHash(rawPrefs)
+
+        val vipVaultEntries = vipVaultStore?.getAllOnce()
+        val vipArchivedRuns = vipRunArchiveStore?.getAllOnce()
+        val vipSpecPrefs = vipSpecPrefsStore?.readOnce()?.let { sp ->
+            BackupVipSpecPreferences(
+                targetUrl = sp.targetUrl,
+                extractionMode = sp.extractionMode,
+                liteExtractionMode = sp.liteExtractionMode,
+            )
+        }
+
+        return LocalBackupHelper.serialize(
+            prefs = prefs,
+            customCounters = backupCustomCounters,
+            counterConfigs = configs,
+            counterStats = counterStats,
+            snapshots = backupSnapshots,
+            quietPendingEvents = quietPendingEvents,
+            lastMorningSummaryDateKey = lastMorningSummaryDateKey,
+            checkoutProfiles = checkoutProfiles,
+            activeCheckoutProfileId = activeCheckoutProfileId,
+            checkoutPatternHash = checkoutPatternHash,
+            vipVaultEntries = vipVaultEntries,
+            vipArchivedRuns = vipArchivedRuns,
+            vipSpecPreferences = vipSpecPrefs,
+        )
     }
+
+    suspend fun importLocalBackupJson(jsonText: String): Boolean =
+        importLocalBackupJsonDetailed(jsonText) != null
+
+    suspend fun importLocalBackupJsonDetailed(jsonText: String): BackupSummary? =
+        stateWriteMutex.withLock {
+            val payload = LocalBackupHelper.parse(jsonText) ?: return@withLock null
+            val dao = customCounterDao
+            if (dao != null) {
+                if (payload.isFullBackup) {
+                    dao.replaceAll(
+                        payload.customCounters.map { backup ->
+                            CustomCounterEntity(
+                                counterKey = backup.counterKey,
+                                name = backup.name,
+                                url = backup.url,
+                                cssSelector = backup.cssSelector,
+                                includeInParallel = backup.includeInParallel,
+                                createdAtMs = backup.createdAtMs,
+                            )
+                        }
+                    )
+                } else {
+                    payload.customCounters.forEach { backup ->
+                        val existing = dao.getByKey(backup.counterKey)
+                        val entity = CustomCounterEntity(
+                            counterKey = backup.counterKey,
+                            name = backup.name,
+                            url = backup.url,
+                            cssSelector = backup.cssSelector,
+                            includeInParallel = backup.includeInParallel,
+                            createdAtMs = backup.createdAtMs,
+                        )
+                        if (existing == null) dao.insert(entity) else dao.update(entity)
+                    }
+                }
+            }
+
+            if (payload.isFullBackup) {
+                snapshotDao.replaceAllSnapshots(
+                    payload.snapshots.map { snap ->
+                        MonitorSnapshotEntity(
+                            monitorPreset = snap.monitorPreset,
+                            counterKey = snap.counterKey,
+                            timestampMs = snap.timestampMs,
+                            previousCount = snap.previousCount,
+                            currentCount = snap.currentCount,
+                            delta = snap.delta,
+                            direction = snap.direction,
+                            rawCounterText = snap.rawCounterText,
+                            extractionSource = snap.extractionSource,
+                            errorMessage = snap.errorMessage,
+                        )
+                    }
+                )
+            }
+
+            settingsStore.applyRestoredSettings(payload)
+
+            if (!payload.isFullBackup) {
+                val target = countersFlow.first().firstOrNull { it.key == payload.activeCounterKey }
+                if (target != null) {
+                    settingsStore.setActiveCounter(
+                        preset = target.preset,
+                        counterKey = target.key,
+                        targetUrl = if (target.preset == MonitorPreset.CUSTOM) target.url else null,
+                        customSelector = if (target.preset == MonitorPreset.CUSTOM) target.cssSelector else null,
+                    )
+                }
+            }
+
+            payload.vipVaultEntries?.let { entries ->
+                vipVaultStore?.replaceAll(entries)
+            }
+            payload.vipArchivedRuns?.let { runs ->
+                vipRunArchiveStore?.replaceAll(runs)
+            }
+            payload.vipSpecPreferences?.let { sp ->
+                vipSpecPrefsStore?.replaceAll(
+                    com.example.vip.VipSpecPreferences(
+                        targetUrl = sp.targetUrl,
+                        extractionMode = sp.extractionMode,
+                        liteExtractionMode = sp.liteExtractionMode,
+                    )
+                )
+            }
+
+            notificationHelper.createChannels(payload.alertToneUri)
+            onStateChanged()
+            payload.summarize()
+        }
 
     suspend fun setCounterParallelEnabled(counterKey: String, enabled: Boolean) {
         when (counterKey) {
@@ -1218,9 +1307,16 @@ class MonitorRepository(
         val toUpdate = mutableListOf<MonitorSnapshotEntity>()
 
         for (snap in remaining) {
-            if (snap.direction == ChangeDirection.ERROR || snap.currentCount == null) {
-                if (snap.previousCount != prevValidCount) {
-                    toUpdate += snap.copy(previousCount = prevValidCount)
+            if (snap.direction == ChangeDirection.ERROR || snap.currentCount == null || snap.currentCount <= 0L) {
+                val isLegacyZero = snap.currentCount != null && snap.currentCount <= 0L
+                if (isLegacyZero || snap.previousCount != prevValidCount) {
+                    toUpdate += snap.copy(
+                        previousCount = prevValidCount,
+                        currentCount = null,
+                        delta = 0L,
+                        direction = ChangeDirection.ERROR,
+                        errorMessage = snap.errorMessage ?: if (isLegacyZero) "قراءة غير صالحة (0)" else null,
+                    )
                 }
             } else {
                 val cur = snap.currentCount
@@ -1350,39 +1446,22 @@ class MonitorRepository(
             return (nowMs - lastAlertTimestampMs) >= cooldownMs
         }
 
-        fun evaluateSniperRule(
-            rule: SniperRule,
-            previousCount: Long?,
-            newCount: Long,
-            delta: Long,
-        ): String? {
-            if (!rule.enabled || !rule.hasCondition) return null
-            val matchedReasons = mutableListOf<String>()
-
-            val target = rule.targetCount
-            if (target != null && target > 0L && newCount >= target &&
-                (previousCount == null || previousCount < target || delta > 0L)
-            ) {
-                matchedReasons += "تجاوز الهدف (${CountFormatter.formatCount(target)})"
-            }
-
-            val minJump = rule.minJumpDelta
-            if (minJump != null && minJump > 0L && previousCount != null && delta >= minJump) {
-                matchedReasons += "قفزة مفاجئة (${CountFormatter.formatDelta(delta)})"
-            }
-
-            return if (matchedReasons.isEmpty()) null else matchedReasons.joinToString(" • ")
-        }
-
         fun shouldTriggerFlashDrop(
             prefs: MonitorPreferences,
             previousCount: Long?,
             direction: ChangeDirection,
             delta: Long,
+            previousReadingWasZero: Boolean = false,
         ): Boolean {
-            if (!prefs.flashDropAlertEnabled || previousCount == null) return false
+            if (!prefs.flashDropAlertEnabled || previousCount == null || previousCount <= 0L) return false
+            if (previousReadingWasZero) return false
             if (direction != ChangeDirection.INCREASED) return false
             return delta >= prefs.flashDropMinDelta.coerceAtLeast(1L)
+        }
+
+        fun isZeroReadingFailure(errorMessage: String?): Boolean {
+            if (errorMessage.isNullOrBlank()) return false
+            return errorMessage.contains("(0)") || errorMessage.contains("ZERO_COUNT")
         }
     }
 }

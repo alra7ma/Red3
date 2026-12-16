@@ -19,7 +19,6 @@ import com.example.MainActivity
 import com.example.R
 import com.example.model.MonitorPreset
 import com.example.model.MonitorTarget
-import com.example.service.SniperAlarmController
 import com.example.util.CountFormatter
 import com.example.util.InternalLaunchGuard.attachInternalToken
 import com.example.util.TimeFormatter
@@ -354,8 +353,8 @@ class NotificationHelper(private val context: Context) {
                     putExtra(MainActivity.EXTRA_AUTO_START_VIP, true)
                     putExtra(MainActivity.EXTRA_VIP_TARGET_COUNT, newCount)
                 } else {
-                    putExtra(SniperAlarmController.EXTRA_SNIPER_OPEN_URL, targetUrl)
-                    putExtra(SniperAlarmController.EXTRA_SNIPER_COUNTER_TITLE, counterTitle)
+                    putExtra(MainActivity.EXTRA_OPEN_TURBO_URL, targetUrl)
+                    putExtra(MainActivity.EXTRA_OPEN_TURBO_TITLE, counterTitle)
                 }
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
@@ -369,8 +368,8 @@ class NotificationHelper(private val context: Context) {
                     Intent.FLAG_ACTIVITY_SINGLE_TOP or
                     Intent.FLAG_ACTIVITY_CLEAR_TOP
                 attachInternalToken()
-                putExtra(SniperAlarmController.EXTRA_SNIPER_OPEN_URL, targetUrl)
-                putExtra(SniperAlarmController.EXTRA_SNIPER_COUNTER_TITLE, counterTitle)
+                putExtra(MainActivity.EXTRA_OPEN_TURBO_URL, targetUrl)
+                putExtra(MainActivity.EXTRA_OPEN_TURBO_TITLE, counterTitle)
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
@@ -460,8 +459,8 @@ class NotificationHelper(private val context: Context) {
                     Intent.FLAG_ACTIVITY_SINGLE_TOP or
                     Intent.FLAG_ACTIVITY_CLEAR_TOP
                 attachInternalToken()
-                putExtra(SniperAlarmController.EXTRA_SNIPER_OPEN_URL, targetUrl)
-                putExtra(SniperAlarmController.EXTRA_SNIPER_COUNTER_TITLE, counterTitle)
+                putExtra(MainActivity.EXTRA_OPEN_TURBO_URL, targetUrl)
+                putExtra(MainActivity.EXTRA_OPEN_TURBO_TITLE, counterTitle)
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
@@ -532,8 +531,8 @@ class NotificationHelper(private val context: Context) {
                 putExtra(MainActivity.EXTRA_AUTO_START_VIP, true)
                 putExtra(MainActivity.EXTRA_VIP_TARGET_COUNT, newCount)
             } else {
-                putExtra(SniperAlarmController.EXTRA_SNIPER_OPEN_URL, targetUrl)
-                putExtra(SniperAlarmController.EXTRA_SNIPER_COUNTER_TITLE, counterTitle)
+                putExtra(MainActivity.EXTRA_OPEN_TURBO_URL, targetUrl)
+                putExtra(MainActivity.EXTRA_OPEN_TURBO_TITLE, counterTitle)
             }
         },
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
@@ -551,8 +550,8 @@ class NotificationHelper(private val context: Context) {
                 Intent.FLAG_ACTIVITY_SINGLE_TOP or
                 Intent.FLAG_ACTIVITY_CLEAR_TOP
             attachInternalToken()
-            putExtra(SniperAlarmController.EXTRA_SNIPER_OPEN_URL, targetUrl)
-            putExtra(SniperAlarmController.EXTRA_SNIPER_COUNTER_TITLE, counterTitle)
+            putExtra(MainActivity.EXTRA_OPEN_TURBO_URL, targetUrl)
+            putExtra(MainActivity.EXTRA_OPEN_TURBO_TITLE, counterTitle)
         },
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )

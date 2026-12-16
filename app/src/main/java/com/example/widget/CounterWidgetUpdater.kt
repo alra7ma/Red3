@@ -75,16 +75,12 @@ object CounterWidgetUpdater {
         val multiBoardIds = manager.getAppWidgetIds(
             ComponentName(app, CounterMultiBoardWidgetProvider::class.java),
         )
-        val sniperVipIds = manager.getAppWidgetIds(
-            ComponentName(app, CounterSniperVipWidgetProvider::class.java),
-        )
 
         if (compactIds.isEmpty() &&
             largeIds.isEmpty() &&
             xlargeIds.isEmpty() &&
             rateIds.isEmpty() &&
-            multiBoardIds.isEmpty() &&
-            sniperVipIds.isEmpty()
+            multiBoardIds.isEmpty()
         ) {
             return
         }
@@ -121,10 +117,6 @@ object CounterWidgetUpdater {
         if (multiBoardIds.isNotEmpty()) {
             val views = buildMultiBoardViews(app, prefs, isMonitoringActive, isChecking, allProfiles)
             manager.updateAppWidget(multiBoardIds, views)
-        }
-        if (sniperVipIds.isNotEmpty()) {
-            val views = buildSniperVipViews(app, prefs, isMonitoringActive, isChecking, allProfiles)
-            manager.updateAppWidget(sniperVipIds, views)
         }
     }
 
@@ -474,56 +466,6 @@ object CounterWidgetUpdater {
         views.setOnClickPendingIntent(R.id.widget_btn_toggle, actionPendingIntent(context, WidgetActionReceiver.ACTION_TOGGLE_MONITORING, 502))
         bindVipButton(context, views, vipPreset, vipTargetCount, 503)
         views.setOnClickPendingIntent(R.id.widget_root, openAppPendingIntent(context))
-        return views
-    }
-
-    private fun buildSniperVipViews(
-        context: Context,
-        prefs: MonitorPreferences,
-        isMonitoringActive: Boolean,
-        isChecking: Boolean,
-        profiles: List<CounterProfile>,
-    ): RemoteViews {
-        val views = RemoteViews(context.packageName, R.layout.widget_counter_sniper_vip)
-        bindCommonHeaderAndHero(context, views, prefs, isMonitoringActive, isChecking)
-
-        val (vipPreset, vipTargetCount) = resolveVipTarget(prefs, profiles)
-        val activeProfile = profiles.firstOrNull { it.key == prefs.activeCounterKey }
-        val sniperRule = activeProfile?.sniperRule
-        val sniperActive = sniperRule != null && sniperRule.enabled && sniperRule.hasCondition
-        if (sniperActive && sniperRule != null) {
-            views.setTextViewText(R.id.widget_sniper_badge, "قناص مفعل")
-            views.setInt(R.id.widget_sniper_badge, "setBackgroundResource", R.drawable.widget_pill_emerald)
-            views.setTextColor(R.id.widget_sniper_badge, 0xFF00E676.toInt())
-
-            val summary = buildString {
-                sniperRule.targetCount?.takeIf { it > 0L }?.let {
-                    append("≥ ${CountFormatter.formatCount(it)}")
-                }
-                sniperRule.minJumpDelta?.takeIf { it > 0L }?.let {
-                    if (isNotEmpty()) append(" • ")
-                    append("+${CountFormatter.formatCount(it)}")
-                }
-            }.ifBlank { "القناص جاهز" }
-            views.setTextViewText(R.id.widget_sniper_summary, summary)
-            views.setTextColor(R.id.widget_sniper_summary, 0xFF00E676.toInt())
-        } else {
-            views.setTextViewText(R.id.widget_sniper_badge, "قناص متوقف")
-            views.setInt(R.id.widget_sniper_badge, "setBackgroundResource", R.drawable.widget_pill_neutral)
-            views.setTextColor(R.id.widget_sniper_badge, 0xFFD0D5E2.toInt())
-            views.setTextViewText(
-                R.id.widget_sniper_summary,
-                if (vipPreset != null) "اضغط لفرز المميزة" else "مراقبة مخصصة",
-            )
-            views.setTextColor(R.id.widget_sniper_summary, 0xFFFFD54F.toInt())
-        }
-
-        views.setTextViewText(
-            R.id.widget_btn_check,
-            if (isChecking) "يفحص…" else "فحص الآن",
-        )
-        bindVipButton(context, views, vipPreset, vipTargetCount, 601)
-        views.setOnClickPendingIntent(R.id.widget_btn_check, actionPendingIntent(context, WidgetActionReceiver.ACTION_CHECK_NOW, 602))
         return views
     }
 

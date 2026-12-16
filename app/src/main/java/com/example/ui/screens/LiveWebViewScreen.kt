@@ -330,6 +330,7 @@ fun LiveWebViewScreen(
                 detectedRawText = text
                 detectedSelector = selector
                 detectedCount = CounterTextParser.parseTotalCount(text, allowStandaloneInteger = true)
+                    ?.takeIf { it > 0L }
                 onElementPicked(selector, text)
             }
         }

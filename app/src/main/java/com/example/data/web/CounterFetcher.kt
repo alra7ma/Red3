@@ -155,14 +155,15 @@ class WebViewCounterFetcher(private val context: Context) : CounterFetcher {
     companion object {
         private const val MOBILE_USER_AGENT =
             "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
-        internal const val TOTAL_TIMEOUT_MS = 48_000L
-        internal const val MAX_POLL_ATTEMPTS = 68
+        internal const val TOTAL_TIMEOUT_MS = 96_000L
+        internal const val MAX_POLL_ATTEMPTS = 136
 
         private fun adaptivePollDelayMs(attempt: Int): Long = when {
             attempt < 6 -> 120L
             attempt < 16 -> 240L
             attempt < 32 -> 420L
-            else -> 650L
+            attempt < 68 -> 650L
+            else -> 800L
         }
     }
 
@@ -510,12 +511,13 @@ class WebViewCounterFetcher(private val context: Context) : CounterFetcher {
                 return FetchCounterResult.Failure("قيد التحميل", rawSnippet = source)
             }
 
+            val allowStandalone = isCustomSelector ||
+                source == "VODAFONE_FOOTER_COUNTER" ||
+                source == "LIVE_CHANGING_COUNTER" ||
+                source == "LIVE_CLOCK_COUNTER"
             val parsedCount = CounterTextParser.parseTotalCount(
                 rawText = rawText,
-                allowStandaloneInteger = isCustomSelector ||
-                    source == "VODAFONE_FOOTER_COUNTER" ||
-                    source == "LIVE_CHANGING_COUNTER" ||
-                    source == "LIVE_CLOCK_COUNTER",
+                allowStandaloneInteger = allowStandalone,
             )
 
             if (parsedCount != null && parsedCount > 0L) {
@@ -528,7 +530,7 @@ class WebViewCounterFetcher(private val context: Context) : CounterFetcher {
                         pageUrl = url,
                     )
                 )
-            } else if (parsedCount != null) {
+            } else if (CounterTextParser.isExplicitZeroCount(rawText, allowStandaloneInteger = allowStandalone)) {
                 FetchCounterResult.Failure(
                     reason = "أظهر الموقع القيمة (0) ويُرجح أنه خطأ مؤقت في الخادم — لم تُحتسب كقراءة صحيحة",
                     rawSnippet = "ZERO_COUNT",

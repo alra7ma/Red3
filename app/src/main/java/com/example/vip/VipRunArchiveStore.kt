@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import org.json.JSONArray
 import org.json.JSONObject
@@ -170,6 +171,19 @@ class VipRunArchiveStore(context: Context) {
     val runsFlow: Flow<List<VipArchivedRun>> = dataStore.data.map { prefs ->
         val decrypted = com.example.util.SecurePrefsCrypto.decrypt(prefs[Keys.RUNS_JSON].orEmpty())
         VipRunArchiveSerializer.decodeList(decrypted)
+    }
+
+    suspend fun getAllOnce(): List<VipArchivedRun> = runsFlow.first()
+
+    suspend fun replaceAll(runs: List<VipArchivedRun>) {
+        dataStore.edit { prefs ->
+            if (runs.isEmpty()) {
+                prefs.remove(Keys.RUNS_JSON)
+            } else {
+                prefs[Keys.RUNS_JSON] =
+                    com.example.util.SecurePrefsCrypto.encrypt(VipRunArchiveSerializer.encodeList(runs))
+            }
+        }
     }
 
     suspend fun saveRun(

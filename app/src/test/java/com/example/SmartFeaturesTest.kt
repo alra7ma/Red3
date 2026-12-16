@@ -135,6 +135,16 @@ class SmartFeaturesTest {
         val disabledPrefs = MonitorPreferences(flashDropAlertEnabled = false, flashDropMinDelta = 15L)
 
         assertFalse(MonitorRepository.shouldTriggerFlashDrop(enabledPrefs, previousCount = null, direction = ChangeDirection.INCREASED, delta = 30L))
+        assertFalse(MonitorRepository.shouldTriggerFlashDrop(enabledPrefs, previousCount = 0L, direction = ChangeDirection.INCREASED, delta = 30L))
+        assertFalse(
+            MonitorRepository.shouldTriggerFlashDrop(
+                enabledPrefs,
+                previousCount = 100L,
+                direction = ChangeDirection.INCREASED,
+                delta = 42L,
+                previousReadingWasZero = true,
+            )
+        )
         assertFalse(MonitorRepository.shouldTriggerFlashDrop(enabledPrefs, previousCount = 100L, direction = ChangeDirection.DECREASED, delta = 30L))
         assertFalse(MonitorRepository.shouldTriggerFlashDrop(enabledPrefs, previousCount = 100L, direction = ChangeDirection.INCREASED, delta = 14L))
         assertTrue(MonitorRepository.shouldTriggerFlashDrop(enabledPrefs, previousCount = 100L, direction = ChangeDirection.INCREASED, delta = 15L))

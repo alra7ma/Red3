@@ -85,7 +85,11 @@ object DropHeatmapCalculator {
         var totalAdded = 0L
 
         snapshots.forEach { snap ->
-            if (snap.direction == ChangeDirection.INCREASED && snap.delta > minDeltaExclusive) {
+            if (snap.direction == ChangeDirection.INCREASED &&
+                snap.delta > minDeltaExclusive &&
+                (snap.currentCount ?: 0L) > 0L &&
+                (snap.previousCount == null || snap.previousCount > 0L)
+            ) {
                 val hour = Instant.ofEpochMilli(snap.timestampMs)
                     .atZone(zoneId)
                     .hour

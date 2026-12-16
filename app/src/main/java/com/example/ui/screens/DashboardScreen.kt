@@ -1,9 +1,6 @@
 package com.example.ui.screens
 
 import com.example.ui.icons.AppIcons
-import android.content.Intent
-import android.net.Uri
-import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -27,7 +24,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -66,6 +62,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -79,7 +76,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -96,8 +92,12 @@ import com.example.model.CounterProfile
 import com.example.model.MonitorPreset
 import com.example.model.MonitorTarget
 import com.example.ui.MonitorUiState
+import com.example.ui.components.ChartTimeWindow
+import com.example.ui.components.CustomChartFilter
+import com.example.ui.components.CustomChartFilterUnit
 import com.example.ui.components.SnapshotRowCard
 import com.example.ui.components.TelemetrySparklineCard
+import com.example.ui.components.computeTelemetryChartPointsCount
 import com.example.ui.screens.settings.iconVector
 import com.example.ui.theme.GeminiCosmicDark
 import com.example.ui.theme.GeminiSapphire
@@ -107,7 +107,6 @@ import com.example.ui.theme.SignalAmber
 import com.example.ui.theme.SignalEmerald
 import com.example.util.CountFormatter
 import com.example.util.DropCadenceAnalyzer
-import com.example.util.DropCadenceReport
 import com.example.util.QuietHoursHelper
 import com.example.util.TimeFormatter
 import kotlinx.coroutines.delay
@@ -127,7 +126,6 @@ fun DashboardScreen(
     onCheckNow: () -> Unit,
     onSelectCounter: (String) -> Unit,
     onDeleteCustomCounter: (String) -> Unit,
-    onConfigureSniper: (CounterProfile) -> Unit,
     onToggleFloatingOverlay: (Boolean) -> Unit,
     onOpenVipNumbers: (MonitorPreset) -> Unit,
     onOpenTurboCheckout: () -> Unit,
@@ -137,15 +135,12 @@ fun DashboardScreen(
     onDeleteSnapshot: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
     val prefs = state.prefs
     val runtime = state.runtime
     val isActive = runtime.isServiceRunning || prefs.isMonitoringEnabled
     var pendingDeleteSnapshot by remember { mutableStateOf<MonitorSnapshotEntity?>(null) }
 
-    val needSecondTicker = isActive ||
-        prefs.lastChangedTimestampMs != null ||
-        state.cadenceReport?.hasPrediction == true
+    val needSecondTicker = isActive || prefs.lastChangedTimestampMs != null
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(needSecondTicker, runtime.nextCheckTimestampMs, prefs.lastChangedTimestampMs) {
         while (needSecondTicker) {
@@ -166,6 +161,35 @@ fun DashboardScreen(
         ?: MonitorTarget.INCREASE_ALERT_MIN_DELTA.toLong()
     val ratePerMinute = remember(state.chartPoints) {
         computeRatePerMinute(state.chartPoints)
+    }
+    var selectedChartWindowName by rememberSaveable { mutableStateOf(ChartTimeWindow.ALL.name) }
+    val selectedChartWindow = remember(selectedChartWindowName) {
+        runCatching { ChartTimeWindow.valueOf(selectedChartWindowName) }
+            .getOrDefault(ChartTimeWindow.ALL)
+    }
+    var customFilterUnitName by rememberSaveable { mutableStateOf(CustomChartFilterUnit.HOURS.name) }
+    var customFilterValue by rememberSaveable { mutableStateOf(6) }
+    val customChartFilter = remember(customFilterUnitName, customFilterValue) {
+        val unit = runCatching { CustomChartFilterUnit.valueOf(customFilterUnitName) }
+            .getOrDefault(CustomChartFilterUnit.HOURS)
+        CustomChartFilter(unit = unit, value = customFilterValue).clamped()
+    }
+    var hideChartDots by rememberSaveable { mutableStateOf(false) }
+
+    val chartReadingsCount = remember(
+        state.chartPoints,
+        prefs.lastKnownCount,
+        prefs.lastCheckTimestampMs,
+        selectedChartWindow,
+        customChartFilter,
+    ) {
+        computeTelemetryChartPointsCount(
+            points = state.chartPoints,
+            lastKnownCount = prefs.lastKnownCount,
+            lastCheckTimestampMs = prefs.lastCheckTimestampMs,
+            window = selectedChartWindow,
+            customFilter = customChartFilter,
+        )
     }
 
     pendingDeleteSnapshot?.let { target ->
@@ -242,18 +266,12 @@ fun DashboardScreen(
                 startMinutes = prefs.quietStartMinutes,
                 endMinutes = prefs.quietEndMinutes,
             )
-            val sniperSummary = activeProfile?.sniperRule?.takeIf { it.enabled && it.hasCondition }?.let { rule ->
-                buildList {
-                    rule.targetCount?.let { add("≥${CountFormatter.formatCount(it)}") }
-                    rule.minJumpDelta?.let { add("+${CountFormatter.formatCount(it)}") }
-                }.joinToString(" / ")
-            }
             val isFloatingActive = prefs.floatingOverlayEnabled && hasOverlayPermission
             HeroCounterCard(
                 counterLabel = if (prefs.monitorPreset == MonitorPreset.CUSTOM) {
                     prefs.activeCounterName
                 } else {
-                    stringResource(R.string.total_numbers_label)
+                    null
                 },
                 categoryIcon = (activeProfile?.effectiveCategory ?: CounterCategory.TELECOM).iconVector(),
                 accentColor = activeAccentColor,
@@ -274,9 +292,7 @@ fun DashboardScreen(
                 } else {
                     null
                 },
-                sniperSummary = sniperSummary,
                 isFloatingActive = isFloatingActive,
-                onConfigureSniper = { activeProfile?.let(onConfigureSniper) },
                 onToggleFloatingOverlay = { onToggleFloatingOverlay(!isFloatingActive) },
                 onStartMonitoring = onStartMonitoring,
                 onStopMonitoring = onStopMonitoring,
@@ -284,29 +300,14 @@ fun DashboardScreen(
                 onOpenLivePickerTab = onOpenLivePickerTab,
                 onOpenVipNumbers = { onOpenVipNumbers(prefs.monitorPreset) },
                 onOpenTurboCheckout = onOpenTurboCheckout,
-                onOpenBrowser = {
-                    val uri = runCatching { Uri.parse(prefs.effectiveTargetUrl) }.getOrNull()
-                    if (uri?.scheme?.equals("https", ignoreCase = true) != true) {
-                        Toast.makeText(context, "رابط الموقع غير صالح", Toast.LENGTH_SHORT).show()
-                    } else {
-                        runCatching {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, uri))
-                        }.onFailure {
-                            Toast.makeText(context, "لا يوجد متصفح متاح لفتح الرابط", Toast.LENGTH_SHORT).show()
-                        }
-                    }
-                },
             )
         }
 
-        if (prefs.lastChangedTimestampMs != null ||
-            state.cadenceReport?.hasPrediction == true ||
-            state.cadenceReport?.topRecurringMinutes?.isNotEmpty() == true
-        ) {
+        val lastChangedAt = prefs.lastChangedTimestampMs
+        if (lastChangedAt != null) {
             item {
                 CadenceAndStopwatchStrip(
-                    lastChangedTimestampMs = prefs.lastChangedTimestampMs,
-                    cadenceReport = state.cadenceReport,
+                    lastChangedTimestampMs = lastChangedAt,
                     nowMs = nowMs,
                     accentColor = activeAccentColor,
                 )
@@ -315,7 +316,7 @@ fun DashboardScreen(
 
         item {
             TelemetryStatsGrid(
-                totalChecks = prefs.totalChecksCount,
+                totalChecks = chartReadingsCount,
                 lastCheckMs = prefs.lastCheckTimestampMs,
                 minCount = prefs.minObservedCount,
                 maxCount = prefs.maxObservedCount,
@@ -329,6 +330,16 @@ fun DashboardScreen(
                 lastCheckTimestampMs = prefs.lastCheckTimestampMs,
                 accentColor = activeAccentColor,
                 minAlertDelta = minAlertDelta,
+                selectedWindow = selectedChartWindow,
+                onSelectWindow = { selectedChartWindowName = it.name },
+                customFilter = customChartFilter,
+                onUpdateCustomFilter = { updated ->
+                    val clamped = updated.clamped()
+                    customFilterUnitName = clamped.unit.name
+                    customFilterValue = clamped.value
+                },
+                hideDots = hideChartDots,
+                onToggleHideDots = { hideChartDots = it },
             )
         }
 
@@ -400,7 +411,7 @@ fun DashboardScreen(
 }
 
 private fun computeRatePerMinute(points: List<MonitorSnapshotEntity>): Double? {
-    val valid = points.filter { it.currentCount != null }.sortedBy { it.timestampMs }
+    val valid = points.filter { (it.currentCount ?: 0L) > 0L }.sortedBy { it.timestampMs }
     if (valid.size < 2) return null
     val recent = valid.takeLast(8)
     val first = recent.first()
@@ -594,7 +605,7 @@ private fun CounterSwitcherBar(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun HeroCounterCard(
-    counterLabel: String,
+    counterLabel: String?,
     categoryIcon: ImageVector,
     accentColor: Color,
     totalCount: Long?,
@@ -610,9 +621,7 @@ private fun HeroCounterCard(
     parallelCount: Int,
     isQuietMutedNow: Boolean,
     morningTimeLabel: String?,
-    sniperSummary: String?,
     isFloatingActive: Boolean,
-    onConfigureSniper: () -> Unit,
     onToggleFloatingOverlay: () -> Unit,
     onStartMonitoring: () -> Unit,
     onStopMonitoring: () -> Unit,
@@ -620,7 +629,6 @@ private fun HeroCounterCard(
     onOpenLivePickerTab: () -> Unit,
     onOpenVipNumbers: () -> Unit,
     onOpenTurboCheckout: () -> Unit,
-    onOpenBrowser: () -> Unit,
 ) {
     val pulseTransition = rememberInfiniteTransition(label = "radarPulse")
     val pulseScale by pulseTransition.animateFloat(
@@ -850,27 +858,29 @@ private fun HeroCounterCard(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                // Counter Title + Category Icon
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Icon(
-                        imageVector = categoryIcon,
-                        contentDescription = null,
-                        tint = accentColor,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = counterLabel,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Color(0xFFB8BECC),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                // Counter Title + Category Icon (custom counters only)
+                if (!counterLabel.isNullOrBlank()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            imageVector = categoryIcon,
+                            contentDescription = null,
+                            tint = accentColor,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = counterLabel,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color(0xFFB8BECC),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
 
-                Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
+                }
 
                 // Main Hero Number + Rolling Vertical Animation + Delta Pill
                 FlowRow(
@@ -948,7 +958,7 @@ private fun HeroCounterCard(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                // Compact Interactive Pills Row (Rate, Sniper, Floating Bubble, Threshold)
+                // Compact Interactive Pills Row (Rate, Floating Bubble)
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -977,38 +987,6 @@ private fun HeroCounterCard(
                                     color = Color.White,
                                 )
                             }
-                        }
-                    }
-
-                    Surface(
-                        shape = MaterialTheme.shapes.small,
-                        color = if (sniperSummary != null) accentColor.copy(alpha = 0.25f)
-                        else Color.White.copy(alpha = 0.08f),
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .clickable(onClick = onConfigureSniper)
-                            .testTag("hero_sniper_chip"),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        ) {
-                            Icon(
-                                imageVector = AppIcons.Filled.GpsFixed,
-                                contentDescription = null,
-                                tint = if (sniperSummary != null) accentColor else Color(0xFFD0D5E0),
-                                modifier = Modifier.size(14.dp),
-                            )
-                            Text(
-                                text = if (sniperSummary != null) {
-                                    stringResource(R.string.hero_sniper_active_chip, sniperSummary)
-                                } else {
-                                    stringResource(R.string.hero_sniper_chip)
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (sniperSummary != null) Color.White else Color(0xFFD0D5E0),
-                            )
                         }
                     }
 
@@ -1189,8 +1167,6 @@ private fun HeroCounterCard(
                             )
                         }
                     }
-
-                    IconButtonLikeTextButton(onClick = onOpenBrowser)
                 }
 
                 if (!isCustomMode) {
@@ -1261,165 +1237,65 @@ private fun HeroCounterCard(
 
 @Composable
 private fun CadenceAndStopwatchStrip(
-    lastChangedTimestampMs: Long?,
-    cadenceReport: DropCadenceReport?,
+    lastChangedTimestampMs: Long,
     nowMs: Long,
     accentColor: Color,
 ) {
+    val quietMs = (nowMs - lastChangedTimestampMs).coerceAtLeast(0L)
+    val quietLabel = DropCadenceAnalyzer.formatDurationCompact(quietMs)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("cadence_stopwatch_strip"),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        if (lastChangedTimestampMs != null) {
-            val quietMs = (nowMs - lastChangedTimestampMs).coerceAtLeast(0L)
-            val quietLabel = DropCadenceAnalyzer.formatDurationCompact(quietMs)
-            Card(
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("quiet_stretch_stopwatch_card"),
-                shape = MaterialTheme.shapes.medium,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("quiet_stretch_stopwatch_card"),
+            shape = MaterialTheme.shapes.medium,
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+        ) {
+            Column(
+                modifier = Modifier.padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Column(
-                    modifier = Modifier.padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    ) {
-                        Icon(
-                            imageVector = AppIcons.Filled.Timer,
-                            contentDescription = null,
-                            tint = accentColor,
-                            modifier = Modifier.size(15.dp),
-                        )
-                        Text(
-                            text = "منذ آخر تغيّر",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    Text(
-                        text = quietLabel,
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontFamily = JetBrainsMonoFamily,
-                            fontWeight = FontWeight.Bold,
-                        ),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
+                    Icon(
+                        imageVector = AppIcons.Filled.Timer,
+                        contentDescription = null,
+                        tint = accentColor,
+                        modifier = Modifier.size(15.dp),
                     )
                     Text(
-                        text = TimeFormatter.formatTime12h(lastChangedTimestampMs),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                    )
-                }
-            }
-        }
-
-        if (cadenceReport != null && (cadenceReport.hasPrediction || cadenceReport.topRecurringMinutes.isNotEmpty())) {
-            val predictedMs = cadenceReport.predictedNextDropMs
-            val primaryText = if (predictedMs != null) {
-                val deltaMs = predictedMs - nowMs
-                if (deltaMs > 0L) {
-                    "خلال ${DropCadenceAnalyzer.formatDurationCompact(deltaMs)}"
-                } else {
-                    "مستحق الآن"
-                }
-            } else {
-                cadenceReport.peak5MinSlotLabel ?: "قيد التحليل"
-            }
-            val subText = buildList {
-                if (predictedMs != null) add(TimeFormatter.formatTime12h(predictedMs))
-                if (cadenceReport.topRecurringMinutes.isNotEmpty()) {
-                    add(
-                        cadenceReport.topRecurringMinutes.take(2)
-                            .joinToString(" • ") { String.format(java.util.Locale.US, ":%02d", it.minuteOfHour) }
-                    )
-                }
-            }.joinToString(" • ").ifBlank { cadenceReport.confidenceLabel }
-
-            Card(
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("next_drop_prediction_card"),
-                shape = MaterialTheme.shapes.medium,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(
-                    1.dp,
-                    if (predictedMs != null && predictedMs <= nowMs) SignalEmerald.copy(alpha = 0.65f)
-                    else GeminiSapphire.copy(alpha = 0.45f),
-                ),
-            ) {
-                Column(
-                    modifier = Modifier.padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    ) {
-                        Icon(
-                            imageVector = AppIcons.Filled.Schedule,
-                            contentDescription = null,
-                            tint = if (predictedMs != null && predictedMs <= nowMs) SignalEmerald else GeminiSapphire,
-                            modifier = Modifier.size(15.dp),
-                        )
-                        Text(
-                            text = if (cadenceReport.hasPrediction) "توقع الضخ القادم" else "إيقاع الدقائق",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    Text(
-                        text = primaryText,
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontFamily = JetBrainsMonoFamily,
-                            fontWeight = FontWeight.Bold,
-                        ),
-                        color = if (predictedMs != null && predictedMs <= nowMs) SignalEmerald else GeminiSapphire,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = subText,
+                        text = "منذ آخر تغيّر",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+                Text(
+                    text = quietLabel,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontFamily = JetBrainsMonoFamily,
+                        fontWeight = FontWeight.Bold,
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                )
+                Text(
+                    text = TimeFormatter.formatTime12h(lastChangedTimestampMs),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
             }
         }
-    }
-}
-
-@Composable
-private fun IconButtonLikeTextButton(onClick: () -> Unit) {
-    TextButton(
-        onClick = onClick,
-        modifier = Modifier
-            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .height(48.dp)
-            .testTag("open_external_browser_button"),
-        colors = ButtonDefaults.textButtonColors(
-            contentColor = Color(0xFFD0D5E0),
-        ),
-    ) {
-        Icon(
-            imageVector = AppIcons.AutoMirrored.Filled.OpenInNew,
-            contentDescription = "فتح في المتصفح الخارجي",
-            modifier = Modifier.size(18.dp),
-        )
     }
 }
 

@@ -47,6 +47,7 @@ import com.example.model.MonitorPreferences
 fun SettingsAppearanceSystemContent(
     prefs: MonitorPreferences,
     counters: List<CounterProfile> = emptyList(),
+    totalSnapshotsCount: Int = 0,
     isIgnoringBatteryOptimizations: Boolean,
     isBackgroundDataUnrestricted: Boolean,
     hasOverlayPermission: Boolean,
@@ -351,7 +352,7 @@ fun SettingsAppearanceSystemContent(
 
     HorizontalDivider()
 
-    // Offline Local JSON Backup
+    // Full Local JSON Backup (Readings, Logs, Settings, VIP & Profiles)
     Row(verticalAlignment = Alignment.CenterVertically) {
         Icon(
             imageVector = AppIcons.Filled.Backup,
@@ -361,10 +362,34 @@ fun SettingsAppearanceSystemContent(
         )
         Spacer(modifier = Modifier.width(6.dp))
         Text(
-            text = "النسخ الاحتياطي (JSON)",
+            text = "النسخ الاحتياطي الشامل (JSON)",
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.Bold,
         )
+    }
+
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = "يشمل تصدير واستيراد كل القراءات وسجلات التاريخ، العدادات المخصصة، أرقام الخزنة وجولات VIP، ملفات الحجز السريع، وكافة الإعدادات للاستكمال فوراً بعد إعادة التثبيت.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = "المتاح حالياً: ${counters.size} عداد • $totalSnapshotsCount سجل قراءة • ${prefs.checkoutProfiles.size} ملف حجز",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
     }
 
     Row(
@@ -380,7 +405,7 @@ fun SettingsAppearanceSystemContent(
         ) {
             Icon(imageVector = AppIcons.Filled.FileUpload, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(6.dp))
-            Text(text = "تصدير ملف", maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(text = "تصدير الكل", maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
 
         OutlinedButton(
@@ -392,7 +417,7 @@ fun SettingsAppearanceSystemContent(
         ) {
             Icon(imageVector = AppIcons.Filled.FileDownload, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(6.dp))
-            Text(text = "استيراد ملف", maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(text = "استيراد الكل", maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

@@ -367,7 +367,6 @@ class ChartAndLifecycleFeaturesTest {
                         onCounterParallelChange = { _, _ -> },
                         onSelectCounter = {},
                         onOpenCounterConfig = {},
-                        onOpenSniperConfig = {},
                         onOpenVipNumbers = {},
                         onOpenLivePickerForCounter = {},
                         onEditCustomCounter = {},
@@ -482,7 +481,6 @@ class ChartAndLifecycleFeaturesTest {
         val json = LocalBackupHelper.serialize(
             prefs = loaded,
             customCounters = emptyList(),
-            sniperRules = emptyMap(),
         )
         val parsed = LocalBackupHelper.parse(json)
         assertEquals(customConfig, parsed?.floatingOverlayConfig)

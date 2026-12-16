@@ -11,7 +11,6 @@ import com.example.notifications.NotificationHelper
 import com.example.service.FloatingCounterOverlayService
 import com.example.service.MonitorQuickTileService
 import com.example.service.RedMonitorService
-import com.example.service.SniperAlarmController
 import com.example.util.QuietHoursHelper
 import com.example.widget.CounterWidgetUpdater
 import kotlinx.coroutines.CoroutineScope
@@ -33,15 +32,20 @@ class AppContainer(context: Context) {
     val notificationHelper: NotificationHelper by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         NotificationHelper(appContext)
     }
-    val sniperAlarmController: SniperAlarmController by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
-        SniperAlarmController(appContext)
-    }
     val counterFetcher: WebViewCounterFetcher by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         WebViewCounterFetcher(appContext)
     }
 
     val vipRunArchiveStore: com.example.vip.VipRunArchiveStore by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         com.example.vip.VipRunArchiveStore(appContext)
+    }
+
+    val vipVaultStore: com.example.vip.VipVaultStore by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        com.example.vip.VipVaultStore(appContext)
+    }
+
+    val vipSpecPrefsStore: com.example.vip.VipSpecPreferencesStore by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        com.example.vip.VipSpecPreferencesStore(appContext)
     }
 
     val repository: MonitorRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
@@ -51,8 +55,9 @@ class AppContainer(context: Context) {
             counterFetcher = counterFetcher,
             notificationHelper = notificationHelper,
             customCounterDao = database.customCounterDao(),
-            sniperAlarmController = sniperAlarmController,
             vipRunArchiveStore = vipRunArchiveStore,
+            vipVaultStore = vipVaultStore,
+            vipSpecPrefsStore = vipSpecPrefsStore,
             onStateChanged = {
                 CounterWidgetUpdater.enqueueRefresh(appContext)
                 MonitorQuickTileService.requestRefresh(appContext)
@@ -69,7 +74,7 @@ class RedCounterApp : Application() {
 
     fun runBackgroundWork(
         tag: String = "RedCounter::BackgroundWork",
-        timeoutMs: Long = 55_000L,
+        timeoutMs: Long = 110_000L,
         block: suspend () -> Unit,
     ): kotlinx.coroutines.Job {
         val wakeLock = runCatching {
@@ -109,7 +114,6 @@ class RedCounterApp : Application() {
             container.repository.ensureLegacyCustomMigrated()
             val prefs = container.repository.preferencesFlow.first()
             container.notificationHelper.createChannels(prefs.alertToneUri)
-            container.sniperAlarmController.ensureChannel()
             QuietHoursHelper.syncMorningAlarm(
                 context = this@RedCounterApp,
                 enabled = prefs.quietHoursEnabled && prefs.morningSummaryEnabled,

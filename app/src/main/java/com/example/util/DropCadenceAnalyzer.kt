@@ -45,7 +45,9 @@ object DropCadenceAnalyzer {
             .filter { snap ->
                 snap.timestampMs >= cutoff &&
                     snap.direction == ChangeDirection.INCREASED &&
-                    snap.delta > minDeltaExclusive
+                    snap.delta > minDeltaExclusive &&
+                    (snap.currentCount ?: 0L) > 0L &&
+                    (snap.previousCount == null || snap.previousCount > 0L)
             }
             .map { it.timestampMs }
             .sorted()

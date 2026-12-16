@@ -16,19 +16,30 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -58,6 +69,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -78,16 +90,70 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToLong
 
-private enum class ChartTimeWindow(val label: String) {
+enum class ChartTimeWindow(val label: String) {
     ALL("الكل"),
     LAST_24H("٢٤ ساعة"),
     LAST_1H("آخر ساعة"),
     LAST_20("آخر ٢٠"),
+    CUSTOM("مخصص"),
+}
+
+enum class CustomChartFilterUnit(
+    val labelRes: Int,
+    val maxValue: Int,
+    val presets: List<Int>,
+) {
+    DAYS(
+        labelRes = R.string.chart_custom_unit_days,
+        maxValue = 365,
+        presets = listOf(1, 2, 3, 7, 14, 30),
+    ),
+    HOURS(
+        labelRes = R.string.chart_custom_unit_hours,
+        maxValue = 8760,
+        presets = listOf(2, 6, 12, 36, 48, 72),
+    ),
+    READINGS(
+        labelRes = R.string.chart_custom_unit_readings,
+        maxValue = 10_000,
+        presets = listOf(10, 30, 50, 100, 200, 500),
+    ),
+}
+
+data class CustomChartFilter(
+    val unit: CustomChartFilterUnit = CustomChartFilterUnit.HOURS,
+    val value: Int = 6,
+) {
+    fun clamped(): CustomChartFilter = copy(value = value.coerceIn(1, unit.maxValue))
+
+    fun formatValueUnit(): String {
+        val safeVal = value.coerceIn(1, unit.maxValue)
+        val numStr = CountFormatter.formatCount(safeVal.toLong())
+        return when (unit) {
+            CustomChartFilterUnit.DAYS -> when (safeVal) {
+                1 -> "يوم"
+                2 -> "يومان"
+                in 3..10 -> "$numStr أيام"
+                else -> "$numStr يوماً"
+            }
+            CustomChartFilterUnit.HOURS -> when (safeVal) {
+                1 -> "ساعة"
+                2 -> "ساعتان"
+                in 3..10 -> "$numStr ساعات"
+                else -> "$numStr ساعة"
+            }
+            CustomChartFilterUnit.READINGS -> when (safeVal) {
+                1 -> "قراءة واحدة"
+                2 -> "قراءتان"
+                in 3..10 -> "$numStr قراءات"
+                else -> "$numStr قراءة"
+            }
+        }
+    }
 }
 
 private enum class ChartPlotStyle(val labelRes: Int) {
     LINEAR(R.string.chart_style_line),
-    STEPPED(R.string.chart_style_stepped),
     SMOOTH(R.string.chart_style_smooth),
 }
 
@@ -99,6 +165,86 @@ private data class ChartPoint(
     val isLiveTail: Boolean = false,
 )
 
+fun computeTelemetryChartPointsCount(
+    points: List<MonitorSnapshotEntity>,
+    lastKnownCount: Long? = null,
+    lastCheckTimestampMs: Long? = null,
+    window: ChartTimeWindow = ChartTimeWindow.ALL,
+    customFilter: CustomChartFilter = CustomChartFilter(),
+    nowMs: Long = System.currentTimeMillis(),
+): Int {
+    val validSnapshots = points.filter { (it.currentCount ?: 0L) > 0L }.sortedBy { it.timestampMs }
+    return buildTelemetryChartPoints(
+        validSnapshots = validSnapshots,
+        lastKnownCount = lastKnownCount,
+        lastCheckTimestampMs = lastCheckTimestampMs,
+        window = window,
+        customFilter = customFilter,
+        nowMs = nowMs,
+    ).size
+}
+
+private fun buildTelemetryChartPoints(
+    validSnapshots: List<MonitorSnapshotEntity>,
+    lastKnownCount: Long?,
+    lastCheckTimestampMs: Long?,
+    window: ChartTimeWindow,
+    customFilter: CustomChartFilter,
+    nowMs: Long = System.currentTimeMillis(),
+): List<ChartPoint> {
+    val validKnownCount = lastKnownCount?.takeIf { it > 0L }
+    val rawWindowed = filterSnapshotsByWindow(validSnapshots, window, customFilter, nowMs)
+    val lastSnapshot = rawWindowed.lastOrNull()
+    val hasLiveTail = lastSnapshot != null &&
+        validKnownCount != null &&
+        lastCheckTimestampMs != null &&
+        lastCheckTimestampMs > lastSnapshot.timestampMs + 2_000L
+
+    val safeCustomValue = customFilter.value.coerceIn(1, customFilter.unit.maxValue)
+    val effectiveSnapshots = if (
+        window == ChartTimeWindow.CUSTOM &&
+        customFilter.unit == CustomChartFilterUnit.READINGS &&
+        hasLiveTail &&
+        safeCustomValue >= 2 &&
+        rawWindowed.size >= safeCustomValue
+    ) {
+        rawWindowed.drop(1)
+    } else {
+        rawWindowed
+    }
+
+    val base = effectiveSnapshots.mapNotNull {
+        val count = it.currentCount?.takeIf { c -> c > 0L } ?: return@mapNotNull null
+        ChartPoint(
+            timestampMs = it.timestampMs,
+            count = count,
+            delta = it.delta,
+            direction = it.direction,
+        )
+    }
+    val baseLast = base.lastOrNull()
+    return if (
+        baseLast != null &&
+        validKnownCount != null &&
+        lastCheckTimestampMs != null &&
+        lastCheckTimestampMs > baseLast.timestampMs + 2_000L
+    ) {
+        base + ChartPoint(
+            timestampMs = lastCheckTimestampMs,
+            count = validKnownCount,
+            delta = validKnownCount - baseLast.count,
+            direction = when {
+                validKnownCount > baseLast.count -> ChangeDirection.INCREASED
+                validKnownCount < baseLast.count -> ChangeDirection.DECREASED
+                else -> ChangeDirection.UNCHANGED
+            },
+            isLiveTail = true,
+        )
+    } else {
+        base
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TelemetrySparklineCard(
@@ -107,49 +253,72 @@ fun TelemetrySparklineCard(
     lastCheckTimestampMs: Long? = null,
     accentColor: Color = VodafoneCrimson,
     minAlertDelta: Long = MonitorTarget.INCREASE_ALERT_MIN_DELTA.toLong(),
+    selectedWindow: ChartTimeWindow? = null,
+    onSelectWindow: ((ChartTimeWindow) -> Unit)? = null,
+    customFilter: CustomChartFilter? = null,
+    onUpdateCustomFilter: ((CustomChartFilter) -> Unit)? = null,
+    hideDots: Boolean? = null,
+    onToggleHideDots: ((Boolean) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
-    var selectedWindow by remember { mutableStateOf(ChartTimeWindow.ALL) }
+    var internalSelectedWindow by remember { mutableStateOf(ChartTimeWindow.ALL) }
+    val activeWindow = selectedWindow ?: internalSelectedWindow
+    var internalCustomFilter by remember { mutableStateOf(CustomChartFilter()) }
+    val activeCustomFilter = (customFilter ?: internalCustomFilter).clamped()
+    var internalHideDots by remember { mutableStateOf(false) }
+    val activeHideDots = hideDots ?: internalHideDots
+    var showCustomFilterDialog by remember { mutableStateOf(false) }
+
     var plotStyle by remember { mutableStateOf(ChartPlotStyle.LINEAR) }
     var selectedIndex by remember { mutableStateOf<Int?>(null) }
     var zoomViewport by remember { mutableStateOf(ChartZoomViewport()) }
     var isChartExpanded by remember { mutableStateOf(false) }
 
     val validSnapshots = remember(points) {
-        points.filter { it.currentCount != null }.sortedBy { it.timestampMs }
+        points.filter { (it.currentCount ?: 0L) > 0L }.sortedBy { it.timestampMs }
     }
 
-    val chartPoints = remember(validSnapshots, selectedWindow, lastKnownCount, lastCheckTimestampMs) {
-        val windowed = filterSnapshotsByWindow(validSnapshots, selectedWindow)
-        val base = windowed.map {
-            ChartPoint(
-                timestampMs = it.timestampMs,
-                count = it.currentCount ?: 0L,
-                delta = it.delta,
-                direction = it.direction,
-            )
-        }
-        val last = base.lastOrNull()
-        if (
-            last != null &&
-            lastKnownCount != null &&
-            lastCheckTimestampMs != null &&
-            lastCheckTimestampMs > last.timestampMs + 2_000L
-        ) {
-            base + ChartPoint(
-                timestampMs = lastCheckTimestampMs,
-                count = lastKnownCount,
-                delta = lastKnownCount - last.count,
-                direction = when {
-                    lastKnownCount > last.count -> ChangeDirection.INCREASED
-                    lastKnownCount < last.count -> ChangeDirection.DECREASED
-                    else -> ChangeDirection.UNCHANGED
-                },
-                isLiveTail = true,
-            )
-        } else {
-            base
-        }
+    val chartPoints = remember(
+        validSnapshots,
+        activeWindow,
+        activeCustomFilter,
+        lastKnownCount,
+        lastCheckTimestampMs,
+    ) {
+        buildTelemetryChartPoints(
+            validSnapshots = validSnapshots,
+            lastKnownCount = lastKnownCount,
+            lastCheckTimestampMs = lastCheckTimestampMs,
+            window = activeWindow,
+            customFilter = activeCustomFilter,
+        )
+    }
+
+    if (showCustomFilterDialog) {
+        CustomChartFilterDialog(
+            initialFilter = activeCustomFilter,
+            validSnapshots = validSnapshots,
+            lastKnownCount = lastKnownCount,
+            lastCheckTimestampMs = lastCheckTimestampMs,
+            accentColor = accentColor,
+            onDismiss = { showCustomFilterDialog = false },
+            onApply = { updatedFilter ->
+                val clean = updatedFilter.clamped()
+                if (onUpdateCustomFilter != null) {
+                    onUpdateCustomFilter(clean)
+                } else {
+                    internalCustomFilter = clean
+                }
+                if (onSelectWindow != null) {
+                    onSelectWindow(ChartTimeWindow.CUSTOM)
+                } else {
+                    internalSelectedWindow = ChartTimeWindow.CUSTOM
+                }
+                selectedIndex = null
+                zoomViewport = zoomViewport.reset()
+                showCustomFilterDialog = false
+            },
+        )
     }
 
     val safeSelectedIndex = selectedIndex?.takeIf { it in chartPoints.indices }
@@ -217,17 +386,44 @@ fun TelemetrySparklineCard(
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     ChartTimeWindow.entries.forEach { window ->
+                        val isCustomChip = window == ChartTimeWindow.CUSTOM
+                        val chipLabel = if (isCustomChip && activeWindow == ChartTimeWindow.CUSTOM) {
+                            "${window.label} (${activeCustomFilter.formatValueUnit()})"
+                        } else {
+                            window.label
+                        }
                         FilterChip(
-                            selected = selectedWindow == window,
+                            selected = activeWindow == window,
                             onClick = {
-                                selectedWindow = window
-                                selectedIndex = null
-                                zoomViewport = zoomViewport.reset()
+                                if (isCustomChip) {
+                                    showCustomFilterDialog = true
+                                } else {
+                                    if (onSelectWindow != null) {
+                                        onSelectWindow(window)
+                                    } else {
+                                        internalSelectedWindow = window
+                                    }
+                                    selectedIndex = null
+                                    zoomViewport = zoomViewport.reset()
+                                }
+                            },
+                            leadingIcon = if (isCustomChip) {
+                                {
+                                    Icon(
+                                        imageVector = AppIcons.Filled.Tune,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            } else {
+                                null
                             },
                             label = {
                                 Text(
-                                    text = window.label,
+                                    text = chipLabel,
                                     style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             },
                             modifier = Modifier.testTag("chart_window_${window.name.lowercase()}"),
@@ -246,6 +442,36 @@ fun TelemetrySparklineCard(
                             modifier = Modifier.testTag("chart_style_${style.name.lowercase()}"),
                         )
                     }
+                    FilterChip(
+                        selected = activeHideDots,
+                        onClick = {
+                            val next = !activeHideDots
+                            if (onToggleHideDots != null) {
+                                onToggleHideDots(next)
+                            } else {
+                                internalHideDots = next
+                            }
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = AppIcons.AutoMirrored.Filled.ShowChart,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        },
+                        label = {
+                            Text(
+                                text = stringResource(R.string.chart_hide_dots),
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = accentColor.copy(alpha = 0.14f),
+                            selectedLabelColor = accentColor,
+                            selectedLeadingIconColor = accentColor,
+                        ),
+                        modifier = Modifier.testTag("chart_toggle_hide_dots"),
+                    )
                 }
             }
 
@@ -282,7 +508,7 @@ fun TelemetrySparklineCard(
                         minTimeMs = minTimeMs,
                         timeSpanMs = timeSpanMs,
                         viewport = zoomViewport,
-                        isStepped = plotStyle == ChartPlotStyle.STEPPED,
+                        isStepped = false,
                     )
                 }
                 val visibleMin = visibleScaleValues.minOrNull() ?: 0L
@@ -296,7 +522,7 @@ fun TelemetrySparklineCard(
                 }
 
                 val animatedCanvasHeight by animateDpAsState(
-                    targetValue = if (isChartExpanded) 340.dp else 214.dp,
+                    targetValue = if (isChartExpanded) 352.dp else 228.dp,
                     label = "telemetryChartHeight",
                 )
 
@@ -381,6 +607,7 @@ fun TelemetrySparklineCard(
                         bounds = bounds,
                         avg = visibleStats.avg,
                         plotStyle = plotStyle,
+                        hideDots = activeHideDots,
                         accentColor = accentColor,
                         minAlertDelta = minAlertDelta,
                         selectedIndex = safeSelectedIndex,
@@ -406,78 +633,6 @@ fun TelemetrySparklineCard(
                         label = "تنبيه (≥${CountFormatter.formatCount(minAlertDelta)})",
                     )
                     LegendDot(color = MaterialTheme.colorScheme.primary, label = stringResource(R.string.chart_average))
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                if (zoomViewport.isZoomed) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.chart_visible_stats_tag),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = accentColor,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Text(
-                            text = "${visibleStats.visiblePointCount} / ${chartPoints.size} قراءة",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = JetBrainsMonoFamily,
-                            ),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-
-                val avgFormatted = if (visibleStats.avg % 1.0 == 0.0) {
-                    CountFormatter.formatCount(visibleStats.avg.roundToLong())
-                } else {
-                    String.format(Locale.US, "%,.1f", visibleStats.avg)
-                }
-                val netDelta = visibleStats.netDelta
-                val netStr = when {
-                    netDelta > 0L || netDelta < 0L -> CountFormatter.formatDelta(netDelta)
-                    else -> "0"
-                }
-                val netColor = when {
-                    netDelta > 0L -> SignalEmerald
-                    netDelta < 0L -> SignalAmber
-                    else -> MaterialTheme.colorScheme.onSurface
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    ChartSummaryPill(
-                        label = "الأعلى",
-                        value = CountFormatter.formatCount(visibleStats.max),
-                        valueColor = SignalEmerald,
-                        modifier = Modifier.weight(1f),
-                    )
-                    ChartSummaryPill(
-                        label = "الأدنى",
-                        value = CountFormatter.formatCount(visibleStats.min),
-                        valueColor = SignalAmber,
-                        modifier = Modifier.weight(1f),
-                    )
-                    ChartSummaryPill(
-                        label = stringResource(R.string.chart_average),
-                        value = avgFormatted,
-                        valueColor = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.weight(1f),
-                    )
-                    ChartSummaryPill(
-                        label = stringResource(R.string.chart_net_change),
-                        value = netStr,
-                        valueColor = netColor,
-                        modifier = Modifier.weight(1f),
-                    )
                 }
             }
         }
@@ -507,6 +662,7 @@ private fun PrecisionTelemetryCanvas(
     bounds: ChartAxisBounds,
     avg: Double,
     plotStyle: ChartPlotStyle,
+    hideDots: Boolean,
     accentColor: Color,
     minAlertDelta: Long,
     selectedIndex: Int?,
@@ -533,6 +689,18 @@ private fun PrecisionTelemetryCanvas(
         fontSize = 10.sp,
         fontWeight = FontWeight.Medium,
         color = axisLabelColor,
+    )
+    val xDateTextStyle = TextStyle(
+        fontFamily = JetBrainsMonoFamily,
+        fontSize = 7.5.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = axisLabelColor,
+    )
+    val xTimeTextStyle = TextStyle(
+        fontFamily = JetBrainsMonoFamily,
+        fontSize = 7.5.sp,
+        fontWeight = FontWeight.Medium,
+        color = axisLabelColor.copy(alpha = 0.85f),
     )
     val avgBadgeStyle = TextStyle(
         fontFamily = JetBrainsMonoFamily,
@@ -577,16 +745,17 @@ private fun PrecisionTelemetryCanvas(
         textMeasurer.measure("μ $avgLabel", avgBadgeStyle)
     }
 
-    val xTickFractions = remember(isExpanded, visSpanMs) {
-        if (visSpanMs <= 0L) listOf(0f, 1f)
-        else if (isExpanded) listOf(0f, 0.25f, 0.5f, 0.75f, 1f)
-        else listOf(0f, 0.5f, 1f)
+    val xTickFractions = remember {
+        listOf(0f, 0.2f, 0.4f, 0.6f, 0.8f, 1f)
     }
-    val xAxisLayouts = remember(visStartMs, visSpanMs, timeSpanMs, xTickFractions, axisTextStyle) {
+    val xAxisLayouts = remember(visStartMs, visSpanMs, xTickFractions, xDateTextStyle, xTimeTextStyle) {
         xTickFractions.map { frac ->
             val ts = visStartMs + (visSpanMs * frac).toLong()
-            val formatted = formatAdaptiveAxisTime(ts, visSpanMs, timeSpanMs)
-            frac to textMeasurer.measure(formatted, axisTextStyle)
+            Triple(
+                frac,
+                textMeasurer.measure(TimeFormatter.formatShortDate(ts), xDateTextStyle),
+                textMeasurer.measure(TimeFormatter.formatCompactTime12h(ts), xTimeTextStyle),
+            )
         }
     }
 
@@ -639,7 +808,7 @@ private fun PrecisionTelemetryCanvas(
             .height(canvasHeight)
             .testTag("telemetry_precision_canvas")
             .pointerInput(points, maxLabelWidthPx) {
-                val leftPad = maxLabelWidthPx + 12.dp.toPx()
+                val leftPad = maxLabelWidthPx + 10.dp.toPx()
                 val rightPad = 14.dp.toPx()
                 detectChartZoomAndInspectGestures(
                     leftPadPx = { leftPad },
@@ -665,10 +834,10 @@ private fun PrecisionTelemetryCanvas(
                 )
             },
     ) {
-        val leftPad = maxLabelWidthPx + 12.dp.toPx()
+        val leftPad = maxLabelWidthPx + 10.dp.toPx()
         val rightPad = 14.dp.toPx()
         val topPad = 14.dp.toPx()
-        val bottomPad = 26.dp.toPx()
+        val bottomPad = 36.dp.toPx()
 
         val usableW = (size.width - leftPad - rightPad).coerceAtLeast(1f)
         val usableH = (size.height - topPad - bottomPad).coerceAtLeast(1f)
@@ -718,12 +887,12 @@ private fun PrecisionTelemetryCanvas(
             }
         }
 
-        // Vertical time gridlines
+        // Vertical time gridlines (6 lines total: solid left Y-axis spine + 5 dashed vertical lines)
         xTickFractions.forEach { frac ->
             val x = leftPad + frac * usableW
-            if (frac > 0f && frac < 1f) {
+            if (frac > 0f) {
                 drawLine(
-                    color = minorGridColor,
+                    color = majorGridColor,
                     start = Offset(x, topPad),
                     end = Offset(x, topPad + usableH),
                     strokeWidth = 0.9.dp.toPx(),
@@ -802,10 +971,6 @@ private fun PrecisionTelemetryCanvas(
                 } else {
                     val prev = coords[idx - 1]
                     when (plotStyle) {
-                        ChartPlotStyle.STEPPED -> {
-                            fillPath.lineTo(pt.x, prev.y)
-                            fillPath.lineTo(pt.x, pt.y)
-                        }
                         ChartPlotStyle.LINEAR -> {
                             fillPath.lineTo(pt.x, pt.y)
                         }
@@ -852,10 +1017,6 @@ private fun PrecisionTelemetryCanvas(
                 segPath.reset()
                 segPath.moveTo(a.x, a.y)
                 when (plotStyle) {
-                    ChartPlotStyle.STEPPED -> {
-                        segPath.lineTo(b.x, a.y)
-                        segPath.lineTo(b.x, b.y)
-                    }
                     ChartPlotStyle.LINEAR -> {
                         segPath.lineTo(b.x, b.y)
                     }
@@ -890,51 +1051,53 @@ private fun PrecisionTelemetryCanvas(
                 )
             }
 
-            // 7. Data point markers inside visible region
-            val visibleDotsCount = coords.count { it.x in (leftPad - 8f)..(leftPad + usableW + 8f) }
-            val denseMode = visibleDotsCount > 45
-            coords.forEachIndexed { idx, pt ->
-                if (pt.x < leftPad - 12f || pt.x > leftPad + usableW + 12f) return@forEachIndexed
-                val item = points[idx]
-                val isSelected = idx == selectedIndex
-                val isImportant = isSelected ||
-                    idx == 0 ||
-                    idx == coords.lastIndex ||
-                    item.delta >= minAlertDelta ||
-                    item.direction == ChangeDirection.DECREASED
+            // 7. Data point markers inside visible region (hidden when continuous line mode is enabled)
+            if (!hideDots) {
+                val visibleDotsCount = coords.count { it.x in (leftPad - 8f)..(leftPad + usableW + 8f) }
+                val denseMode = visibleDotsCount > 45
+                coords.forEachIndexed { idx, pt ->
+                    if (pt.x < leftPad - 12f || pt.x > leftPad + usableW + 12f) return@forEachIndexed
+                    val item = points[idx]
+                    val isSelected = idx == selectedIndex
+                    val isImportant = isSelected ||
+                        idx == 0 ||
+                        idx == coords.lastIndex ||
+                        item.delta >= minAlertDelta ||
+                        item.direction == ChangeDirection.DECREASED
 
-                if (!denseMode || isImportant) {
-                    val dotColor = when {
-                        item.isLiveTail -> accentColor
-                        item.delta >= minAlertDelta -> accentColor
-                        item.direction == ChangeDirection.INCREASED -> SignalEmerald
-                        item.direction == ChangeDirection.DECREASED -> SignalAmber
-                        else -> accentColor
-                    }
+                    if (!denseMode || isImportant) {
+                        val dotColor = when {
+                            item.isLiveTail -> accentColor
+                            item.delta >= minAlertDelta -> accentColor
+                            item.direction == ChangeDirection.INCREASED -> SignalEmerald
+                            item.direction == ChangeDirection.DECREASED -> SignalAmber
+                            else -> accentColor
+                        }
 
-                    if (isSelected || item.delta >= minAlertDelta) {
+                        if (isSelected || item.delta >= minAlertDelta) {
+                            drawCircle(
+                                color = dotColor.copy(alpha = if (isSelected) 0.30f else 0.20f),
+                                radius = if (isSelected) 10.dp.toPx() else 7.5.dp.toPx(),
+                                center = pt,
+                            )
+                        }
+
+                        val baseRadius = when {
+                            isSelected -> 5.5.dp.toPx()
+                            denseMode -> 2.8.dp.toPx()
+                            else -> 3.8.dp.toPx()
+                        }
                         drawCircle(
-                            color = dotColor.copy(alpha = if (isSelected) 0.30f else 0.20f),
-                            radius = if (isSelected) 10.dp.toPx() else 7.5.dp.toPx(),
+                            color = dotColor,
+                            radius = baseRadius,
+                            center = pt,
+                        )
+                        drawCircle(
+                            color = surfaceColor,
+                            radius = (baseRadius * 0.45f),
                             center = pt,
                         )
                     }
-
-                    val baseRadius = when {
-                        isSelected -> 5.5.dp.toPx()
-                        denseMode -> 2.8.dp.toPx()
-                        else -> 3.8.dp.toPx()
-                    }
-                    drawCircle(
-                        color = dotColor,
-                        radius = baseRadius,
-                        center = pt,
-                    )
-                    drawCircle(
-                        color = surfaceColor,
-                        radius = (baseRadius * 0.45f),
-                        center = pt,
-                    )
                 }
             }
 
@@ -996,33 +1159,29 @@ private fun PrecisionTelemetryCanvas(
             }
         }
 
-        // 8. X-axis adaptive time labels (zero overlap)
-        val axisY = topPad + usableH + 6.dp.toPx()
-        var lastRightEdge = -Float.MAX_VALUE
-        val minLabelGap = 10.dp.toPx()
-        xAxisLayouts.forEachIndexed { idx, (frac, layout) ->
-            val rawX = when (idx) {
-                0 -> leftPad
-                xAxisLayouts.lastIndex -> leftPad + usableW - layout.size.width
-                else -> leftPad + frac * usableW - layout.size.width / 2f
-            }
-            val clampedX = rawX.coerceIn(leftPad, (leftPad + usableW - layout.size.width).coerceAtLeast(leftPad))
-            val isLast = idx == xAxisLayouts.lastIndex
-            if (isLast) {
-                if (clampedX >= lastRightEdge + 6.dp.toPx() || idx == 0) {
-                    drawText(textLayoutResult = layout, topLeft = Offset(clampedX, axisY))
-                }
-            } else {
-                val nextLastWidth = xAxisLayouts.last().second.size.width
-                val maxAllowedRight = leftPad + usableW - nextLastWidth - minLabelGap
-                if (clampedX >= lastRightEdge + minLabelGap && clampedX + layout.size.width <= maxAllowedRight) {
-                    drawText(textLayoutResult = layout, topLeft = Offset(clampedX, axisY))
-                    lastRightEdge = clampedX + layout.size.width
-                } else if (idx == 0) {
-                    drawText(textLayoutResult = layout, topLeft = Offset(clampedX, axisY))
-                    lastRightEdge = clampedX + layout.size.width
-                }
-            }
+        // 8. X-axis stacked Date (top) + Time (bottom) under every vertical line
+        val dateY = topPad + usableH + 5.dp.toPx()
+        val lineGapPx = 1.dp.toPx()
+        val minLabelGap = 2.dp.toPx()
+        val pairWidths = xAxisLayouts.map { (_, dateLayout, timeLayout) ->
+            maxOf(dateLayout.size.width, timeLayout.size.width).toFloat()
+        }
+        val tickXs = xAxisLayouts.map { (frac, _, _) -> leftPad + frac * usableW }
+        val packedPositions = computePackedAxisLabelPositions(
+            tickXs = tickXs,
+            widths = pairWidths,
+            leftBound = leftPad,
+            rightBound = (leftPad + usableW + 6.dp.toPx()).coerceAtMost(size.width - 2.dp.toPx()),
+            minGap = minLabelGap,
+        )
+        xAxisLayouts.forEachIndexed { idx, (_, dateLayout, timeLayout) ->
+            val pairX = packedPositions[idx] ?: return@forEachIndexed
+            val pairWidth = pairWidths[idx]
+            val dateX = pairX + (pairWidth - dateLayout.size.width) / 2f
+            val timeX = pairX + (pairWidth - timeLayout.size.width) / 2f
+            val timeY = dateY + dateLayout.size.height + lineGapPx
+            drawText(textLayoutResult = dateLayout, topLeft = Offset(dateX, dateY))
+            drawText(textLayoutResult = timeLayout, topLeft = Offset(timeX, timeY))
         }
     }
 }
@@ -1194,53 +1353,248 @@ private fun LegendDot(color: Color, label: String) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ChartSummaryPill(
-    label: String,
-    value: String,
-    valueColor: Color,
-    modifier: Modifier = Modifier,
+private fun CustomChartFilterDialog(
+    initialFilter: CustomChartFilter,
+    validSnapshots: List<MonitorSnapshotEntity>,
+    lastKnownCount: Long?,
+    lastCheckTimestampMs: Long?,
+    accentColor: Color,
+    onDismiss: () -> Unit,
+    onApply: (CustomChartFilter) -> Unit,
 ) {
-    Surface(
-        modifier = modifier,
-        shape = MaterialTheme.shapes.small,
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-            )
-            Text(
-                text = value,
-                style = MaterialTheme.typography.labelLarge.copy(
-                    fontFamily = JetBrainsMonoFamily,
-                    fontWeight = FontWeight.Bold,
-                ),
-                color = valueColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+    var selectedUnit by remember { mutableStateOf(initialFilter.unit) }
+    var valueInput by remember {
+        mutableStateOf(initialFilter.value.coerceIn(1, initialFilter.unit.maxValue).toString())
+    }
+
+    val parsedValue = valueInput.trim().toIntOrNull()
+    val isValidValue = parsedValue != null && parsedValue in 1..selectedUnit.maxValue
+    val previewCount = remember(selectedUnit, parsedValue, isValidValue, validSnapshots, lastKnownCount, lastCheckTimestampMs) {
+        if (!isValidValue || parsedValue == null) {
+            null
+        } else {
+            buildTelemetryChartPoints(
+                validSnapshots = validSnapshots,
+                lastKnownCount = lastKnownCount,
+                lastCheckTimestampMs = lastCheckTimestampMs,
+                window = ChartTimeWindow.CUSTOM,
+                customFilter = CustomChartFilter(unit = selectedUnit, value = parsedValue),
+            ).size
         }
     }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    imageVector = AppIcons.Filled.Tune,
+                    contentDescription = null,
+                    tint = accentColor,
+                )
+                Text(
+                    text = stringResource(R.string.chart_custom_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.chart_custom_subtitle),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    CustomChartFilterUnit.entries.forEach { unit ->
+                        FilterChip(
+                            selected = selectedUnit == unit,
+                            onClick = {
+                                selectedUnit = unit
+                                val currentNum = valueInput.trim().toIntOrNull()
+                                if (currentNum == null || currentNum !in 1..unit.maxValue) {
+                                    valueInput = unit.presets.first().toString()
+                                }
+                            },
+                            label = {
+                                Text(
+                                    text = stringResource(unit.labelRes),
+                                    style = MaterialTheme.typography.labelMedium,
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = accentColor.copy(alpha = 0.14f),
+                                selectedLabelColor = accentColor,
+                            ),
+                            modifier = Modifier.testTag("custom_chart_unit_${unit.name.lowercase()}"),
+                        )
+                    }
+                }
+
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    selectedUnit.presets.forEach { preset ->
+                        val isPresetSelected = parsedValue == preset
+                        FilterChip(
+                            selected = isPresetSelected,
+                            onClick = { valueInput = preset.toString() },
+                            label = {
+                                Text(
+                                    text = CustomChartFilter(selectedUnit, preset).formatValueUnit(),
+                                    style = MaterialTheme.typography.labelSmall,
+                                )
+                            },
+                            modifier = Modifier.testTag("custom_chart_preset_$preset"),
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    FilledTonalIconButton(
+                        onClick = {
+                            val next = ((parsedValue ?: 1) - 1).coerceAtLeast(1)
+                            valueInput = next.toString()
+                        },
+                        enabled = (parsedValue ?: 1) > 1,
+                        modifier = Modifier.testTag("custom_chart_decrement"),
+                    ) {
+                        Text(
+                            text = "−",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+
+                    OutlinedTextField(
+                        value = valueInput,
+                        onValueChange = { raw ->
+                            valueInput = raw.filter { it.isDigit() }.take(5)
+                        },
+                        label = { Text(stringResource(R.string.chart_custom_value_label)) },
+                        suffix = { Text(stringResource(selectedUnit.labelRes)) },
+                        singleLine = true,
+                        isError = valueInput.isNotEmpty() && !isValidValue,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("custom_chart_value_input"),
+                    )
+
+                    FilledTonalIconButton(
+                        onClick = {
+                            val next = ((parsedValue ?: 0) + 1).coerceAtMost(selectedUnit.maxValue)
+                            valueInput = next.toString()
+                        },
+                        enabled = (parsedValue ?: 0) < selectedUnit.maxValue,
+                        modifier = Modifier.testTag("custom_chart_increment"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Add,
+                            contentDescription = "زيادة",
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+
+                if (valueInput.isNotEmpty() && !isValidValue) {
+                    Text(
+                        text = stringResource(
+                            R.string.chart_custom_invalid,
+                            CountFormatter.formatCount(selectedUnit.maxValue.toLong()),
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+
+                if (previewCount != null) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.medium,
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                    ) {
+                        Text(
+                            text = stringResource(
+                                R.string.chart_custom_preview,
+                                CountFormatter.formatCount(previewCount.toLong()),
+                            ),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontFamily = JetBrainsMonoFamily,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val v = parsedValue ?: return@Button
+                    onApply(CustomChartFilter(unit = selectedUnit, value = v))
+                },
+                enabled = isValidValue,
+                modifier = Modifier.testTag("custom_chart_apply_button"),
+            ) {
+                Text(stringResource(R.string.chart_custom_apply))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.chart_custom_cancel))
+            }
+        },
+    )
 }
 
 private fun filterSnapshotsByWindow(
     sorted: List<MonitorSnapshotEntity>,
     window: ChartTimeWindow,
+    customFilter: CustomChartFilter = CustomChartFilter(),
+    nowMs: Long = System.currentTimeMillis(),
 ): List<MonitorSnapshotEntity> {
     if (sorted.isEmpty()) return emptyList()
-    val now = System.currentTimeMillis()
     return when (window) {
         ChartTimeWindow.ALL -> sorted
         ChartTimeWindow.LAST_20 -> sorted.takeLast(20)
-        ChartTimeWindow.LAST_24H -> filterSinceWithAnchor(sorted, now - 24 * 3600_000L)
-        ChartTimeWindow.LAST_1H -> filterSinceWithAnchor(sorted, now - 3600_000L)
+        ChartTimeWindow.LAST_24H -> filterSinceWithAnchor(sorted, nowMs - 24L * 3600_000L)
+        ChartTimeWindow.LAST_1H -> filterSinceWithAnchor(sorted, nowMs - 3600_000L)
+        ChartTimeWindow.CUSTOM -> {
+            val safeVal = customFilter.value.coerceIn(1, customFilter.unit.maxValue)
+            when (customFilter.unit) {
+                CustomChartFilterUnit.DAYS ->
+                    filterSinceWithAnchor(sorted, nowMs - safeVal.toLong() * 24L * 3600_000L)
+                CustomChartFilterUnit.HOURS ->
+                    filterSinceWithAnchor(sorted, nowMs - safeVal.toLong() * 3600_000L)
+                CustomChartFilterUnit.READINGS ->
+                    sorted.takeLast(safeVal)
+            }
+        }
     }
 }
 
@@ -1255,3 +1609,4 @@ private fun filterSinceWithAnchor(
     val startIdx = (firstInsideIdx - 1).coerceAtLeast(0)
     return sorted.subList(startIdx, sorted.size)
 }
+

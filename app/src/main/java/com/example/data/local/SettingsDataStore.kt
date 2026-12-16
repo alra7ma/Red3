@@ -23,7 +23,6 @@ import com.example.model.MonitorPreferences
 import com.example.model.MonitorPreset
 import com.example.model.MonitorTarget
 import com.example.model.QuietAlertEvent
-import com.example.model.SniperRule
 import com.example.util.LocalBackupPayload
 import com.example.util.SecurePrefsCrypto
 import kotlinx.coroutines.flow.Flow
@@ -57,7 +56,6 @@ class SettingsDataStore(private val context: Context) {
         val LAST_MORNING_SUMMARY_DATE = stringPreferencesKey("last_morning_summary_date")
         val FLOATING_OVERLAY_ENABLED = booleanPreferencesKey("floating_overlay_enabled")
         val FLOATING_OVERLAY_CONFIG_JSON = stringPreferencesKey("floating_overlay_config_json")
-        val SNIPER_RULES_JSON = stringPreferencesKey("sniper_rules_json")
         val COUNTER_CONFIGS_JSON = stringPreferencesKey("counter_configs_json")
         val CHECKOUT_PROFILE_JSON = stringPreferencesKey("checkout_profile_json")
         val CHECKOUT_PROFILES_JSON = stringPreferencesKey("checkout_profiles_json")
@@ -212,9 +210,17 @@ class SettingsDataStore(private val context: Context) {
 
     fun readCounterStats(prefs: Preferences, counterKey: String): CounterStats {
         val isRed = counterKey == MonitorTarget.KEY_RED
+        val validLastKnown = readFlexLongStat(prefs, counterKey, "last_known_count", Keys.LAST_KNOWN_COUNT)
+            ?.takeIf { it > 0L }
+        val validPrevCount = readFlexLongStat(prefs, counterKey, "previous_count", Keys.PREVIOUS_COUNT)
+            ?.takeIf { it > 0L }
+        val validMin = readFlexLongStat(prefs, counterKey, "min_observed", Keys.MIN_OBSERVED)
+            ?.takeIf { it > 0L }
+        val validMax = readFlexLongStat(prefs, counterKey, "max_observed", Keys.MAX_OBSERVED)
+            ?.takeIf { it > 0L }
         return CounterStats(
-            lastKnownCount = readFlexLongStat(prefs, counterKey, "last_known_count", Keys.LAST_KNOWN_COUNT),
-            previousCount = readFlexLongStat(prefs, counterKey, "previous_count", Keys.PREVIOUS_COUNT),
+            lastKnownCount = validLastKnown,
+            previousCount = validPrevCount,
             lastDelta = readFlexLongStat(prefs, counterKey, "last_delta", Keys.LAST_DELTA) ?: 0L,
             lastDirection = (
                 prefs[stringStatKey(counterKey, "last_direction")]
@@ -240,8 +246,8 @@ class SettingsDataStore(private val context: Context) {
                 ?: if (isRed) (prefs[Keys.INCREASE_ALERTS] ?: 0) else 0,
             decreaseEventsCount = prefs[intStatKey(counterKey, "decrease_events")]
                 ?: if (isRed) (prefs[Keys.DECREASE_EVENTS] ?: 0) else 0,
-            minObservedCount = readFlexLongStat(prefs, counterKey, "min_observed", Keys.MIN_OBSERVED),
-            maxObservedCount = readFlexLongStat(prefs, counterKey, "max_observed", Keys.MAX_OBSERVED),
+            minObservedCount = validMin,
+            maxObservedCount = validMax,
         )
     }
 
@@ -395,6 +401,9 @@ class SettingsDataStore(private val context: Context) {
             }
         }
     }
+
+    fun readQuietPendingEvents(prefs: Preferences): List<QuietAlertEvent> =
+        parseQuietEvents(prefs[Keys.QUIET_PENDING_EVENTS_JSON].orEmpty())
 
     fun getLastMorningSummaryDateKey(prefs: Preferences): String =
         prefs[Keys.LAST_MORNING_SUMMARY_DATE].orEmpty()
@@ -645,53 +654,6 @@ class SettingsDataStore(private val context: Context) {
         return arr.toString()
     }
 
-    fun readSniperRules(prefs: Preferences): Map<String, SniperRule> {
-        val raw = prefs[Keys.SNIPER_RULES_JSON].orEmpty()
-        if (raw.isBlank()) return emptyMap()
-        return runCatching {
-            val obj = JSONObject(raw)
-            buildMap {
-                val keys = obj.keys()
-                while (keys.hasNext()) {
-                    val key = keys.next()
-                    val r = obj.optJSONObject(key) ?: continue
-                    val target = if (r.has("targetCount")) r.optLong("targetCount").takeIf { it > 0L } else null
-                    val jump = if (r.has("minJumpDelta")) r.optLong("minJumpDelta").takeIf { it > 0L } else null
-                    put(
-                        key,
-                        SniperRule(
-                            enabled = r.optBoolean("enabled", false),
-                            targetCount = target,
-                            minJumpDelta = jump,
-                            bypassSilent = r.optBoolean("bypassSilent", true),
-                        ),
-                    )
-                }
-            }
-        }.getOrDefault(emptyMap())
-    }
-
-    suspend fun setSniperRule(counterKey: String, rule: SniperRule) {
-        context.monitorDataStore.edit { prefs ->
-            val map = readSniperRules(prefs).toMutableMap()
-            if (!rule.enabled && !rule.hasCondition) {
-                map.remove(counterKey)
-            } else {
-                map[counterKey] = rule
-            }
-            prefs[Keys.SNIPER_RULES_JSON] = serializeSniperRules(map)
-        }
-    }
-
-    suspend fun removeSniperRule(counterKey: String) {
-        context.monitorDataStore.edit { prefs ->
-            val map = readSniperRules(prefs).toMutableMap()
-            if (map.remove(counterKey) != null) {
-                prefs[Keys.SNIPER_RULES_JSON] = serializeSniperRules(map)
-            }
-        }
-    }
-
     fun readCounterConfigs(prefs: Preferences): Map<String, CounterConfig> {
         val raw = prefs[Keys.COUNTER_CONFIGS_JSON].orEmpty()
         if (raw.isBlank()) return emptyMap()
@@ -801,32 +763,70 @@ class SettingsDataStore(private val context: Context) {
             prefs[Keys.FLOATING_OVERLAY_CONFIG_JSON] =
                 serializeFloatingOverlayConfig(payload.floatingOverlayConfig)
 
-            val mergedRules = readSniperRules(prefs).toMutableMap()
-            mergedRules.putAll(payload.sniperRules)
-            prefs[Keys.SNIPER_RULES_JSON] = serializeSniperRules(mergedRules)
+            if (payload.isFullBackup) {
+                prefs[Keys.MONITOR_PRESET] = payload.monitorPreset.name
+                prefs[Keys.ACTIVE_COUNTER_KEY] = payload.activeCounterKey
+                prefs[Keys.TARGET_URL] = payload.targetUrl
+                prefs[Keys.CUSTOM_CSS_SELECTOR] = payload.customCssSelector
+                prefs[Keys.MONITORING_ENABLED] = payload.isMonitoringEnabled
+                prefs[Keys.ALERT_TONE_URI] = payload.alertToneUri
+                prefs[Keys.ALERT_TONE_TITLE] = payload.alertToneTitle
+                prefs[Keys.ALERTS_SNOOZED_UNTIL_MS] = payload.alertsSnoozedUntilMs
+                prefs[Keys.HAS_COMPLETED_ONBOARDING] = payload.hasCompletedOnboarding
+                prefs[Keys.FLOATING_OVERLAY_ENABLED] = payload.floatingOverlayEnabled
+                prefs[Keys.LEGACY_CUSTOM_MIGRATED] = true
 
-            if (payload.counterConfigs.isNotEmpty()) {
-                val mergedConfigs = readCounterConfigs(prefs).toMutableMap()
-                mergedConfigs.putAll(payload.counterConfigs)
-                prefs[Keys.COUNTER_CONFIGS_JSON] = serializeCounterConfigs(mergedConfigs)
+                if (payload.quietPendingEvents.isEmpty()) {
+                    prefs.remove(Keys.QUIET_PENDING_EVENTS_JSON)
+                } else {
+                    prefs[Keys.QUIET_PENDING_EVENTS_JSON] =
+                        serializeQuietEvents(payload.quietPendingEvents)
+                }
+                if (payload.lastMorningSummaryDateKey.isBlank()) {
+                    prefs.remove(Keys.LAST_MORNING_SUMMARY_DATE)
+                } else {
+                    prefs[Keys.LAST_MORNING_SUMMARY_DATE] = payload.lastMorningSummaryDateKey
+                }
+
+                if (payload.counterConfigs.isEmpty()) {
+                    prefs.remove(Keys.COUNTER_CONFIGS_JSON)
+                } else {
+                    prefs[Keys.COUNTER_CONFIGS_JSON] = serializeCounterConfigs(payload.counterConfigs)
+                }
+
+                clearAllCounterStats(prefs)
+                payload.counterStats.forEach { (counterKey, stats) ->
+                    writeCounterStats(prefs, counterKey, stats)
+                }
+
+                payload.checkoutProfiles?.let { profiles ->
+                    val safeList = profiles.ifEmpty { listOf(CheckoutAutofillProfile()) }
+                    prefs[Keys.CHECKOUT_PROFILES_JSON] =
+                        SecurePrefsCrypto.encrypt(serializeCheckoutProfiles(safeList))
+                    prefs.remove(Keys.CHECKOUT_PROFILE_JSON)
+                    val activeId = payload.activeCheckoutProfileId
+                        ?.takeIf { id -> safeList.any { it.id == id } }
+                        ?: safeList.first().id
+                    prefs[Keys.ACTIVE_CHECKOUT_PROFILE_ID] = activeId
+                }
+
+                payload.checkoutPatternHash?.let { hash ->
+                    if (hash.isBlank()) {
+                        prefs.remove(Keys.CHECKOUT_PATTERN_HASH)
+                    } else {
+                        prefs[Keys.CHECKOUT_PATTERN_HASH] = hash
+                    }
+                    prefs[Keys.PATTERN_FAILED_ATTEMPTS] = 0
+                    prefs[Keys.PATTERN_LOCKOUT_UNTIL_MS] = 0L
+                }
+            } else {
+                if (payload.counterConfigs.isNotEmpty()) {
+                    val mergedConfigs = readCounterConfigs(prefs).toMutableMap()
+                    mergedConfigs.putAll(payload.counterConfigs)
+                    prefs[Keys.COUNTER_CONFIGS_JSON] = serializeCounterConfigs(mergedConfigs)
+                }
             }
         }
-    }
-
-    private fun serializeSniperRules(rules: Map<String, SniperRule>): String {
-        val obj = JSONObject()
-        rules.forEach { (key, rule) ->
-            obj.put(
-                key,
-                JSONObject().apply {
-                    put("enabled", rule.enabled)
-                    if (rule.targetCount != null) put("targetCount", rule.targetCount)
-                    if (rule.minJumpDelta != null) put("minJumpDelta", rule.minJumpDelta)
-                    put("bypassSilent", rule.bypassSilent)
-                },
-            )
-        }
-        return obj.toString()
     }
 
     suspend fun setSoundEnabled(enabled: Boolean) {
@@ -891,6 +891,7 @@ class SettingsDataStore(private val context: Context) {
         source: String,
         timestampMs: Long,
     ) {
+        if (newCount <= 0L) return
         context.monitorDataStore.edit { prefs ->
             val isRed = counterKey == MonitorTarget.KEY_RED
             val totalKey = intStatKey(counterKey, "total_checks")
@@ -900,13 +901,14 @@ class SettingsDataStore(private val context: Context) {
             val prevTotal = prefs[totalKey] ?: if (isRed) (prefs[Keys.TOTAL_CHECKS] ?: 0) else 0
             val prevInc = prefs[incKey] ?: if (isRed) (prefs[Keys.INCREASE_ALERTS] ?: 0) else 0
             val prevDec = prefs[decKey] ?: if (isRed) (prefs[Keys.DECREASE_EVENTS] ?: 0) else 0
-            val prevMin = readFlexLongStat(prefs, counterKey, "min_observed", Keys.MIN_OBSERVED)
-            val prevMax = readFlexLongStat(prefs, counterKey, "max_observed", Keys.MAX_OBSERVED)
+            val prevMin = readFlexLongStat(prefs, counterKey, "min_observed", Keys.MIN_OBSERVED)?.takeIf { it > 0L }
+            val prevMax = readFlexLongStat(prefs, counterKey, "max_observed", Keys.MAX_OBSERVED)?.takeIf { it > 0L }
 
             prefs[longCountStatKey(counterKey, "last_known_count")] = newCount
             prefs.remove(intStatKey(counterKey, "last_known_count"))
-            if (previousCount != null) {
-                prefs[longCountStatKey(counterKey, "previous_count")] = previousCount
+            val validPrev = previousCount?.takeIf { it > 0L }
+            if (validPrev != null) {
+                prefs[longCountStatKey(counterKey, "previous_count")] = validPrev
                 prefs.remove(intStatKey(counterKey, "previous_count"))
             }
             prefs[longCountStatKey(counterKey, "last_delta")] = delta
@@ -980,8 +982,8 @@ class SettingsDataStore(private val context: Context) {
         counterKey: String,
         stats: CounterStats,
     ) {
-        stats.lastKnownCount?.let { prefs[longCountStatKey(counterKey, "last_known_count")] = it }
-        stats.previousCount?.let { prefs[longCountStatKey(counterKey, "previous_count")] = it }
+        stats.lastKnownCount?.takeIf { it > 0L }?.let { prefs[longCountStatKey(counterKey, "last_known_count")] = it }
+        stats.previousCount?.takeIf { it > 0L }?.let { prefs[longCountStatKey(counterKey, "previous_count")] = it }
         prefs[longCountStatKey(counterKey, "last_delta")] = stats.lastDelta
         prefs[stringStatKey(counterKey, "last_direction")] = stats.lastDirection.name
         prefs[stringStatKey(counterKey, "last_raw_text")] = stats.lastRawText
@@ -993,8 +995,8 @@ class SettingsDataStore(private val context: Context) {
         prefs[intStatKey(counterKey, "total_checks")] = stats.totalChecksCount
         prefs[intStatKey(counterKey, "increase_alerts")] = stats.increaseAlertsCount
         prefs[intStatKey(counterKey, "decrease_events")] = stats.decreaseEventsCount
-        stats.minObservedCount?.let { prefs[longCountStatKey(counterKey, "min_observed")] = it }
-        stats.maxObservedCount?.let { prefs[longCountStatKey(counterKey, "max_observed")] = it }
+        stats.minObservedCount?.takeIf { it > 0L }?.let { prefs[longCountStatKey(counterKey, "min_observed")] = it }
+        stats.maxObservedCount?.takeIf { it > 0L }?.let { prefs[longCountStatKey(counterKey, "max_observed")] = it }
     }
 
     private fun clearCounterStats(prefs: MutablePreferences, counterKey: String) {
@@ -1035,6 +1037,39 @@ class SettingsDataStore(private val context: Context) {
             prefs.remove(Keys.MIN_OBSERVED)
             prefs.remove(Keys.MAX_OBSERVED)
         }
+    }
+
+    private fun clearAllCounterStats(prefs: MutablePreferences) {
+        val statSuffixes = listOf(
+            "_last_known_count_l",
+            "_previous_count_l",
+            "_last_delta_l",
+            "_min_observed_l",
+            "_max_observed_l",
+            "_last_known_count",
+            "_previous_count",
+            "_last_delta",
+            "_last_direction",
+            "_last_raw_text",
+            "_last_source",
+            "_last_check_ms",
+            "_last_changed_ms",
+            "_last_alert_ms",
+            "_last_error",
+            "_total_checks",
+            "_increase_alerts",
+            "_decrease_events",
+            "_min_observed",
+            "_max_observed",
+        )
+        prefs.asMap().keys.toList().forEach { key ->
+            if (statSuffixes.any { suffix -> key.name.endsWith(suffix) }) {
+                prefs.remove(key)
+            }
+        }
+        clearCounterStats(prefs, MonitorTarget.KEY_RED)
+        clearCounterStats(prefs, MonitorTarget.KEY_FLEX)
+        clearCounterStats(prefs, MonitorTarget.KEY_LEGACY_CUSTOM)
     }
 
     private fun serializeQuietEvents(events: List<QuietAlertEvent>): String {

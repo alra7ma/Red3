@@ -117,7 +117,7 @@ fun ComparisonChartCard(
         val current = selectedKeys.intersect(validKeys)
         if (current.isEmpty() && counters.isNotEmpty()) {
             val withData = counters.filter { c ->
-                allSnapshots.any { it.counterKey == c.key && it.currentCount != null }
+                allSnapshots.any { it.counterKey == c.key && (it.currentCount ?: 0L) > 0L }
             }.map { it.key }
             selectedKeys = if (withData.size >= 2) {
                 withData.take(4).toSet()
@@ -137,7 +137,7 @@ fun ComparisonChartCard(
             if (!selectedKeys.contains(profile.key)) return@mapNotNull null
             val sortedAll = allSnapshots
                 .asSequence()
-                .filter { it.counterKey == profile.key && it.currentCount != null }
+                .filter { it.counterKey == profile.key && (it.currentCount ?: 0L) > 0L }
                 .sortedBy { it.timestampMs }
                 .toList()
             val raw = if (cutoffMs <= 0L) {
@@ -250,7 +250,7 @@ fun ComparisonChartCard(
                                 )
                             },
                             label = {
-                                val countSuffix = counter.stats.lastKnownCount?.let {
+                                val countSuffix = counter.stats.lastKnownCount?.takeIf { it > 0L }?.let {
                                     " (${CountFormatter.formatCount(it)})"
                                 }.orEmpty()
                                 Text(
@@ -319,7 +319,7 @@ fun ComparisonChartCard(
                     val minTs = mergedTimestamps.first()
                     val maxTs = mergedTimestamps.last().coerceAtLeast(minTs + 1L)
                     val animatedHeight by animateDpAsState(
-                        targetValue = if (isChartExpanded) 360.dp else 236.dp,
+                        targetValue = if (isChartExpanded) 372.dp else 248.dp,
                         label = "comparisonChartHeight",
                     )
 
@@ -463,12 +463,12 @@ fun ComparisonChartCard(
                     )
                     activeSeries.forEachIndexed { index, item ->
                         if (index > 0) HorizontalDivider()
-                        val counts = item.points.mapNotNull { it.currentCount }
-                        val latest = counts.lastOrNull() ?: item.profile.stats.lastKnownCount
+                        val counts = item.points.mapNotNull { it.currentCount?.takeIf { c -> c > 0L } }
+                        val latest = counts.lastOrNull() ?: item.profile.stats.lastKnownCount?.takeIf { it > 0L }
                         val first = counts.firstOrNull()
                         val net = if (latest != null && first != null) latest - first else 0L
-                        val minVal = counts.minOrNull() ?: item.profile.stats.minObservedCount
-                        val maxVal = counts.maxOrNull() ?: item.profile.stats.maxObservedCount
+                        val minVal = counts.minOrNull() ?: item.profile.stats.minObservedCount?.takeIf { it > 0L }
+                        val maxVal = counts.maxOrNull() ?: item.profile.stats.maxObservedCount?.takeIf { it > 0L }
                         val incTotal = item.points.count { it.direction == ChangeDirection.INCREASED }
 
                         Row(
@@ -658,6 +658,18 @@ private fun MultiSeriesCanvas(
         fontSize = 10.sp,
         fontFamily = JetBrainsMonoFamily,
     )
+    val xDateStyle = TextStyle(
+        color = labelColor,
+        fontSize = 7.5.sp,
+        fontWeight = FontWeight.SemiBold,
+        fontFamily = JetBrainsMonoFamily,
+    )
+    val xTimeStyle = TextStyle(
+        color = labelColor.copy(alpha = 0.85f),
+        fontSize = 7.5.sp,
+        fontWeight = FontWeight.Medium,
+        fontFamily = JetBrainsMonoFamily,
+    )
 
     val fullSpanMs = (maxTs - minTs).coerceAtLeast(1L)
     val visMinTs = minTs + (fullSpanMs * viewport.startFraction).toLong()
@@ -711,14 +723,17 @@ private fun MultiSeriesCanvas(
         yTickLayouts.maxOfOrNull { it.second.size.width } ?: 44
     }
 
-    val xTickFractions = remember(isExpanded) {
-        if (isExpanded) listOf(0f, 0.25f, 0.5f, 0.75f, 1f) else listOf(0f, 0.5f, 1f)
+    val xTickFractions = remember {
+        listOf(0f, 0.2f, 0.4f, 0.6f, 0.8f, 1f)
     }
-    val xTickLayouts = remember(visMinTs, visSpanMs, fullSpanMs, xTickFractions, labelStyle) {
+    val xTickLayouts = remember(visMinTs, visSpanMs, xTickFractions, xDateStyle, xTimeStyle) {
         xTickFractions.map { frac ->
             val ts = visMinTs + (visSpanMs * frac).toLong()
-            val text = formatAdaptiveAxisTime(ts, visSpanMs, fullSpanMs)
-            frac to textMeasurer.measure(text, labelStyle)
+            Triple(
+                frac,
+                textMeasurer.measure(TimeFormatter.formatShortDate(ts), xDateStyle),
+                textMeasurer.measure(TimeFormatter.formatCompactTime12h(ts), xTimeStyle),
+            )
         }
     }
     val gridDashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f) }
@@ -752,7 +767,7 @@ private fun MultiSeriesCanvas(
                 .height(canvasHeight)
                 .testTag("comparison_multi_canvas")
                 .pointerInput(minTs, maxTs, maxLabelWidthPx) {
-                    val leftPad = maxLabelWidthPx + 12.dp.toPx()
+                    val leftPad = maxLabelWidthPx + 10.dp.toPx()
                     val rightPad = 14.dp.toPx()
                     detectChartZoomAndInspectGestures(
                         leftPadPx = { leftPad },
@@ -781,10 +796,10 @@ private fun MultiSeriesCanvas(
                     )
                 },
         ) {
-            val leftPad = maxLabelWidthPx + 12.dp.toPx()
+            val leftPad = maxLabelWidthPx + 10.dp.toPx()
             val rightPad = 14.dp.toPx()
             val topPad = 14.dp.toPx()
-            val bottomPad = 26.dp.toPx()
+            val bottomPad = 36.dp.toPx()
             val plotWidth = (size.width - leftPad - rightPad).coerceAtLeast(1f)
             val plotHeight = (size.height - topPad - bottomPad).coerceAtLeast(1f)
 
@@ -822,12 +837,12 @@ private fun MultiSeriesCanvas(
                 }
             }
 
-            // Vertical gridlines
+            // Vertical gridlines (6 lines total: solid left Y-axis spine + 5 dashed vertical lines)
             xTickFractions.forEach { frac ->
                 val x = leftPad + frac * plotWidth
-                if (frac > 0f && frac < 1f) {
+                if (frac > 0f) {
                     drawLine(
-                        color = minorGridColor,
+                        color = gridColor,
                         start = Offset(x, topPad),
                         end = Offset(x, topPad + plotHeight),
                         strokeWidth = 0.9.dp.toPx(),
@@ -856,33 +871,29 @@ private fun MultiSeriesCanvas(
                 strokeWidth = 1.1.dp.toPx(),
             )
 
-            // X-axis adaptive time labels (zero overlap)
-            val axisY = topPad + plotHeight + 6.dp.toPx()
-            var lastRightEdge = -Float.MAX_VALUE
-            val minLabelGap = 10.dp.toPx()
-            xTickLayouts.forEachIndexed { idx, (frac, measured) ->
-                val rawX = when (idx) {
-                    0 -> leftPad
-                    xTickLayouts.lastIndex -> leftPad + plotWidth - measured.size.width
-                    else -> leftPad + frac * plotWidth - measured.size.width / 2f
-                }
-                val clampedX = rawX.coerceIn(leftPad, (leftPad + plotWidth - measured.size.width).coerceAtLeast(leftPad))
-                val isLast = idx == xTickLayouts.lastIndex
-                if (isLast) {
-                    if (clampedX >= lastRightEdge + 6.dp.toPx() || idx == 0) {
-                        drawText(textLayoutResult = measured, topLeft = Offset(clampedX, axisY))
-                    }
-                } else {
-                    val nextLastWidth = xTickLayouts.last().second.size.width
-                    val maxAllowedRight = leftPad + plotWidth - nextLastWidth - minLabelGap
-                    if (clampedX >= lastRightEdge + minLabelGap && clampedX + measured.size.width <= maxAllowedRight) {
-                        drawText(textLayoutResult = measured, topLeft = Offset(clampedX, axisY))
-                        lastRightEdge = clampedX + measured.size.width
-                    } else if (idx == 0) {
-                        drawText(textLayoutResult = measured, topLeft = Offset(clampedX, axisY))
-                        lastRightEdge = clampedX + measured.size.width
-                    }
-                }
+            // X-axis stacked Date (top) + Time (bottom) under every vertical line
+            val dateY = topPad + plotHeight + 5.dp.toPx()
+            val lineGapPx = 1.dp.toPx()
+            val minLabelGap = 2.dp.toPx()
+            val pairWidths = xTickLayouts.map { (_, dateLayout, timeLayout) ->
+                maxOf(dateLayout.size.width, timeLayout.size.width).toFloat()
+            }
+            val tickXs = xTickLayouts.map { (frac, _, _) -> leftPad + frac * plotWidth }
+            val packedPositions = computePackedAxisLabelPositions(
+                tickXs = tickXs,
+                widths = pairWidths,
+                leftBound = leftPad,
+                rightBound = (leftPad + plotWidth + 6.dp.toPx()).coerceAtMost(size.width - 2.dp.toPx()),
+                minGap = minLabelGap,
+            )
+            xTickLayouts.forEachIndexed { idx, (_, dateLayout, timeLayout) ->
+                val pairX = packedPositions[idx] ?: return@forEachIndexed
+                val pairWidth = pairWidths[idx]
+                val dateX = pairX + (pairWidth - dateLayout.size.width) / 2f
+                val timeX = pairX + (pairWidth - timeLayout.size.width) / 2f
+                val timeY = dateY + dateLayout.size.height + lineGapPx
+                drawText(textLayoutResult = dateLayout, topLeft = Offset(dateX, dateY))
+                drawText(textLayoutResult = timeLayout, topLeft = Offset(timeX, timeY))
             }
 
             val lineStroke = Stroke(
@@ -1021,8 +1032,12 @@ private fun detectSynchronizedBursts(series: List<CounterSeries>): List<SyncBurs
     data class RawIncrease(val profile: CounterProfile, val timestampMs: Long, val delta: Long)
 
     val allIncreases = series.flatMap { s ->
-        s.points.filter { it.direction == ChangeDirection.INCREASED && it.delta > 0L }
-            .map { RawIncrease(s.profile, it.timestampMs, it.delta) }
+        s.points.filter {
+            it.direction == ChangeDirection.INCREASED &&
+                it.delta > 0L &&
+                (it.previousCount ?: 0L) > 0L &&
+                (it.currentCount ?: 0L) > 0L
+        }.map { RawIncrease(s.profile, it.timestampMs, it.delta) }
     }.sortedByDescending { it.timestampMs }
 
     val windowMs = 10L * 60L * 1000L

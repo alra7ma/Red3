@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import org.json.JSONArray
 import org.json.JSONObject
@@ -66,15 +67,30 @@ object VipVaultSerializer {
     }
 }
 
-class VipVaultStore(private val context: Context) {
+class VipVaultStore(context: Context) {
 
     private object Keys {
         val VAULT_ENTRIES_JSON = stringPreferencesKey("vault_entries_json")
     }
 
-    val entriesFlow: Flow<List<VipVaultEntry>> = context.vipVaultDataStore.data.map { prefs ->
+    private val dataStore = context.applicationContext.vipVaultDataStore
+
+    val entriesFlow: Flow<List<VipVaultEntry>> = dataStore.data.map { prefs ->
         val decrypted = com.example.util.SecurePrefsCrypto.decrypt(prefs[Keys.VAULT_ENTRIES_JSON].orEmpty())
         VipVaultSerializer.parse(decrypted)
+    }
+
+    suspend fun getAllOnce(): List<VipVaultEntry> = entriesFlow.first()
+
+    suspend fun replaceAll(entries: List<VipVaultEntry>) {
+        dataStore.edit { prefs ->
+            if (entries.isEmpty()) {
+                prefs.remove(Keys.VAULT_ENTRIES_JSON)
+            } else {
+                prefs[Keys.VAULT_ENTRIES_JSON] =
+                    com.example.util.SecurePrefsCrypto.encrypt(VipVaultSerializer.serialize(entries))
+            }
+        }
     }
 
     suspend fun toggleNumber(
@@ -85,7 +101,7 @@ class VipVaultStore(private val context: Context) {
         val clean = number.filter { it.isDigit() }
         if (clean.length != 11 || !clean.startsWith("010")) return false
         var added = false
-        context.vipVaultDataStore.edit { prefs ->
+        dataStore.edit { prefs ->
             val decrypted = com.example.util.SecurePrefsCrypto.decrypt(prefs[Keys.VAULT_ENTRIES_JSON].orEmpty())
             val current = VipVaultSerializer.parse(decrypted)
                 .toMutableList()
@@ -113,7 +129,7 @@ class VipVaultStore(private val context: Context) {
 
     suspend fun updateNote(number: String, note: String) {
         val clean = number.filter { it.isDigit() }
-        context.vipVaultDataStore.edit { prefs ->
+        dataStore.edit { prefs ->
             val decrypted = com.example.util.SecurePrefsCrypto.decrypt(prefs[Keys.VAULT_ENTRIES_JSON].orEmpty())
             val current = VipVaultSerializer.parse(decrypted)
                 .toMutableList()
@@ -128,7 +144,7 @@ class VipVaultStore(private val context: Context) {
 
     suspend fun removeNumber(number: String) {
         val clean = number.filter { it.isDigit() }
-        context.vipVaultDataStore.edit { prefs ->
+        dataStore.edit { prefs ->
             val decrypted = com.example.util.SecurePrefsCrypto.decrypt(prefs[Keys.VAULT_ENTRIES_JSON].orEmpty())
             val next = VipVaultSerializer.parse(decrypted)
                 .filterNot { it.number == clean }

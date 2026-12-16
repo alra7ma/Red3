@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
@@ -12,6 +13,9 @@ interface MonitorSnapshotDao {
 
     @Query("SELECT * FROM monitor_snapshots ORDER BY timestampMs DESC LIMIT 500")
     fun observeAllSnapshots(): Flow<List<MonitorSnapshotEntity>>
+
+    @Query("SELECT * FROM monitor_snapshots ORDER BY timestampMs ASC, id ASC")
+    suspend fun getAllSnapshotsAscOnce(): List<MonitorSnapshotEntity>
 
     @Query(
         "SELECT * FROM monitor_snapshots WHERE counterKey = :counterKey ORDER BY timestampMs DESC LIMIT 200"
@@ -37,7 +41,7 @@ interface MonitorSnapshotDao {
     suspend fun getSnapshotById(snapshotId: Long): MonitorSnapshotEntity?
 
     @Query(
-        "SELECT * FROM monitor_snapshots WHERE counterKey = :counterKey AND currentCount IS NOT NULL ORDER BY timestampMs DESC LIMIT 300"
+        "SELECT * FROM monitor_snapshots WHERE counterKey = :counterKey AND currentCount IS NOT NULL AND currentCount > 0 ORDER BY timestampMs DESC LIMIT 300"
     )
     fun observeChartSeriesByCounterKey(counterKey: String): Flow<List<MonitorSnapshotEntity>>
 
@@ -48,6 +52,9 @@ interface MonitorSnapshotDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertSnapshot(snapshot: MonitorSnapshotEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertSnapshots(snapshots: List<MonitorSnapshotEntity>)
 
     @Update
     suspend fun updateSnapshots(snapshots: List<MonitorSnapshotEntity>)
@@ -60,4 +67,12 @@ interface MonitorSnapshotDao {
 
     @Query("DELETE FROM monitor_snapshots")
     suspend fun clearAll()
+
+    @Transaction
+    suspend fun replaceAllSnapshots(snapshots: List<MonitorSnapshotEntity>) {
+        clearAll()
+        if (snapshots.isNotEmpty()) {
+            insertSnapshots(snapshots)
+        }
+    }
 }

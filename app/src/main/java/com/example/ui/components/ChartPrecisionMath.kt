@@ -238,3 +238,60 @@ fun formatElapsedDurationArabic(deltaMs: Long): String {
         }
     }
 }
+
+/**
+ * Computes non-overlapping left X positions for stacked X-axis labels aligned to vertical gridlines.
+ * Returns `null` at an index only if the total combined label width physically exceeds the available span.
+ */
+fun computePackedAxisLabelPositions(
+    tickXs: List<Float>,
+    widths: List<Float>,
+    leftBound: Float,
+    rightBound: Float,
+    minGap: Float,
+): List<Float?> {
+    val n = tickXs.size
+    if (n == 0 || widths.size != n) return emptyList()
+    if (n == 1) {
+        val w = widths[0]
+        return listOf(leftBound.coerceAtMost((rightBound - w).coerceAtLeast(leftBound)))
+    }
+
+    val totalRequired = widths.sum() + (n - 1) * minGap
+    val availableSpan = (rightBound - leftBound).coerceAtLeast(0f)
+    if (totalRequired <= availableSpan + 0.5f) {
+        val positions = FloatArray(n)
+        positions[0] = leftBound
+        positions[n - 1] = (rightBound - widths[n - 1]).coerceAtLeast(leftBound)
+        for (i in 1 until n - 1) {
+            positions[i] = tickXs[i] - widths[i] * 0.5f
+        }
+        for (i in 1 until n - 1) {
+            positions[i] = maxOf(positions[i], positions[i - 1] + widths[i - 1] + minGap)
+        }
+        for (i in (n - 2) downTo 1) {
+            positions[i] = minOf(positions[i], positions[i + 1] - widths[i] - minGap)
+        }
+        return positions.map { it }
+    }
+
+    // Fallback when extreme font scaling prevents fitting all labels simultaneously
+    val result = arrayOfNulls<Float>(n)
+    val firstX = leftBound
+    val lastX = (rightBound - widths[n - 1]).coerceAtLeast(leftBound)
+    result[0] = firstX
+    var lastRight = firstX + widths[0]
+    val maxAllowedRight = lastX - minGap
+    for (i in 1 until n - 1) {
+        val candidate = (tickXs[i] - widths[i] * 0.5f).coerceIn(leftBound, rightBound - widths[i])
+        if (candidate >= lastRight + minGap && candidate + widths[i] <= maxAllowedRight) {
+            result[i] = candidate
+            lastRight = candidate + widths[i]
+        }
+    }
+    if (lastX >= lastRight + minGap) {
+        result[n - 1] = lastX
+    }
+    return result.toList()
+}
+

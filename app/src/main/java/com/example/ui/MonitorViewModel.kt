@@ -9,7 +9,6 @@ import com.example.data.DeletedCustomCounterBackup
 import com.example.data.MonitorRepository
 import com.example.data.local.MonitorSnapshotEntity
 import com.example.data.parser.CounterTextParser
-import com.example.model.ActiveSniperAlarm
 import com.example.model.AppThemeMode
 import com.example.model.AppThemePalette
 import com.example.model.ChangeDirection
@@ -20,7 +19,6 @@ import com.example.model.LiveMonitorRuntimeState
 import com.example.model.MonitorPreferences
 import com.example.model.MonitorPreset
 import com.example.model.MonitorTarget
-import com.example.model.SniperRule
 import com.example.service.FloatingCounterOverlayService
 import com.example.service.RedMonitorService
 import com.example.util.CountFormatter
@@ -48,7 +46,6 @@ data class MonitorUiState(
     val history: List<MonitorSnapshotEntity> = emptyList(),
     val allHistory: List<MonitorSnapshotEntity> = emptyList(),
     val chartPoints: List<MonitorSnapshotEntity> = emptyList(),
-    val activeSniperAlarm: ActiveSniperAlarm? = null,
     val isCheckoutUnlocked: Boolean = true,
     val cadenceReport: DropCadenceReport? = null,
 )
@@ -72,17 +69,15 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
     private val baseFlow = combine(
         repository.prefsAndCountersFlow,
         repository.runtimeState,
-        repository.activeSniperAlarm,
         _sessionCheckoutUnlocked,
-    ) { (prefs, counters), runtime, sniperAlarm, sessionUnlocked ->
-        BaseStateBundle(prefs, runtime, counters, sniperAlarm, sessionUnlocked)
+    ) { (prefs, counters), runtime, sessionUnlocked ->
+        BaseStateBundle(prefs, runtime, counters, sessionUnlocked)
     }
 
     private data class BaseStateBundle(
         val prefs: MonitorPreferences,
         val runtime: LiveMonitorRuntimeState,
         val counters: List<CounterProfile>,
-        val sniperAlarm: ActiveSniperAlarm?,
         val sessionUnlocked: Boolean,
     )
 
@@ -106,7 +101,6 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
             history = history,
             allHistory = allHistory,
             chartPoints = chart,
-            activeSniperAlarm = base.sniperAlarm,
             isCheckoutUnlocked = unlocked,
             cadenceReport = cadence,
         )
@@ -201,6 +195,7 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun onLivePageReading(totalCount: Long, rawText: String, source: String) {
+        if (totalCount <= 0L) return
         viewModelScope.launch {
             repository.recordLivePageReading(totalCount, rawText, source)
         }
@@ -211,7 +206,7 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
             val parsed = CounterTextParser.parseTotalCount(
                 rawText = elementText,
                 allowStandaloneInteger = true,
-            )
+            )?.takeIf { it > 0L }
             if (parsed != null) {
                 repository.updateCustomCssSelector(cssSelector)
                 repository.recordLivePageReading(
@@ -221,7 +216,7 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
                 )
                 _messages.tryEmit("تم قفل العداد يدوياً (${CountFormatter.formatCount(parsed)}) من النص: \"$elementText\"")
             } else {
-                _messages.tryEmit("العنصر المختار لا يحتوي على رقم واضح للعداد: \"$elementText\"")
+                _messages.tryEmit("العنصر المختار لا يحتوي على رقم صحيح أكبر من الصفر: \"$elementText\"")
             }
         }
     }
@@ -316,26 +311,6 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
     fun setCounterParallelEnabled(counterKey: String, enabled: Boolean) {
         viewModelScope.launch {
             repository.setCounterParallelEnabled(counterKey, enabled)
-        }
-    }
-
-    fun setSniperRule(counterKey: String, rule: SniperRule) {
-        viewModelScope.launch {
-            repository.setSniperRule(counterKey, rule)
-            _messages.tryEmit(
-                if (rule.enabled && rule.hasCondition) "تم حفظ وتفعيل وضع القناص للعداد"
-                else "تم تحديث إعدادات القناص"
-            )
-        }
-    }
-
-    fun dismissSniperAlarm() {
-        repository.dismissSniperAlarm()
-    }
-
-    fun triggerTestSniperAlarm() {
-        viewModelScope.launch {
-            repository.triggerTestSniperAlarm()
         }
     }
 
@@ -443,11 +418,51 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
 
     fun importLocalBackupJson(jsonText: String) {
         viewModelScope.launch {
-            val ok = repository.importLocalBackupJson(jsonText)
-            _messages.tryEmit(
-                if (ok) "تم استيراد النسخة الاحتياطية بنجاح"
-                else "تعذر قراءة ملف النسخة الاحتياطية أو أنه غير صالح"
-            )
+            val summary = repository.importLocalBackupJsonDetailed(jsonText)
+            if (summary != null) {
+                val prefs = repository.preferencesFlow.first()
+                _sessionCheckoutUnlocked.value = false
+                QuietHoursHelper.syncMorningAlarm(
+                    context = app,
+                    enabled = prefs.quietHoursEnabled && prefs.morningSummaryEnabled,
+                    targetMinutes = prefs.quietEndMinutes,
+                )
+                if (prefs.floatingOverlayEnabled && FloatingCounterOverlayService.canDrawOverlays(app)) {
+                    FloatingCounterOverlayService.startIfPermitted(app)
+                } else if (!prefs.floatingOverlayEnabled) {
+                    FloatingCounterOverlayService.stop(app)
+                }
+                if (prefs.isMonitoringEnabled) {
+                    if (!repository.runtimeState.value.isServiceRunning) {
+                        RedMonitorService.start(app, prefs.showPersistentNotification)
+                    } else {
+                        RedMonitorService.syncNotificationMode(app, prefs.showPersistentNotification)
+                    }
+                } else if (repository.runtimeState.value.isServiceRunning) {
+                    repository.setServiceRunning(false)
+                    RedMonitorService.cancelWatchdog(app)
+                    RedMonitorService.stop(app)
+                    app.container.notificationHelper.cancelServiceStatusNotification()
+                }
+                val parts = buildList {
+                    if (summary.snapshotsCount > 0) {
+                        add("${CountFormatter.formatCount(summary.snapshotsCount)} سجل قراءة")
+                    }
+                    if (summary.customCountersCount > 0) {
+                        add("${CountFormatter.formatCount(summary.customCountersCount)} عداد مخصص")
+                    }
+                    if (summary.vipVaultCount > 0) {
+                        add("${CountFormatter.formatCount(summary.vipVaultCount)} رقم VIP")
+                    }
+                    if (summary.checkoutProfilesCount > 0) {
+                        add("${CountFormatter.formatCount(summary.checkoutProfilesCount)} ملف حجز")
+                    }
+                }
+                val detailText = if (parts.isNotEmpty()) " (${parts.joinToString(" • ")})" else ""
+                _messages.tryEmit("تمت استعادة النسخة الاحتياطية بنجاح$detailText")
+            } else {
+                _messages.tryEmit("تعذر قراءة ملف النسخة الاحتياطية أو أنه غير صالح")
+            }
         }
     }
 

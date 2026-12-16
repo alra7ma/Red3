@@ -39,9 +39,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -57,7 +54,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -90,24 +86,19 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.model.AppThemeMode
 import com.example.model.CounterAccentPalette
-import com.example.model.CounterProfile
 import com.example.model.MonitorPreset
 import com.example.model.MonitorTarget
 import com.example.service.FloatingCounterOverlayService
-import com.example.service.SniperAlarmController
 import com.example.ui.MonitorViewModel
 import com.example.ui.components.OnboardingDialog
-import com.example.ui.components.SniperRuleDialog
 import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.HistoryScreen
 import com.example.ui.screens.LiveWebViewScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.TurboCheckoutScreen
-import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.RedCounterTheme
 import com.example.ui.theme.SignalEmerald
 import com.example.ui.vip.VipNumbersOverlay
-import com.example.util.CountFormatter
 import com.example.util.InternalLaunchGuard
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
@@ -185,7 +176,6 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        handleSniperActionIntent(intent)
         handleVipLaunchIntent(intent)
         handleShortcutIntent(intent)
         handleFloatingOverlayExtras(intent)
@@ -228,7 +218,6 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        handleSniperActionIntent(intent)
         handleVipLaunchIntent(intent)
         handleShortcutIntent(intent)
         handleFloatingOverlayExtras(intent)
@@ -287,26 +276,6 @@ class MainActivity : ComponentActivity() {
             targetCount = extraTargetCount,
             autoStartOnOpen = autoStart,
         )
-    }
-
-    private fun handleSniperActionIntent(incoming: Intent?) {
-        if (incoming == null) return
-        val hasToken = InternalLaunchGuard.hasValidInternalToken(incoming)
-        val shouldStop = incoming.getBooleanExtra(SniperAlarmController.EXTRA_STOP_SNIPER, false)
-        val urlToOpen = incoming.getStringExtra(SniperAlarmController.EXTRA_SNIPER_OPEN_URL)
-        val counterTitle = incoming.getStringExtra(SniperAlarmController.EXTRA_SNIPER_COUNTER_TITLE)
-            ?.takeIf { it.isNotBlank() } ?: "العداد المراقب"
-        if (shouldStop && hasToken) {
-            (application as? RedCounterApp)?.container?.sniperAlarmController?.stopAlarm(
-                cancelNotification = true,
-            )
-            incoming.removeExtra(SniperAlarmController.EXTRA_STOP_SNIPER)
-        }
-        if (!urlToOpen.isNullOrBlank()) {
-            incoming.removeExtra(SniperAlarmController.EXTRA_SNIPER_OPEN_URL)
-            incoming.removeExtra(SniperAlarmController.EXTRA_SNIPER_COUNTER_TITLE)
-            launchVerifiedTurboUrl(incoming, urlToOpen, counterTitle)
-        }
     }
 
     private fun handleFloatingOverlayExtras(incoming: Intent?) {
@@ -375,7 +344,6 @@ fun RedCounterMonitorRoot(
     var currentTab by rememberSaveable { mutableStateOf(AppTab.DASHBOARD) }
     var autoEnablePickerForCustom by rememberSaveable { mutableStateOf(false) }
     var isLivePageFullscreen by rememberSaveable { mutableStateOf(false) }
-    var dashboardSniperCounter by remember { mutableStateOf<CounterProfile?>(null) }
     var pendingOverlayEnableAfterGrant by remember { mutableStateOf(false) }
     var activeTurboCheckout by remember { mutableStateOf<TurboCheckoutLaunch?>(null) }
     var activeVipLaunch by remember { mutableStateOf<VipNumbersLaunch?>(null) }
@@ -635,94 +603,11 @@ fun RedCounterMonitorRoot(
 
     // 6-Step Detailed First-Launch Onboarding
     if (!state.prefs.hasCompletedOnboarding) {
-        OnboardingDialog(onFinish = viewModel::completeOnboarding)
-    }
-
-    // Active Sniper Alarm urgent dialog
-    state.activeSniperAlarm?.let { alarm ->
-        val deltaBadge = when {
-            alarm.delta > 0L -> CountFormatter.formatDelta(alarm.delta)
-            alarm.delta < 0L -> CountFormatter.formatDelta(alarm.delta)
-            else -> "ثابت"
-        }
-        AlertDialog(
-            onDismissRequest = viewModel::dismissSniperAlarm,
-            icon = {
-                Icon(
-                    imageVector = AppIcons.Filled.GpsFixed,
-                    contentDescription = null,
-                    tint = activeAccent,
-                    modifier = Modifier.size(32.dp),
-                )
+        OnboardingDialog(
+            onFinish = viewModel::completeOnboarding,
+            onImportBackupClick = {
+                importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
             },
-            title = {
-                Text(
-                    text = "قناص الأرقام • جرس الإنذار!",
-                    fontWeight = FontWeight.Bold,
-                    color = activeAccent,
-                )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = alarm.counterTitle,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Text(
-                        text = "${CountFormatter.formatCount(alarm.newCount)} ($deltaBadge)",
-                        style = MaterialTheme.typography.headlineSmall.copy(
-                            fontFamily = JetBrainsMonoFamily,
-                            fontWeight = FontWeight.ExtraBold,
-                        ),
-                    )
-                    Text(
-                        text = "السبب: ${alarm.reasonText}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val launch = TurboCheckoutLaunch(
-                            url = alarm.targetUrl,
-                            title = alarm.counterTitle,
-                        )
-                        viewModel.dismissSniperAlarm()
-                        activeTurboCheckout = launch
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = activeAccent),
-                    modifier = Modifier.testTag("sniper_alarm_dialog_open_button"),
-                ) {
-                    Icon(
-                        imageVector = AppIcons.AutoMirrored.Filled.OpenInNew,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("فتح واقتناص الآن")
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = viewModel::dismissSniperAlarm,
-                    modifier = Modifier.testTag("sniper_alarm_dialog_stop_button"),
-                ) {
-                    Text("إيقاف الجرس")
-                }
-            },
-        )
-    }
-
-    // Dashboard Sniper Rule dialog
-    dashboardSniperCounter?.let { targetCounter ->
-        SniperRuleDialog(
-            counter = targetCounter,
-            onDismiss = { dashboardSniperCounter = null },
-            onSaveRule = { rule -> viewModel.setSniperRule(targetCounter.key, rule) },
-            onTestAlarm = viewModel::triggerTestSniperAlarm,
         )
     }
 
@@ -882,7 +767,6 @@ fun RedCounterMonitorRoot(
                                 onCheckNow = viewModel::checkNow,
                                 onSelectCounter = viewModel::selectCounter,
                                 onDeleteCustomCounter = viewModel::deleteCustomCounter,
-                                onConfigureSniper = { counter -> dashboardSniperCounter = counter },
                                 onToggleFloatingOverlay = { wantEnabled ->
                                     if (wantEnabled && !hasOverlayPermission) {
                                         requestOverlayPermission()
@@ -961,8 +845,6 @@ fun RedCounterMonitorRoot(
                                 onCounterParallelChange = viewModel::setCounterParallelEnabled,
                                 onSelectCounter = viewModel::selectCounter,
                                 onUpdateCounterConfig = viewModel::updateCounterConfig,
-                                onUpdateSniperRule = viewModel::setSniperRule,
-                                onTestSniperAlarm = viewModel::triggerTestSniperAlarm,
                                 onOpenVipNumbers = ::openVipNumbersFor,
                                 onAddCustomCounter = { name, url, initialConfig ->
                                     viewModel.addCustomCounter(name, url, initialConfig)
@@ -992,9 +874,12 @@ fun RedCounterMonitorRoot(
                                         title = state.prefs.activeCounterName,
                                     )
                                 },
+                                totalSnapshotsCount = state.allHistory.size,
                                 onReplayOnboarding = viewModel::replayOnboarding,
                                 onExportLocalBackup = {
-                                    exportBackupLauncher.launch("red_counter_backup.json")
+                                    val stamp = java.text.SimpleDateFormat("yyyyMMdd_HHmm", java.util.Locale.US)
+                                        .format(java.util.Date())
+                                    exportBackupLauncher.launch("red_counter_backup_$stamp.json")
                                 },
                                 onImportLocalBackup = {
                                     importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))

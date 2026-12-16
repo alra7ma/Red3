@@ -13,7 +13,6 @@
     <string name="status_monitoring_idle">متوقف</string>
     <string name="status_scanning_now">جاري الفحص…</string>
     <string name="status_paused_no_internet">متوقف لعدم وجود إنترنت</string>
-    <string name="total_numbers_label">العدد الإجمالي</string>
     <string name="no_reading_yet">—</string>
     <string name="no_reading_hint">اضغط «فحص فوري» للقراءة</string>
     <string name="btn_start_monitoring">بدء المراقبة</string>
@@ -21,8 +20,6 @@
     <string name="btn_check_now">فحص فوري</string>
     <string name="hero_rate_label">السرعة</string>
     <string name="hero_next_check_chip">بعد %1$sث</string>
-    <string name="hero_sniper_active_chip">قناص: %1$s</string>
-    <string name="hero_sniper_chip">القناص</string>
     <string name="hero_floating_active_chip">عائم: نشط</string>
     <string name="hero_floating_chip">عداد عائم</string>
     <string name="hero_quiet_active_chip">كتم النوم</string>
@@ -41,9 +38,19 @@
 
     <!-- Charts -->
     <string name="chart_style_smooth">منحني</string>
-    <string name="chart_style_stepped">متدرج</string>
     <string name="chart_style_line">خط</string>
-    <string name="chart_net_change">الصافي</string>
+    <string name="chart_hide_dots">بدون نقاط</string>
+    <string name="chart_window_custom">مخصص</string>
+    <string name="chart_custom_title">تخصيص عرض المخطط</string>
+    <string name="chart_custom_subtitle">اختر نطاق العرض حسب عدد الأيام أو الساعات أو عدد القراءات.</string>
+    <string name="chart_custom_unit_days">الأيام</string>
+    <string name="chart_custom_unit_hours">الساعات</string>
+    <string name="chart_custom_unit_readings">عدد القراءات</string>
+    <string name="chart_custom_value_label">القيمة</string>
+    <string name="chart_custom_apply">تطبيق</string>
+    <string name="chart_custom_cancel">إلغاء</string>
+    <string name="chart_custom_invalid">أدخل رقماً صحيحاً أكبر من 0 (حد أقصى %1$s)</string>
+    <string name="chart_custom_preview">المطابق حالياً: %1$s قراءة</string>
     <string name="chart_average">المتوسط</string>
     <string name="chart_zoom_in">تكبير المخطط</string>
     <string name="chart_zoom_out">تصغير المخطط</string>
@@ -56,7 +63,6 @@
     <string name="chart_hint_zoomed">اسحب يميناً أو يساراً للتمرير • اضغط على نقطة للمعاينة</string>
     <string name="chart_prev_point">القراءة السابقة</string>
     <string name="chart_next_point">القراءة التالية</string>
-    <string name="chart_visible_stats_tag">إحصائيات النطاق الظاهر</string>
     <string name="chart_comparison_title">مقارنة العدادات</string>
     <string name="chart_comparison_subtitle">تطور القراءات وصافي التغير</string>
 
@@ -175,12 +181,12 @@
     <string name="onboarding_step3_title">مخطط بياني دقيق وسجل تغيرات متكامل</string>
     <string name="onboarding_step3_summary">حلّل تحركات الأرقام لحظة بلحظة عبر مخطط تفاعلي عالي الدقة وخريطة للساعات الذهبية وسجل قابل للإدارة.</string>
     <string name="onboarding_step3_p1_title">تكبير وتمرير ومعاينة النقاط</string>
-    <string name="onboarding_step3_p1_desc">كبّر المخطط بإصبعين أو بأزرار التوسيع، وتنقّل بين القراءات نقطة بنقطة أو اسحب للمعاينة مع حساب صافي التغير والمتوسط للنطاق الظاهر.</string>
+    <string name="onboarding_step3_p1_desc">كبّر المخطط بإصبعين أو بأزرار التوسيع، وتنقّل بين القراءات نقطة بنقطة أو اسحب للمعاينة بدقة.</string>
     <string name="onboarding_step3_p2_title">خريطة الساعات الذهبية للضخ الكبير</string>
     <string name="onboarding_step3_p2_desc">ترصد الساعات الذهبية الزيادات الكبيرة التي تتجاوز 50 رقماً فقط وتستبعد التغيرات البسيطة لتكشف أوقات النزول الفعلية بدقة.</string>
     <string name="onboarding_step3_p3_title">حذف نهائي لأي سجل</string>
     <string name="onboarding_step3_p3_desc">في تبويب «السجل» أو أحدث التغيرات يمكنك تصفية الزيادات والأخطاء وحذف أي قراءة نهائياً لتختفي تماماً من السجل والمخطط والإحصائيات.</string>
-    <string name="onboarding_step3_tip">بدّل شكل المخطط بين «منحني» و«خط» و«متدرج» واختر وضع التوسيع لرؤية الفروق الدقيقة بوضوح أكبر.</string>
+    <string name="onboarding_step3_tip">بدّل شكل المخطط بين «منحني» و«خط» واختر وضع التوسيع لرؤية الفروق الدقيقة بوضوح أكبر.</string>
 
     <string name="onboarding_step4_tag">فرز المميز VIP</string>
     <string name="onboarding_step4_title">استخراج وتصنيف الأرقام المميزة تلقائياً</string>
@@ -193,16 +199,16 @@
     <string name="onboarding_step4_p3_desc">انقر على أي رقم مميز للانتقال فوراً إلى نافذة الحجز السريع مع نسخ الرقم وتجهيز بياناتك.</string>
     <string name="onboarding_step4_tip">يمكنك فتح فرز ريد أو فليكس مباشرة من أزرار الرئيسية أو من اختصارات أيقونة التطبيق على شاشة الهاتف.</string>
 
-    <string name="onboarding_step5_tag">القناص والتنبيهات</string>
-    <string name="onboarding_step5_title">قناص الأرقام وتنبيهات مخصصة لكل عداد</string>
-    <string name="onboarding_step5_summary">لا تفوّت لحظة زيادة مهمة مع نظام القناص المنفصل وإعدادات الصوت والغفوة وكتم ساعات النوم.</string>
-    <string name="onboarding_step5_p1_title">شروط قناص مستقلة لكل عداد</string>
-    <string name="onboarding_step5_p1_desc">حدد الوصول إلى رقم مستهدف أو قفزة مفاجئة ليظهر تنبيه عاجل مع زر فتح صفحة الحجز مباشرة.</string>
+    <string name="onboarding_step5_tag">التنبيهات والتخصيص</string>
+    <string name="onboarding_step5_title">تنبيهات ذكية وإعدادات مخصصة لكل عداد</string>
+    <string name="onboarding_step5_summary">اضبط شروط التنبيه لكل عداد بشكل مستقل مع النغمات والغفوة وكتم ساعات النوم.</string>
+    <string name="onboarding_step5_p1_title">تخصيص مستقل لكل عداد</string>
+    <string name="onboarding_step5_p1_desc">حدّد فترة الفحص والحد الأدنى للزيادة وفترة التهدئة واللون والتصنيف لكل عداد على حدة.</string>
     <string name="onboarding_step5_p2_title">ضبط التنبيهات والنغمة والتهدئة</string>
     <string name="onboarding_step5_p2_desc">تحكّم في حد الزيادة للتنبيه، وفترة التهدئة بين الإشعارات، ونغمة التنبيه والاهتزاز، ومؤقت الغفوة المؤقتة.</string>
     <string name="onboarding_step5_p3_title">ساعات كتم النوم والملخص الصباحي</string>
     <string name="onboarding_step5_p3_desc">حدّد أوقات الهدوء لإيقاف الإزعاج ليلاً مع إمكانية تفعيل تقرير صباحي يلخّص ما فاتك أثناء النوم.</string>
-    <string name="onboarding_step5_tip">استخدم زر «تجربة التنبيه» أو «اختبار القناص» في الإعدادات للتأكد من وضوح الصوت والاهتزاز قبل بدء المراقبة.</string>
+    <string name="onboarding_step5_tip">استخدم زر «تجربة التنبيه» في الإعدادات للتأكد من وضوح الصوت والاهتزاز قبل بدء المراقبة.</string>
 
     <string name="onboarding_step6_tag">الحجز والأمان</string>
     <string name="onboarding_step6_title">بيانات الحجز السريع، الخصوصية، والنسخ الاحتياطي</string>
@@ -234,8 +240,6 @@
     <string name="widget_rate_desc">القراءة الحالية ومعدل التغير</string>
     <string name="widget_multiboard_label">لوحة العدادات</string>
     <string name="widget_multiboard_desc">ريد وفليكس والمخصص معاً</string>
-    <string name="widget_sniper_vip_label">القناص والمميز</string>
-    <string name="widget_sniper_vip_desc">حالة القناص وفرز المميز فوراً</string>
 
     <!-- Quick Settings Tile -->
     <string name="quick_tile_label">مراقب الأرقام</string>

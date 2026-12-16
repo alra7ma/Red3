@@ -90,11 +90,6 @@
             android:exported="false" />
 
         <receiver
-            android:name=".service.SniperAlarmReceiver"
-            android:enabled="true"
-            android:exported="false" />
-
-        <receiver
             android:name=".widget.WidgetActionReceiver"
             android:enabled="true"
             android:exported="false" />
@@ -162,18 +157,6 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_info_multiboard" />
-        </receiver>
-
-        <receiver
-            android:name=".widget.CounterSniperVipWidgetProvider"
-            android:exported="true"
-            android:label="@string/widget_sniper_vip_label">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/widget_info_sniper_vip" />
         </receiver>
     </application>
 

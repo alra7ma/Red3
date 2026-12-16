@@ -125,27 +125,6 @@ data class CounterStats(
     val maxObservedCount: Long? = null,
 )
 
-data class SniperRule(
-    val enabled: Boolean = false,
-    val targetCount: Long? = null,
-    val minJumpDelta: Long? = null,
-    val bypassSilent: Boolean = true,
-) {
-    val hasCondition: Boolean
-        get() = (targetCount != null && targetCount > 0L) || (minJumpDelta != null && minJumpDelta > 0L)
-}
-
-data class ActiveSniperAlarm(
-    val counterKey: String,
-    val counterTitle: String,
-    val previousCount: Long?,
-    val newCount: Long,
-    val delta: Long,
-    val reasonText: String,
-    val targetUrl: String,
-    val triggeredAtMs: Long = System.currentTimeMillis(),
-)
-
 data class CounterProfile(
     val key: String,
     val preset: MonitorPreset,
@@ -155,7 +134,6 @@ data class CounterProfile(
     val cssSelector: String,
     val isBuiltIn: Boolean,
     val includeInParallel: Boolean,
-    val sniperRule: SniperRule = SniperRule(),
     val config: CounterConfig = CounterConfig(),
     val stats: CounterStats = CounterStats(),
 ) {

@@ -103,4 +103,20 @@ class CounterTextParserTest {
         assertEquals("0.0 / د", CountFormatter.formatRatePerMinute(0.01))
         assertEquals("0.0 / د", CountFormatter.formatRatePerMinute(-0.02))
     }
+
+    @Test
+    fun `rejects zero as invalid reading across all parser patterns`() {
+        assertNull(CounterTextParser.parseTotalCount("0"))
+        assertNull(CounterTextParser.parseTotalCount("0", allowStandaloneInteger = true))
+        assertNull(CounterTextParser.parseTotalCount("٠", allowStandaloneInteger = true))
+        assertNull(CounterTextParser.parseTotalCount("Total: 0"))
+        assertNull(CounterTextParser.parseTotalCount("Showing 1 - 12 of 0"))
+        assertNull(CounterTextParser.parseTotalCount("0 Numbers available"))
+        assertNull(CounterTextParser.parseTotalCount("إجمالي: ٠ رقم"))
+
+        org.junit.Assert.assertTrue(CounterTextParser.isExplicitZeroCount("0", allowStandaloneInteger = true))
+        org.junit.Assert.assertTrue(CounterTextParser.isExplicitZeroCount("Total: 0"))
+        org.junit.Assert.assertTrue(CounterTextParser.isExplicitZeroCount("Showing 0 - 0 of 0"))
+        org.junit.Assert.assertFalse(CounterTextParser.isExplicitZeroCount("Showing 1 - 12 of 15"))
+    }
 }

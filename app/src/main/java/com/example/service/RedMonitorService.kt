@@ -39,7 +39,7 @@ class RedMonitorService : Service() {
         const val ACTION_SYNC_NOTIFICATION = "com.example.action.SYNC_NOTIFICATION"
         private const val EXTRA_USE_FOREGROUND = "extra_use_foreground"
         private const val WATCHDOG_REQUEST_CODE = 404
-        private const val CYCLE_LOCK_TIMEOUT_MS = 65_000L
+        private const val CYCLE_LOCK_TIMEOUT_MS = 130_000L
 
         @Volatile
         private var intentionalStopRequested: Boolean = false
