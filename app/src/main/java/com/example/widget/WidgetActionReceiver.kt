@@ -10,6 +10,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 class WidgetActionReceiver : BroadcastReceiver() {
 
@@ -34,93 +35,105 @@ class WidgetActionReceiver : BroadcastReceiver() {
 
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val repo = app.container.repository
-                when (action) {
-                    ACTION_CHECK_NOW -> {
-                        CounterWidgetUpdater.refreshAll(app, isCheckingOverride = true)
-                        runCatching { repo.performCounterCheck() }
-                        val postPrefs = repo.preferencesFlow.first()
-                        if (postPrefs.isMonitoringEnabled) {
-                            if (postPrefs.showPersistentNotification) {
-                                app.container.notificationHelper.updateServiceStatusNotification(
-                                    currentCount = postPrefs.lastKnownCount,
-                                    lastCheckMs = postPrefs.lastCheckTimestampMs,
-                                    intervalSeconds = postPrefs.intervalSeconds,
-                                    isCheckingNow = false,
+                withTimeoutOrNull(7_000L) {
+                    val repo = app.container.repository
+                    when (action) {
+                        ACTION_CHECK_NOW -> {
+                            CounterWidgetUpdater.refreshAll(app, isCheckingOverride = true)
+                            val prefs = repo.preferencesFlow.first()
+                            val triggeredViaService = if (repo.runtimeState.value.isServiceRunning) {
+                                RedMonitorService.triggerImmediateCheck(
+                                    app,
+                                    showPersistentNotification = prefs.showPersistentNotification,
                                 )
                             } else {
-                                app.container.notificationHelper.cancelServiceStatusNotification()
+                                false
                             }
-                        }
-                        CounterWidgetUpdater.refreshAll(app, isCheckingOverride = false)
-                    }
-
-                    ACTION_TOGGLE_MONITORING -> {
-                        val prefs = repo.preferencesFlow.first()
-                        val currentlyActive = prefs.isMonitoringEnabled || repo.runtimeState.value.isServiceRunning
-                        if (currentlyActive) {
-                            repo.setMonitoringEnabled(false)
-                            RedMonitorService.cancelWatchdog(app)
-                            runCatching { RedMonitorService.stop(app) }
-                            app.container.notificationHelper.cancelServiceStatusNotification()
-                        } else {
-                            repo.setMonitoringEnabled(true)
-                            val started = runCatching {
-                                RedMonitorService.start(app, prefs.showPersistentNotification)
-                                true
-                            }.getOrDefault(false)
-                            if (!started || !prefs.showPersistentNotification) {
-                                val delayMs = prefs.intervalSeconds.coerceAtLeast(1) * 1000L
-                                RedMonitorService.scheduleWatchdog(app, delayMs)
-                            }
-                        }
-                        CounterWidgetUpdater.refreshAll(app)
-                    }
-
-                    ACTION_CYCLE_PRESET -> {
-                        val counters = repo.getCountersSnapshot()
-                        val currentKey = repo.preferencesFlow.first().activeCounterKey
-                        if (counters.isNotEmpty()) {
-                            val idx = counters.indexOfFirst { it.key == currentKey }
-                            val next = counters[(idx + 1) % counters.size]
-                            repo.selectCounter(next.key)
-                        }
-                        CounterWidgetUpdater.refreshAll(app)
-                    }
-
-                    ACTION_SELECT_PRESET -> {
-                        val presetName = intent.getStringExtra(EXTRA_PRESET)
-                        val preset = presetName?.let {
-                            runCatching { MonitorPreset.valueOf(it) }.getOrNull()
-                        }
-                        if (preset != null) {
-                            if (preset == MonitorPreset.CUSTOM) {
-                                val counters = repo.getCountersSnapshot()
-                                val customs = counters.filter { it.preset == MonitorPreset.CUSTOM }
-                                val currentKey = repo.preferencesFlow.first().activeCounterKey
-                                if (customs.isNotEmpty()) {
-                                    val curCustomIdx = customs.indexOfFirst { it.key == currentKey }
-                                    val nextCustom = if (curCustomIdx >= 0) {
-                                        customs[(curCustomIdx + 1) % customs.size]
-                                    } else {
-                                        customs.first()
+                            if (!triggeredViaService) {
+                                app.runBackgroundWork("RedCounter::WidgetCheck") {
+                                    runCatching { repo.performCounterCheck() }
+                                    val postPrefs = repo.preferencesFlow.first()
+                                    if (postPrefs.isMonitoringEnabled) {
+                                        if (postPrefs.showPersistentNotification) {
+                                            app.container.notificationHelper.updateServiceStatusNotification(
+                                                currentCount = postPrefs.lastKnownCount,
+                                                lastCheckMs = postPrefs.lastCheckTimestampMs,
+                                                intervalSeconds = postPrefs.intervalSeconds,
+                                                isCheckingNow = false,
+                                            )
+                                        } else {
+                                            app.container.notificationHelper.cancelServiceStatusNotification()
+                                        }
                                     }
-                                    repo.selectCounter(nextCustom.key)
-                                } else {
-                                    repo.setMonitorPreset(MonitorPreset.CUSTOM)
+                                    CounterWidgetUpdater.refreshAll(app, isCheckingOverride = false)
                                 }
+                            }
+                        }
+
+                        ACTION_TOGGLE_MONITORING -> {
+                            val prefs = repo.preferencesFlow.first()
+                            val currentlyActive = prefs.isMonitoringEnabled || repo.runtimeState.value.isServiceRunning
+                            if (currentlyActive) {
+                                repo.setMonitoringEnabled(false)
+                                RedMonitorService.cancelWatchdog(app)
+                                RedMonitorService.stop(app)
+                                app.container.notificationHelper.cancelServiceStatusNotification()
                             } else {
-                                repo.setMonitorPreset(preset)
+                                repo.setMonitoringEnabled(true)
+                                val started = RedMonitorService.start(app, prefs.showPersistentNotification)
+                                if (!started || !prefs.showPersistentNotification) {
+                                    val delayMs = prefs.intervalSeconds.coerceAtLeast(1) * 1000L
+                                    RedMonitorService.scheduleWatchdog(app, delayMs)
+                                }
                             }
                             CounterWidgetUpdater.refreshAll(app)
                         }
-                    }
 
-                    ACTION_SELECT_COUNTER_KEY -> {
-                        val targetKey = intent.getStringExtra(EXTRA_COUNTER_KEY)
-                        if (!targetKey.isNullOrBlank()) {
-                            repo.selectCounter(targetKey)
+                        ACTION_CYCLE_PRESET -> {
+                            val counters = repo.getCountersSnapshot()
+                            val currentKey = repo.preferencesFlow.first().activeCounterKey
+                            if (counters.isNotEmpty()) {
+                                val idx = counters.indexOfFirst { it.key == currentKey }
+                                val next = counters[(idx + 1) % counters.size]
+                                repo.selectCounter(next.key)
+                            }
                             CounterWidgetUpdater.refreshAll(app)
+                        }
+
+                        ACTION_SELECT_PRESET -> {
+                            val presetName = intent.getStringExtra(EXTRA_PRESET)
+                            val preset = presetName?.let {
+                                runCatching { MonitorPreset.valueOf(it) }.getOrNull()
+                            }
+                            if (preset != null) {
+                                if (preset == MonitorPreset.CUSTOM) {
+                                    val counters = repo.getCountersSnapshot()
+                                    val customs = counters.filter { it.preset == MonitorPreset.CUSTOM }
+                                    val currentKey = repo.preferencesFlow.first().activeCounterKey
+                                    if (customs.isNotEmpty()) {
+                                        val curCustomIdx = customs.indexOfFirst { it.key == currentKey }
+                                        val nextCustom = if (curCustomIdx >= 0) {
+                                            customs[(curCustomIdx + 1) % customs.size]
+                                        } else {
+                                            customs.first()
+                                        }
+                                        repo.selectCounter(nextCustom.key)
+                                    } else {
+                                        repo.setMonitorPreset(MonitorPreset.CUSTOM)
+                                    }
+                                } else {
+                                    repo.setMonitorPreset(preset)
+                                }
+                                CounterWidgetUpdater.refreshAll(app)
+                            }
+                        }
+
+                        ACTION_SELECT_COUNTER_KEY -> {
+                            val targetKey = intent.getStringExtra(EXTRA_COUNTER_KEY)
+                            if (!targetKey.isNullOrBlank()) {
+                                repo.selectCounter(targetKey)
+                                CounterWidgetUpdater.refreshAll(app)
+                            }
                         }
                     }
                 }

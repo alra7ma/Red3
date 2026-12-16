@@ -9,6 +9,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 class MonitorBootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
@@ -26,20 +27,25 @@ class MonitorBootReceiver : BroadcastReceiver() {
             }
             CoroutineScope(Dispatchers.IO).launch {
                 try {
-                    val prefs = app.container.repository.preferencesFlow.first()
-                    QuietHoursHelper.syncMorningAlarm(
-                        context = app,
-                        enabled = prefs.quietHoursEnabled && prefs.morningSummaryEnabled,
-                        targetMinutes = prefs.quietEndMinutes,
-                    )
-                    if (prefs.isMonitoringEnabled) {
-                        if (prefs.showPersistentNotification) {
-                            runCatching { RedMonitorService.start(context.applicationContext, true) }
-                        } else {
-                            RedMonitorService.scheduleWatchdog(
-                                context.applicationContext,
-                                prefs.intervalSeconds.coerceAtLeast(1) * 1000L,
-                            )
+                    withTimeoutOrNull(7_000L) {
+                        val prefs = app.container.repository.preferencesFlow.first()
+                        QuietHoursHelper.syncMorningAlarm(
+                            context = app,
+                            enabled = prefs.quietHoursEnabled && prefs.morningSummaryEnabled,
+                            targetMinutes = prefs.quietEndMinutes,
+                        )
+                        if (prefs.isMonitoringEnabled) {
+                            val started = if (prefs.showPersistentNotification) {
+                                RedMonitorService.start(app, showPersistentNotification = true)
+                            } else {
+                                false
+                            }
+                            if (!started) {
+                                RedMonitorService.scheduleWatchdog(
+                                    app,
+                                    prefs.intervalSeconds.coerceAtLeast(1) * 1000L,
+                                )
+                            }
                         }
                     }
                 } finally {

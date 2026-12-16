@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -28,6 +29,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -72,6 +74,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -294,8 +297,16 @@ fun DashboardScreen(
                 onOpenVipNumbers = { onOpenVipNumbers(prefs.monitorPreset) },
                 onOpenTurboCheckout = onOpenTurboCheckout,
                 onOpenBrowser = {
-                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(prefs.effectiveTargetUrl))
-                    context.startActivity(intent)
+                    val uri = runCatching { Uri.parse(prefs.effectiveTargetUrl) }.getOrNull()
+                    if (uri == null || (uri.scheme != "https" && uri.scheme != "http")) {
+                        Toast.makeText(context, "رابط الموقع غير صالح", Toast.LENGTH_SHORT).show()
+                    } else {
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, uri))
+                        }.onFailure {
+                            Toast.makeText(context, "لا يوجد متصفح متاح لفتح الرابط", Toast.LENGTH_SHORT).show()
+                        }
+                    }
                 },
             )
         }
@@ -449,7 +460,7 @@ private fun SystemPermissionsStrip(
                         onClick = onRequestNotificationPermission,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                         modifier = Modifier
-                            .height(40.dp)
+                            .heightIn(min = 48.dp)
                             .testTag("grant_notifications_button"),
                     ) {
                         Icon(
@@ -466,7 +477,7 @@ private fun SystemPermissionsStrip(
                         onClick = onRequestIgnoreBatteryOptimizations,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                         modifier = Modifier
-                            .height(40.dp)
+                            .heightIn(min = 48.dp)
                             .testTag("grant_battery_unrestricted_button"),
                     ) {
                         Icon(
@@ -484,7 +495,7 @@ private fun SystemPermissionsStrip(
                         onClick = onRequestUnrestrictedData,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                         modifier = Modifier
-                            .height(40.dp)
+                            .heightIn(min = 48.dp)
                             .testTag("grant_data_unrestricted_button"),
                     ) {
                         Icon(
@@ -535,6 +546,7 @@ private fun CounterSwitcherBar(
                     {
                         Box(
                             modifier = Modifier
+                                .minimumInteractiveComponentSize()
                                 .size(28.dp)
                                 .clip(CircleShape)
                                 .background(MaterialTheme.colorScheme.error.copy(alpha = 0.14f))
@@ -949,6 +961,7 @@ private fun HeroCounterCard(
                         color = if (sniperSummary != null) accentColor.copy(alpha = 0.25f)
                         else Color.White.copy(alpha = 0.08f),
                         modifier = Modifier
+                            .minimumInteractiveComponentSize()
                             .clickable(onClick = onConfigureSniper)
                             .testTag("hero_sniper_chip"),
                     ) {
@@ -980,6 +993,7 @@ private fun HeroCounterCard(
                         color = if (isFloatingActive) SignalEmerald.copy(alpha = 0.22f)
                         else Color.White.copy(alpha = 0.08f),
                         modifier = Modifier
+                            .minimumInteractiveComponentSize()
                             .clickable(onClick = onToggleFloatingOverlay)
                             .testTag("hero_floating_chip"),
                     ) {
@@ -1072,7 +1086,7 @@ private fun HeroCounterCard(
                         enabled = !isCheckingNow,
                         modifier = Modifier
                             .weight(1f)
-                            .height(46.dp)
+                            .height(48.dp)
                             .testTag("check_now_button"),
                         shape = MaterialTheme.shapes.medium,
                     ) {
@@ -1101,7 +1115,7 @@ private fun HeroCounterCard(
                             onClick = onOpenLivePickerTab,
                             modifier = Modifier
                                 .weight(1f)
-                                .height(46.dp)
+                                .height(48.dp)
                                 .testTag("open_picker_button"),
                             shape = MaterialTheme.shapes.medium,
                             border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
@@ -1126,7 +1140,7 @@ private fun HeroCounterCard(
                             onClick = onOpenTurboCheckout,
                             modifier = Modifier
                                 .weight(1f)
-                                .height(46.dp)
+                                .height(48.dp)
                                 .testTag("open_turbo_checkout_button"),
                             shape = MaterialTheme.shapes.medium,
                             border = BorderStroke(1.dp, SignalAmber.copy(alpha = 0.65f)),
@@ -1191,7 +1205,7 @@ private fun HeroCounterCard(
                         onClick = onOpenTurboCheckout,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(42.dp)
+                            .height(48.dp)
                             .testTag("open_turbo_checkout_button"),
                         shape = MaterialTheme.shapes.medium,
                         border = BorderStroke(1.dp, SignalAmber.copy(alpha = 0.6f)),
@@ -1366,7 +1380,7 @@ private fun IconButtonLikeTextButton(onClick: () -> Unit) {
     TextButton(
         onClick = onClick,
         modifier = Modifier
-            .height(46.dp)
+            .height(48.dp)
             .testTag("open_external_browser_button"),
         colors = ButtonDefaults.textButtonColors(
             contentColor = Color(0xFFD0D5E0),

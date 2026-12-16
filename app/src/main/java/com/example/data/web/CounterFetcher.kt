@@ -532,10 +532,10 @@ class WebViewCounterFetcher(private val context: Context) : CounterFetcher {
 
     private fun unquoteJsString(raw: String): String? {
         if (raw.isBlank() || raw == "null") return null
-        return try {
+        return runCatching {
             JSONObject("{\"v\":$raw}").getString("v")
-        } catch (_: Exception) {
-            raw.trim('"')
+        }.getOrElse {
+            raw.trim().removeSurrounding("\"")
         }
     }
 

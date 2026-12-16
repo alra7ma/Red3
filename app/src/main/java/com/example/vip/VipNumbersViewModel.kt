@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.lang.ref.WeakReference
 
 private val Context.specPreferencesDataStore: DataStore<Preferences> by
     preferencesDataStore(name = "spec_preferences")
@@ -64,7 +65,9 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
     private val _uiState = MutableStateFlow(VipNumbersUiState())
     val uiState: StateFlow<VipNumbersUiState> = _uiState.asStateFlow()
 
-    private var activeWebView: WebView? = null
+    private var activeWebViewRef: WeakReference<WebView>? = null
+    private val activeWebView: WebView?
+        get() = activeWebViewRef?.get()
     private var pendingAutoStartAfterPageLoad: Boolean = false
     private var lastAutoStartedLaunchUrl: String? = null
 
@@ -189,13 +192,20 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun attachWebView(webView: WebView) {
-        activeWebView = webView
+        activeWebViewRef = WeakReference(webView)
     }
 
     fun detachWebView(webView: WebView) {
-        if (activeWebView === webView) {
-            activeWebView = null
+        if (activeWebViewRef?.get() === webView) {
+            activeWebViewRef?.clear()
+            activeWebViewRef = null
         }
+    }
+
+    override fun onCleared() {
+        activeWebViewRef?.clear()
+        activeWebViewRef = null
+        super.onCleared()
     }
 
     fun setActiveTab(tab: VipTab) {

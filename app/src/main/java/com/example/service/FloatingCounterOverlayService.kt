@@ -26,6 +26,7 @@ import com.example.model.FloatingTapAction
 import com.example.model.MonitorPreset
 import com.example.model.MonitorTarget
 import com.example.util.CountFormatter
+import com.example.util.InternalLaunchGuard.attachInternalToken
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -61,6 +62,8 @@ class FloatingCounterOverlayService : Service() {
     private var layoutParams: WindowManager.LayoutParams? = null
 
     private var bubbleBgDrawable: GradientDrawable? = null
+    private var deltaBgDrawable: GradientDrawable? = null
+    private var monitorToggleBgDrawable: GradientDrawable? = null
     private var statusDotView: View? = null
     private var textColumnView: LinearLayout? = null
     private var titleView: TextView? = null
@@ -198,12 +201,19 @@ class FloatingCounterOverlayService : Service() {
         numbersRow.addView(valueTv)
         countView = valueTv
 
+        val deltaBg = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(8).toFloat()
+            setColor(Color.parseColor("#2600E676"))
+        }
+        deltaBgDrawable = deltaBg
         val deltaTv = TextView(this).apply {
             text = ""
             visibility = View.GONE
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
             setPadding(dp(6), dp(2), dp(6), dp(2))
+            background = deltaBg
         }
         numbersRow.addView(
             deltaTv,
@@ -228,23 +238,25 @@ class FloatingCounterOverlayService : Service() {
         )
         textColumnView = textColumn
 
+        val monitorToggleBg = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(Color.parseColor("#16A34A"))
+        }
+        monitorToggleBgDrawable = monitorToggleBg
         val monitorToggleBtn = TextView(this).apply {
             text = "▶"
             setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(Color.parseColor("#16A34A"))
-            }
+            background = monitorToggleBg
             contentDescription = "تشغيل أو إيقاف المراقبة"
             visibility = View.GONE
             setOnClickListener { toggleMonitoringFromBubble() }
         }
         container.addView(
             monitorToggleBtn,
-            LinearLayout.LayoutParams(dp(30), dp(30)).apply {
+            LinearLayout.LayoutParams(dp(36), dp(36)).apply {
                 marginEnd = dp(6)
             },
         )
@@ -253,13 +265,13 @@ class FloatingCounterOverlayService : Service() {
         val vipBtn = TextView(this).apply {
             text = "⚡ فرز"
             setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            setPadding(dp(9), 0, dp(9), 0)
+            setPadding(dp(11), 0, dp(11), 0)
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(15).toFloat()
+                cornerRadius = dp(18).toFloat()
                 setColor(Color.parseColor("#2563EB"))
             }
             contentDescription = "فرز الأرقام المميزة"
@@ -269,7 +281,7 @@ class FloatingCounterOverlayService : Service() {
             vipBtn,
             LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
-                dp(30),
+                dp(36),
             ).apply {
                 marginEnd = dp(6)
             },
@@ -279,13 +291,13 @@ class FloatingCounterOverlayService : Service() {
         val turboBtn = TextView(this).apply {
             text = "حجز"
             setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            setPadding(dp(9), 0, dp(9), 0)
+            setPadding(dp(11), 0, dp(11), 0)
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(15).toFloat()
+                cornerRadius = dp(18).toFloat()
                 setColor(Color.parseColor("#7C3AED"))
             }
             contentDescription = "فتح الحجز السريع"
@@ -296,7 +308,7 @@ class FloatingCounterOverlayService : Service() {
             turboBtn,
             LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
-                dp(30),
+                dp(36),
             ).apply {
                 marginEnd = dp(6)
             },
@@ -306,7 +318,7 @@ class FloatingCounterOverlayService : Service() {
         val refreshBtn = TextView(this).apply {
             text = "↻"
             setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
             gravity = Gravity.CENTER
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
@@ -317,7 +329,7 @@ class FloatingCounterOverlayService : Service() {
         }
         container.addView(
             refreshBtn,
-            LinearLayout.LayoutParams(dp(30), dp(30)).apply {
+            LinearLayout.LayoutParams(dp(36), dp(36)).apply {
                 marginEnd = dp(6)
             },
         )
@@ -326,7 +338,7 @@ class FloatingCounterOverlayService : Service() {
         val closeBtn = TextView(this).apply {
             text = "✕"
             setTextColor(Color.parseColor("#FF8A80"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             background = GradientDrawable().apply {
@@ -336,7 +348,7 @@ class FloatingCounterOverlayService : Service() {
             contentDescription = "إغلاق العداد العائم"
             setOnClickListener { dismissOverlayFromBubble() }
         }
-        container.addView(closeBtn, LinearLayout.LayoutParams(dp(28), dp(28)))
+        container.addView(closeBtn, LinearLayout.LayoutParams(dp(34), dp(34)))
         closeBtnView = closeBtn
 
         val windowType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -378,8 +390,11 @@ class FloatingCounterOverlayService : Service() {
                     val dx = (event.rawX - initialTouchX).toInt()
                     val dy = (event.rawY - initialTouchY).toInt()
                     if (abs(dx) > 10 || abs(dy) > 10) moved = true
-                    params.x = initialX + dx
-                    params.y = initialY + dy
+                    val dm = resources.displayMetrics
+                    val maxX = (dm.widthPixels - container.width.coerceAtLeast(dp(64))).coerceAtLeast(0)
+                    val maxY = (dm.heightPixels - container.height.coerceAtLeast(dp(48))).coerceAtLeast(0)
+                    params.x = (initialX + dx).coerceIn(0, maxX)
+                    params.y = (initialY + dy).coerceIn(0, maxY)
                     runCatching { windowManager?.updateViewLayout(container, params) }
                     true
                 }
@@ -480,11 +495,9 @@ class FloatingCounterOverlayService : Service() {
                     deltaTv.setTextColor(
                         Color.parseColor(if (isUp) "#00E676" else "#FFB300")
                     )
-                    deltaTv.background = GradientDrawable().apply {
-                        shape = GradientDrawable.RECTANGLE
-                        cornerRadius = dp(8).toFloat()
-                        setColor(Color.parseColor(if (isUp) "#2600E676" else "#26FFB300"))
-                    }
+                    deltaBgDrawable?.setColor(
+                        Color.parseColor(if (isUp) "#2600E676" else "#26FFB300")
+                    )
                 } else {
                     deltaTv?.visibility = View.GONE
                 }
@@ -500,10 +513,9 @@ class FloatingCounterOverlayService : Service() {
                 monitorToggleBtnView?.let { btn ->
                     btn.visibility = if (config.showMonitorToggleButton) View.VISIBLE else View.GONE
                     btn.text = if (isRunning) "⏸" else "▶"
-                    btn.background = GradientDrawable().apply {
-                        shape = GradientDrawable.OVAL
-                        setColor(Color.parseColor(if (isRunning) "#D97706" else "#16A34A"))
-                    }
+                    monitorToggleBgDrawable?.setColor(
+                        Color.parseColor(if (isRunning) "#D97706" else "#16A34A")
+                    )
                 }
 
                 val hasAnyMainContent = showTextColumn ||
@@ -540,6 +552,7 @@ class FloatingCounterOverlayService : Service() {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or
                 Intent.FLAG_ACTIVITY_SINGLE_TOP or
                 Intent.FLAG_ACTIVITY_CLEAR_TOP
+            attachInternalToken()
             putExtra(MainActivity.EXTRA_OPEN_TAB, "LIVE_PAGE")
         }
         runCatching { startActivity(openIntent) }
@@ -550,6 +563,7 @@ class FloatingCounterOverlayService : Service() {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or
                 Intent.FLAG_ACTIVITY_SINGLE_TOP or
                 Intent.FLAG_ACTIVITY_CLEAR_TOP
+            attachInternalToken()
             putExtra(MainActivity.EXTRA_OPEN_VIP_PRESET, currentPreset.name)
             putExtra(MainActivity.EXTRA_AUTO_START_VIP, true)
             currentKnownCount?.takeIf { it > 0L }?.let { count ->
@@ -564,6 +578,7 @@ class FloatingCounterOverlayService : Service() {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or
                 Intent.FLAG_ACTIVITY_SINGLE_TOP or
                 Intent.FLAG_ACTIVITY_CLEAR_TOP
+            attachInternalToken()
             putExtra(MainActivity.EXTRA_OPEN_TURBO_URL, currentTargetUrl)
             putExtra(MainActivity.EXTRA_OPEN_TURBO_TITLE, currentCounterTitle)
         }

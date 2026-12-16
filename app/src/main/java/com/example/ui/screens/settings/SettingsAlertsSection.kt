@@ -8,6 +8,7 @@ import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.provider.OpenableColumns
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -465,16 +466,26 @@ fun SettingsAlertsContent(
                         isPreviewPlaying = false
                     } else {
                         runCatching { previewRingtone?.stop() }
-                        val uri = if (prefs.alertToneUri.isNotBlank()) {
-                            Uri.parse(prefs.alertToneUri)
-                        } else {
-                            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-                        }
-                        val ringtone = RingtoneManager.getRingtone(context, uri)
-                        previewRingtone = ringtone
-                        if (ringtone != null) {
-                            ringtone.play()
-                            isPreviewPlaying = true
+                        val uri = runCatching {
+                            if (prefs.alertToneUri.isNotBlank()) {
+                                Uri.parse(prefs.alertToneUri)
+                            } else {
+                                RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                            }
+                        }.getOrNull()
+                        val started = runCatching {
+                            val ringtone = uri?.let { RingtoneManager.getRingtone(context, it) }
+                            previewRingtone = ringtone
+                            if (ringtone != null) {
+                                ringtone.play()
+                                true
+                            } else {
+                                false
+                            }
+                        }.getOrElse { false }
+                        isPreviewPlaying = started
+                        if (!started) {
+                            Toast.makeText(context, "تعذر تشغيل النغمة المحددة", Toast.LENGTH_SHORT).show()
                         }
                     }
                 },
@@ -509,7 +520,11 @@ fun SettingsAlertsContent(
                     putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
                     putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, existingUri)
                 }
-                ringtonePickerLauncher.launch(intent)
+                runCatching {
+                    ringtonePickerLauncher.launch(intent)
+                }.onFailure {
+                    Toast.makeText(context, "لا يوجد تطبيق لاختيار النغمات", Toast.LENGTH_SHORT).show()
+                }
             },
             modifier = Modifier
                 .weight(1f)
@@ -525,7 +540,11 @@ fun SettingsAlertsContent(
             onClick = {
                 runCatching { previewRingtone?.stop() }
                 isPreviewPlaying = false
-                audioFilePickerLauncher.launch(arrayOf("audio/*"))
+                runCatching {
+                    audioFilePickerLauncher.launch(arrayOf("audio/*"))
+                }.onFailure {
+                    Toast.makeText(context, "تعذر فتح منتقي الملفات الصوتية", Toast.LENGTH_SHORT).show()
+                }
             },
             modifier = Modifier
                 .weight(1f)

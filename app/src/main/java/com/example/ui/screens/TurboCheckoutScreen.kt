@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -138,6 +139,7 @@ fun TurboCheckoutScreen(
     var openEditAfterUnlock by remember { mutableStateOf(false) }
     var webViewGeneration by remember { mutableIntStateOf(0) }
     var webViewAlive by remember(webViewGeneration) { mutableStateOf(true) }
+    var canGoBackInPage by remember(webViewGeneration) { mutableStateOf(false) }
     var autoInjectedTarget by remember(targetPhoneNumber) { mutableStateOf(false) }
 
     LaunchedEffect(targetUrl) {
@@ -221,7 +223,7 @@ fun TurboCheckoutScreen(
             }
             val cookieManager = CookieManager.getInstance()
             cookieManager.setAcceptCookie(true)
-            cookieManager.setAcceptThirdPartyCookies(this, true)
+            cookieManager.setAcceptThirdPartyCookies(this, false)
             settings.apply {
                 javaScriptEnabled = true
                 domStorageEnabled = true
@@ -229,6 +231,12 @@ fun TurboCheckoutScreen(
                 loadWithOverviewMode = true
                 cacheMode = WebSettings.LOAD_DEFAULT
                 mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                allowFileAccess = false
+                allowContentAccess = false
+                javaScriptCanOpenWindowsAutomatically = false
+                setSupportMultipleWindows(false)
+                @Suppress("DEPRECATION")
+                setGeolocationEnabled(false)
             }
         }
     }
@@ -249,6 +257,14 @@ fun TurboCheckoutScreen(
 
         webView.onResume()
         webView.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(
+                view: WebView?,
+                request: WebResourceRequest?,
+            ): Boolean {
+                val scheme = request?.url?.scheme?.lowercase()
+                return scheme != "https"
+            }
+
             override fun shouldInterceptRequest(
                 view: WebView?,
                 request: WebResourceRequest?,
@@ -261,9 +277,16 @@ fun TurboCheckoutScreen(
                 return super.shouldInterceptRequest(view, request)
             }
 
+            override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+                if (webViewAlive) {
+                    canGoBackInPage = view?.canGoBack() == true
+                }
+            }
+
             override fun onPageFinished(view: WebView?, url: String?) {
                 if (!webViewAlive) return
                 isLoading = false
+                canGoBackInPage = view?.canGoBack() == true
                 if (!url.isNullOrBlank()) {
                     currentUrl = url
                 }
@@ -575,10 +598,17 @@ fun TurboCheckoutScreen(
 
                         IconButton(
                             onClick = {
-                                runCatching {
-                                    context.startActivity(
-                                        Intent(Intent.ACTION_VIEW, Uri.parse(currentUrl.ifBlank { targetUrl }))
-                                    )
+                                val resolvedUrl = currentUrl.ifBlank { targetUrl }
+                                if (resolvedUrl.startsWith("https://", ignoreCase = true)) {
+                                    runCatching {
+                                        context.startActivity(
+                                            Intent(Intent.ACTION_VIEW, Uri.parse(resolvedUrl))
+                                        )
+                                    }.onFailure {
+                                        statusFeedback = "لا يوجد متصفح خارجي متاح"
+                                    }
+                                } else {
+                                    statusFeedback = "الرابط غير مدعوم للفتح الخارجي"
                                 }
                             },
                             modifier = Modifier.testTag("turbo_checkout_external_button"),
@@ -608,16 +638,23 @@ fun TurboCheckoutScreen(
                 )
 
                 // Back-in-page floating pill if page navigated deeper
-                if (webViewAlive && webView.canGoBack()) {
+                if (webViewAlive && canGoBackInPage) {
                     Surface(
-                        onClick = { if (webViewAlive && webView.canGoBack()) webView.goBack() },
+                        onClick = {
+                            if (webViewAlive && webView.canGoBack()) {
+                                webView.goBack()
+                            } else {
+                                canGoBackInPage = false
+                            }
+                        },
                         shape = RoundedCornerShape(20.dp),
                         color = ObsidianBg.copy(alpha = 0.88f),
                         contentColor = Color.White,
                         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
                         modifier = Modifier
                             .align(Alignment.TopStart)
-                            .padding(10.dp),
+                            .padding(10.dp)
+                            .heightIn(min = 48.dp),
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -707,7 +744,7 @@ fun TurboCheckoutScreen(
                                         contentColor = Color.White,
                                     ),
                                     modifier = Modifier
-                                        .height(36.dp)
+                                        .heightIn(min = 48.dp)
                                         .testTag("turbo_inject_target_number_button"),
                                 ) {
                                     Icon(

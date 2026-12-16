@@ -22,12 +22,14 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class RedMonitorService : Service() {
 
@@ -51,28 +53,34 @@ class RedMonitorService : Service() {
             return hasTransport && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
         }
 
-        fun start(context: Context, showPersistentNotification: Boolean = true) {
+        fun start(context: Context, showPersistentNotification: Boolean = true): Boolean {
             val intent = Intent(context, RedMonitorService::class.java).apply {
                 action = ACTION_START
                 putExtra(EXTRA_USE_FOREGROUND, showPersistentNotification)
             }
-            if (showPersistentNotification && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(intent)
-            } else {
-                context.startService(intent)
-            }
+            return runCatching {
+                if (showPersistentNotification && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    context.startForegroundService(intent)
+                } else {
+                    context.startService(intent)
+                }
+                true
+            }.getOrDefault(false)
         }
 
-        fun syncNotificationMode(context: Context, showPersistentNotification: Boolean) {
+        fun syncNotificationMode(context: Context, showPersistentNotification: Boolean): Boolean {
             val intent = Intent(context, RedMonitorService::class.java).apply {
                 action = ACTION_SYNC_NOTIFICATION
                 putExtra(EXTRA_USE_FOREGROUND, showPersistentNotification)
             }
-            if (showPersistentNotification && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(intent)
-            } else {
-                runCatching { context.startService(intent) }
-            }
+            return runCatching {
+                if (showPersistentNotification && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    context.startForegroundService(intent)
+                } else {
+                    context.startService(intent)
+                }
+                true
+            }.getOrDefault(false)
         }
 
         fun stop(context: Context) {
@@ -82,16 +90,19 @@ class RedMonitorService : Service() {
             runCatching { context.startService(intent) }
         }
 
-        fun triggerImmediateCheck(context: Context, showPersistentNotification: Boolean = true) {
+        fun triggerImmediateCheck(context: Context, showPersistentNotification: Boolean = true): Boolean {
             val intent = Intent(context, RedMonitorService::class.java).apply {
                 action = ACTION_CHECK_NOW
                 putExtra(EXTRA_USE_FOREGROUND, showPersistentNotification)
             }
-            if (showPersistentNotification && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(intent)
-            } else {
-                context.startService(intent)
-            }
+            return runCatching {
+                if (showPersistentNotification && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    context.startForegroundService(intent)
+                } else {
+                    context.startService(intent)
+                }
+                true
+            }.getOrDefault(false)
         }
 
         fun scheduleWatchdog(context: Context, delayMs: Long) {
@@ -260,13 +271,18 @@ class RedMonitorService : Service() {
 
     override fun onTimeout(startId: Int, fgsType: Int) {
         // Android 15+ enforces a rolling runtime limit on dataSync foreground services.
-        // Schedule immediate self-restart via watchdog before stopping cleanly to avoid OS crash.
-        if (keepRunning) {
-            scheduleWatchdog(applicationContext, 2_000L)
-        }
+        // Do not aggressively loop FGS restarts every 2s; schedule a deferred fallback watchdog
+        // and stop cleanly so the OS never raises a ForegroundServiceDidNotStopInTimeException.
+        val shouldScheduleFallback = keepRunning
+        keepRunning = false
         monitorLoopJob?.cancel()
         monitorLoopJob = null
         releaseLocks()
+        repository.setServiceRunning(false)
+        if (shouldScheduleFallback) {
+            scheduleWatchdog(applicationContext, 60_000L)
+        }
+        stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf(startId)
     }
 
@@ -487,7 +503,7 @@ class RedMonitorService : Service() {
             }
         } catch (ce: CancellationException) {
             throw ce
-        } catch (_: Throwable) {
+        } catch (_: Exception) {
             if (!hasActiveNetwork(this)) {
                 runCatching { enterOfflinePauseState() }
             }
@@ -503,9 +519,11 @@ class RedMonitorService : Service() {
         monitorLoopJob = null
         releaseLocks()
         serviceScope.launch {
-            repository.setPausedNoInternet(false)
-            repository.setMonitoringEnabled(false)
-            repository.setServiceRunning(false)
+            withContext(NonCancellable) {
+                repository.setPausedNoInternet(false)
+                repository.setMonitoringEnabled(false)
+                repository.setServiceRunning(false)
+            }
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
         }

@@ -22,6 +22,7 @@ import com.example.model.MonitorTarget
 import com.example.service.RedMonitorService
 import com.example.service.SniperAlarmController
 import com.example.util.CountFormatter
+import com.example.util.InternalLaunchGuard.attachInternalToken
 import com.example.util.TimeFormatter
 
 class NotificationHelper(private val context: Context) {
@@ -81,9 +82,16 @@ class NotificationHelper(private val context: Context) {
         val vibKey = if (vibrationEnabled) "v1" else "v0"
         val channelId = "${CHANNEL_ALERT_PREFIX}${toneKey}_$vibKey"
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            // Remove older custom alert channels so settings stay tidy
+            // Remove older custom alert channels only if no active notification uses them
+            val activeChannelIds = runCatching {
+                manager.activeNotifications.mapNotNull { it.notification.channelId }.toSet()
+            }.getOrDefault(emptySet())
             manager.notificationChannels
-                .filter { it.id.startsWith(CHANNEL_ALERT_PREFIX) && it.id != channelId }
+                .filter {
+                    it.id.startsWith(CHANNEL_ALERT_PREFIX) &&
+                        it.id != channelId &&
+                        it.id !in activeChannelIds
+                }
                 .forEach { old -> manager.deleteNotificationChannel(old.id) }
 
             val alarmSound = resolveToneUri(alertToneUriString)
@@ -339,6 +347,7 @@ class NotificationHelper(private val context: Context) {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or
                     Intent.FLAG_ACTIVITY_SINGLE_TOP or
                     Intent.FLAG_ACTIVITY_CLEAR_TOP
+                attachInternalToken()
                 if (resolvedPreset != null) {
                     putExtra(MainActivity.EXTRA_OPEN_VIP_PRESET, resolvedPreset.name)
                     putExtra(MainActivity.EXTRA_AUTO_START_VIP, true)
@@ -358,6 +367,7 @@ class NotificationHelper(private val context: Context) {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or
                     Intent.FLAG_ACTIVITY_SINGLE_TOP or
                     Intent.FLAG_ACTIVITY_CLEAR_TOP
+                attachInternalToken()
                 putExtra(SniperAlarmController.EXTRA_SNIPER_OPEN_URL, targetUrl)
                 putExtra(SniperAlarmController.EXTRA_SNIPER_COUNTER_TITLE, counterTitle)
             },
@@ -446,6 +456,7 @@ class NotificationHelper(private val context: Context) {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or
                     Intent.FLAG_ACTIVITY_SINGLE_TOP or
                     Intent.FLAG_ACTIVITY_CLEAR_TOP
+                attachInternalToken()
                 putExtra(SniperAlarmController.EXTRA_SNIPER_OPEN_URL, targetUrl)
                 putExtra(SniperAlarmController.EXTRA_SNIPER_COUNTER_TITLE, counterTitle)
             },
@@ -510,6 +521,7 @@ class NotificationHelper(private val context: Context) {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or
                 Intent.FLAG_ACTIVITY_SINGLE_TOP or
                 Intent.FLAG_ACTIVITY_CLEAR_TOP
+            attachInternalToken()
             if (resolvedPreset != null) {
                 putExtra(MainActivity.EXTRA_OPEN_VIP_PRESET, resolvedPreset.name)
                 putExtra(MainActivity.EXTRA_AUTO_START_VIP, true)
@@ -533,6 +545,7 @@ class NotificationHelper(private val context: Context) {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or
                 Intent.FLAG_ACTIVITY_SINGLE_TOP or
                 Intent.FLAG_ACTIVITY_CLEAR_TOP
+            attachInternalToken()
             putExtra(SniperAlarmController.EXTRA_SNIPER_OPEN_URL, targetUrl)
             putExtra(SniperAlarmController.EXTRA_SNIPER_COUNTER_TITLE, counterTitle)
         },

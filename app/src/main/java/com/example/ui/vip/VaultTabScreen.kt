@@ -372,9 +372,7 @@ fun VaultTabScreen(
                                         editingNoteEntry = entry
                                         noteDraft = entry.note
                                     },
-                                    modifier = Modifier
-                                        .size(44.dp)
-                                        .testTag("vault_note_btn_${entry.number}"),
+                                    modifier = Modifier.testTag("vault_note_btn_${entry.number}"),
                                 ) {
                                     Icon(
                                         imageVector = Icons.Filled.EditNote,
@@ -387,9 +385,7 @@ fun VaultTabScreen(
                                         clipboard.setText(AnnotatedString(entry.number))
                                         onReserveNumber(entry.number)
                                     },
-                                    modifier = Modifier
-                                        .size(44.dp)
-                                        .testTag("vault_reserve_btn_${entry.number}"),
+                                    modifier = Modifier.testTag("vault_reserve_btn_${entry.number}"),
                                 ) {
                                     Icon(
                                         imageVector = Icons.Filled.Bolt,
@@ -402,9 +398,7 @@ fun VaultTabScreen(
                                         clipboard.setText(AnnotatedString(entry.number))
                                         onCopied("تم نسخ ${entry.number}")
                                     },
-                                    modifier = Modifier
-                                        .size(44.dp)
-                                        .testTag("vault_copy_btn_${entry.number}"),
+                                    modifier = Modifier.testTag("vault_copy_btn_${entry.number}"),
                                 ) {
                                     Icon(
                                         imageVector = Icons.Filled.ContentCopy,
@@ -417,9 +411,7 @@ fun VaultTabScreen(
                                         onRemoveEntry(entry.number)
                                         onCopied("تمت إزالة ${entry.number} من الخزنة")
                                     },
-                                    modifier = Modifier
-                                        .size(44.dp)
-                                        .testTag("vault_delete_btn_${entry.number}"),
+                                    modifier = Modifier.testTag("vault_delete_btn_${entry.number}"),
                                 ) {
                                     Icon(
                                         imageVector = Icons.Filled.DeleteOutline,

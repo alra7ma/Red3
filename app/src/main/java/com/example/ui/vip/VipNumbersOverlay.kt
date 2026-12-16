@@ -242,9 +242,12 @@ fun VipNumbersOverlay(
         vipViewModel.attachWebView(backgroundWebView)
         onDispose {
             vipViewModel.detachWebView(backgroundWebView)
-            backgroundWebView.webViewClient = WebViewClient()
-            backgroundWebView.stopLoading()
-            backgroundWebView.destroy()
+            runCatching {
+                backgroundWebView.removeJavascriptInterface("VipExtractorBridge")
+                backgroundWebView.webViewClient = WebViewClient()
+                backgroundWebView.stopLoading()
+                backgroundWebView.destroy()
+            }
         }
     }
 

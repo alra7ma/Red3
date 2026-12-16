@@ -162,7 +162,7 @@ fun SniperRuleDialog(
                     onClick = onTestAlarm,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(44.dp)
+                        .height(48.dp)
                         .testTag("sniper_test_alarm_button"),
                 ) {
                     Icon(

@@ -119,10 +119,10 @@ object VipBatchScrollScript {
                 window.__vipNetHooked = true;
                 try {
                     if (typeof window.fetch === 'function') {
-                        var origFetch = window.fetch;
+                        window.__vipOrigFetch = window.fetch;
                         window.fetch = function() {
                             window.__vipInFlightRequests++;
-                            return origFetch.apply(this, arguments).then(
+                            return window.__vipOrigFetch.apply(this, arguments).then(
                                 function(res) {
                                     window.__vipInFlightRequests = Math.max(0, window.__vipInFlightRequests - 1);
                                     if (window.__vipInFlightRequests === 0) setTimeout(wakeWaiter, 12);
@@ -138,7 +138,7 @@ object VipBatchScrollScript {
                     }
                 } catch (e) {}
                 try {
-                    var origSend = XMLHttpRequest.prototype.send;
+                    window.__vipOrigXhrSend = XMLHttpRequest.prototype.send;
                     XMLHttpRequest.prototype.send = function() {
                         if (!this.__vipTracked) {
                             this.__vipTracked = true;
@@ -154,10 +154,27 @@ object VipBatchScrollScript {
                             this.addEventListener('abort', onEnd, { once: true });
                             this.addEventListener('error', onEnd, { once: true });
                         }
-                        return origSend.apply(this, arguments);
+                        return window.__vipOrigXhrSend.apply(this, arguments);
                     };
                 } catch (e) {}
             }
+
+            window.__vipUnhookNetwork = function() {
+                try {
+                    if (window.__vipOrigFetch) {
+                        window.fetch = window.__vipOrigFetch;
+                        window.__vipOrigFetch = null;
+                    }
+                } catch (e) {}
+                try {
+                    if (window.__vipOrigXhrSend) {
+                        XMLHttpRequest.prototype.send = window.__vipOrigXhrSend;
+                        window.__vipOrigXhrSend = null;
+                    }
+                } catch (e) {}
+                window.__vipInFlightRequests = 0;
+                window.__vipNetHooked = false;
+            };
 
             function injectFastStyle() {
                 try {
@@ -592,6 +609,9 @@ object VipBatchScrollScript {
                 window.__vipSetTargetCount = null;
                 window.__vipForceStopNow = null;
                 window.__vipBatchRunning = false;
+                if (typeof window.__vipUnhookNetwork === 'function') {
+                    window.__vipUnhookNetwork();
+                }
                 var fastStyleNode = document.getElementById('__vip_fast_scroll_style');
                 if (fastStyleNode && isLiteMode) {
                     try { fastStyleNode.remove(); } catch (e) {}
@@ -731,11 +751,15 @@ object VipBatchScrollScript {
     fun buildStopJs(): String = """
         (function() {
             window.__vipStopRequested = true;
+            var res = "stopped_idle";
             if (typeof window.__vipForceStopNow === 'function') {
                 window.__vipForceStopNow();
-                return "stopped_running";
+                res = "stopped_running";
             }
-            return "stopped_idle";
+            if (typeof window.__vipUnhookNetwork === 'function') {
+                window.__vipUnhookNetwork();
+            }
+            return res;
         })();
     """.trimIndent()
 }

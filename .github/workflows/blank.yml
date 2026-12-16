@@ -42,16 +42,20 @@ jobs:
             if [ -f debug.keystore.base64 ]; then
               base64 -d debug.keystore.base64 > debug.keystore
             else
-              keytool -genkeypair \
-                -keystore debug.keystore \
-                -storepass android \
-                -alias androiddebugkey \
-                -keypass android \
-                -keyalg RSA \
-                -keysize 2048 \
-                -validity 10000 \
-                -dname "CN=Android Debug,O=Android,C=US"
+              echo "ERROR: Neither debug.keystore nor debug.keystore.base64 found! Refusing to mint an incompatible keystore."
+              exit 1
             fi
+          fi
+
+      - name: Run Unit Tests
+        shell: bash
+        run: |
+          chmod +x gradlew
+
+          if [ -f gradle/wrapper/gradle-wrapper.jar ]; then
+            ./gradlew :app:testDebugUnitTest --no-daemon
+          else
+            gradle :app:testDebugUnitTest --no-daemon
           fi
 
       - name: Build Red3 APK

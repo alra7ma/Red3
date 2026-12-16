@@ -25,6 +25,7 @@ import com.example.model.MonitorTarget
 import com.example.model.QuietAlertEvent
 import com.example.model.SniperRule
 import com.example.util.LocalBackupPayload
+import com.example.util.SecurePrefsCrypto
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import org.json.JSONArray
@@ -458,7 +459,8 @@ class SettingsDataStore(private val context: Context) {
         }.toString()
 
     fun readCheckoutProfiles(prefs: Preferences): List<CheckoutAutofillProfile> {
-        val rawArr = prefs[Keys.CHECKOUT_PROFILES_JSON].orEmpty()
+        val rawStored = prefs[Keys.CHECKOUT_PROFILES_JSON].orEmpty()
+        val rawArr = SecurePrefsCrypto.decrypt(rawStored)
         if (rawArr.isNotBlank()) {
             val parsed = runCatching {
                 val arr = JSONArray(rawArr)
@@ -488,7 +490,8 @@ class SettingsDataStore(private val context: Context) {
     }
 
     fun readCheckoutProfile(prefs: Preferences): CheckoutAutofillProfile {
-        val raw = prefs[Keys.CHECKOUT_PROFILE_JSON].orEmpty()
+        val rawStored = prefs[Keys.CHECKOUT_PROFILE_JSON].orEmpty()
+        val raw = SecurePrefsCrypto.decrypt(rawStored)
         if (raw.isBlank()) return CheckoutAutofillProfile()
         return runCatching {
             val obj = JSONObject(raw)
@@ -531,7 +534,9 @@ class SettingsDataStore(private val context: Context) {
             } else {
                 list.add(cleanProfile)
             }
-            prefs[Keys.CHECKOUT_PROFILES_JSON] = serializeCheckoutProfiles(list)
+            prefs[Keys.CHECKOUT_PROFILES_JSON] =
+                SecurePrefsCrypto.encrypt(serializeCheckoutProfiles(list))
+            prefs.remove(Keys.CHECKOUT_PROFILE_JSON)
             if (selectAsActive) {
                 prefs[Keys.ACTIVE_CHECKOUT_PROFILE_ID] = cleanProfile.id
             }
@@ -542,7 +547,9 @@ class SettingsDataStore(private val context: Context) {
         context.monitorDataStore.edit { prefs ->
             val current = readCheckoutProfiles(prefs).filterNot { it.id == profileId }
             val next = current.ifEmpty { listOf(CheckoutAutofillProfile()) }
-            prefs[Keys.CHECKOUT_PROFILES_JSON] = serializeCheckoutProfiles(next)
+            prefs[Keys.CHECKOUT_PROFILES_JSON] =
+                SecurePrefsCrypto.encrypt(serializeCheckoutProfiles(next))
+            prefs.remove(Keys.CHECKOUT_PROFILE_JSON)
             val activeId = prefs[Keys.ACTIVE_CHECKOUT_PROFILE_ID]
             if (activeId == profileId || next.none { it.id == activeId }) {
                 prefs[Keys.ACTIVE_CHECKOUT_PROFILE_ID] = next.first().id

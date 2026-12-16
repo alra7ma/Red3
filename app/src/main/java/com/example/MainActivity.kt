@@ -115,8 +115,11 @@ import com.example.ui.theme.RedCounterTheme
 import com.example.ui.theme.SignalEmerald
 import com.example.ui.vip.VipNumbersOverlay
 import com.example.util.CountFormatter
+import com.example.util.InternalLaunchGuard
+import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -291,11 +294,12 @@ class MainActivity : ComponentActivity() {
 
     private fun handleSniperActionIntent(incoming: Intent?) {
         if (incoming == null) return
+        val hasToken = InternalLaunchGuard.hasValidInternalToken(incoming)
         val shouldStop = incoming.getBooleanExtra(SniperAlarmController.EXTRA_STOP_SNIPER, false)
         val urlToOpen = incoming.getStringExtra(SniperAlarmController.EXTRA_SNIPER_OPEN_URL)
         val counterTitle = incoming.getStringExtra(SniperAlarmController.EXTRA_SNIPER_COUNTER_TITLE)
             ?.takeIf { it.isNotBlank() } ?: "العداد المراقب"
-        if (shouldStop) {
+        if (shouldStop && hasToken) {
             (application as? RedCounterApp)?.container?.sniperAlarmController?.stopAlarm(
                 cancelNotification = true,
             )
@@ -304,17 +308,20 @@ class MainActivity : ComponentActivity() {
         if (!urlToOpen.isNullOrBlank()) {
             incoming.removeExtra(SniperAlarmController.EXTRA_SNIPER_OPEN_URL)
             incoming.removeExtra(SniperAlarmController.EXTRA_SNIPER_COUNTER_TITLE)
-            pendingTurboLaunch.value = TurboCheckoutLaunch(url = urlToOpen, title = counterTitle)
+            launchVerifiedTurboUrl(incoming, urlToOpen, counterTitle)
         }
     }
 
     private fun handleFloatingOverlayExtras(incoming: Intent?) {
         if (incoming == null) return
+        val hasToken = InternalLaunchGuard.hasValidInternalToken(incoming)
         val tabName = incoming.getStringExtra(EXTRA_OPEN_TAB)
         if (!tabName.isNullOrBlank()) {
             incoming.removeExtra(EXTRA_OPEN_TAB)
-            runCatching { AppTab.valueOf(tabName) }.getOrNull()?.let { tab ->
-                pendingRequestedTab.value = tab
+            if (hasToken) {
+                runCatching { AppTab.valueOf(tabName) }.getOrNull()?.let { tab ->
+                    pendingRequestedTab.value = tab
+                }
             }
         }
         val turboUrl = incoming.getStringExtra(EXTRA_OPEN_TURBO_URL)
@@ -323,7 +330,29 @@ class MainActivity : ComponentActivity() {
                 ?.takeIf { it.isNotBlank() } ?: "العداد المراقب"
             incoming.removeExtra(EXTRA_OPEN_TURBO_URL)
             incoming.removeExtra(EXTRA_OPEN_TURBO_TITLE)
-            pendingTurboLaunch.value = TurboCheckoutLaunch(url = turboUrl, title = turboTitle)
+            launchVerifiedTurboUrl(incoming, turboUrl, turboTitle)
+        }
+    }
+
+    private fun launchVerifiedTurboUrl(incoming: Intent, rawUrl: String, title: String) {
+        val quickVerified = InternalLaunchGuard.sanitizeExternalNavigationUrl(incoming, rawUrl)
+        if (quickVerified != null) {
+            pendingTurboLaunch.value = TurboCheckoutLaunch(url = quickVerified, title = title)
+            return
+        }
+        val repo = (application as? RedCounterApp)?.container?.repository ?: return
+        lifecycleScope.launch {
+            val knownUrls = runCatching {
+                repo.countersFlow.first().map { it.url }.toSet()
+            }.getOrDefault(emptySet())
+            val verified = InternalLaunchGuard.sanitizeExternalNavigationUrl(
+                intent = incoming,
+                candidateUrl = rawUrl,
+                knownCounterUrls = knownUrls,
+            )
+            if (verified != null) {
+                pendingTurboLaunch.value = TurboCheckoutLaunch(url = verified, title = title)
+            }
         }
     }
 }

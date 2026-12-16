@@ -259,7 +259,6 @@ fun ChartZoomControlBar(
                             enabled = viewport.isZoomed,
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
-                                .size(38.dp)
                                 .testTag("${tagPrefix}_zoom_out"),
                         ) {
                             Icon(
@@ -278,6 +277,7 @@ fun ChartZoomControlBar(
                             color = if (viewport.isZoomed) accentColor
                             else MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier
+                                .minimumInteractiveComponentSize()
                                 .clickable(enabled = viewport.isZoomed) { onResetZoom() }
                                 .padding(horizontal = 6.dp, vertical = 6.dp)
                                 .testTag("${tagPrefix}_zoom_reset"),
@@ -288,7 +288,6 @@ fun ChartZoomControlBar(
                             enabled = viewport.safeZoom < ChartZoomViewport.MAX_ZOOM - 0.05f,
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
-                                .size(38.dp)
                                 .testTag("${tagPrefix}_zoom_in"),
                         ) {
                             Icon(
@@ -308,6 +307,7 @@ fun ChartZoomControlBar(
                         color = accentColor,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier
+                            .minimumInteractiveComponentSize()
                             .clickable { onResetZoom() }
                             .padding(horizontal = 6.dp, vertical = 8.dp)
                             .testTag("${tagPrefix}_zoom_reset_text"),
@@ -367,7 +367,6 @@ fun ChartZoomControlBar(
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(28.dp)
                         .testTag("${tagPrefix}_pan_slider"),
                 )
             }

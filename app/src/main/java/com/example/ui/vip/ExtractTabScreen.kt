@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -419,7 +420,10 @@ fun ExtractTabScreen(
                                         style = MaterialTheme.typography.bodySmall,
                                     )
                                 }
-                                FilledTonalButton(onClick = onOpenRegistry) {
+                                FilledTonalButton(
+                                    onClick = onOpenRegistry,
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                ) {
                                     Text("السجل")
                                 }
                             }
@@ -524,9 +528,9 @@ fun ExtractTabScreen(
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     FilledTonalButton(
                                         onClick = { viewModel.loadArchivedRun(run) },
-                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                                         modifier = Modifier
-                                            .height(34.dp)
+                                            .height(48.dp)
                                             .testTag("vip_archive_restore_${run.id}"),
                                     ) {
                                         Icon(
@@ -539,7 +543,6 @@ fun ExtractTabScreen(
                                     }
                                     IconButton(
                                         onClick = { viewModel.deleteArchivedRun(run.id) },
-                                        modifier = Modifier.size(36.dp),
                                     ) {
                                         Icon(
                                             imageVector = Icons.Filled.DeleteOutline,

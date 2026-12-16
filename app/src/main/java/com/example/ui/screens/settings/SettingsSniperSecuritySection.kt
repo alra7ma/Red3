@@ -86,7 +86,7 @@ fun SettingsSniperSecurityContent(
                 onClick = onChangePatternClick,
                 modifier = Modifier
                     .weight(1f)
-                    .height(42.dp)
+                    .height(48.dp)
                     .testTag("change_checkout_pattern_button"),
             ) {
                 Text("تغيير النقش", maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -98,7 +98,7 @@ fun SettingsSniperSecurityContent(
                 },
                 modifier = Modifier
                     .weight(1f)
-                    .height(42.dp)
+                    .height(48.dp)
                     .testTag("toggle_checkout_lock_session_button"),
             ) {
                 Icon(

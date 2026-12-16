@@ -774,9 +774,7 @@ private fun AnalyzedNumberCard(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(
                             onClick = onToggleStar,
-                            modifier = Modifier
-                                .size(40.dp)
-                                .testTag("registry_star_${item.number}"),
+                            modifier = Modifier.testTag("registry_star_${item.number}"),
                         ) {
                             Icon(
                                 imageVector = if (isStarred) Icons.Filled.Star else Icons.Filled.StarBorder,
@@ -787,9 +785,7 @@ private fun AnalyzedNumberCard(
                         }
                         IconButton(
                             onClick = onCopy,
-                            modifier = Modifier
-                                .size(40.dp)
-                                .testTag("registry_copy_${item.number}"),
+                            modifier = Modifier.testTag("registry_copy_${item.number}"),
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.ContentCopy,
@@ -800,9 +796,9 @@ private fun AnalyzedNumberCard(
                         }
                         FilledTonalButton(
                             onClick = onReserve,
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                             modifier = Modifier
-                                .height(34.dp)
+                                .height(48.dp)
                                 .testTag("registry_reserve_${item.number}"),
                         ) {
                             Icon(

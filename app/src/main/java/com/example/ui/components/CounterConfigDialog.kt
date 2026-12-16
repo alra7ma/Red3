@@ -30,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -167,6 +168,7 @@ fun CounterConfigDialog(
                         val chipColor = Color(opt.argb)
                         Box(
                             modifier = Modifier
+                                .minimumInteractiveComponentSize()
                                 .size(34.dp)
                                 .clip(CircleShape)
                                 .background(chipColor)
@@ -312,7 +314,7 @@ fun CounterConfigDialog(
                     val normalizedCategory = if (counter.preset == MonitorPreset.CUSTOM) {
                         selectedCategory
                     } else {
-                        CounterCategory.CUSTOM
+                        defaultCategoryForPreset
                     }
                     val normalizedAccent = if (selectedColorArgb == defaultAccentFor(counter.preset, normalizedCategory)) {
                         null

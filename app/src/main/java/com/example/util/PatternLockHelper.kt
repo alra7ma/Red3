@@ -2,11 +2,16 @@ package com.example.util
 
 import java.security.MessageDigest
 import java.security.SecureRandom
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.PBEKeySpec
 
 object PatternLockHelper {
 
     const val MIN_PATTERN_DOTS = 4
-    private const val HASH_ITERATIONS = 10_000
+    private const val PBKDF2_PREFIX = "pbkdf2_v1"
+    private const val PBKDF2_ITERATIONS = 210_000
+    private const val PBKDF2_KEY_BITS = 256
+    private const val LEGACY_HASH_ITERATIONS = 10_000
 
     /**
      * Returns the intermediate dot index (0..8) on a 3x3 grid if moving straight across
@@ -56,26 +61,48 @@ object PatternLockHelper {
         val salt = ByteArray(16)
         SecureRandom().nextBytes(salt)
         val saltHex = salt.toHex()
-        val digestHex = computeDigest(salt, normalized.joinToString("-")).toHex()
-        return "$saltHex:$digestHex"
+        val digestHex = computePbkdf2Digest(salt, normalized.joinToString("-")).toHex()
+        return "$PBKDF2_PREFIX:$saltHex:$digestHex"
     }
 
     fun verifyPattern(dots: List<Int>, storedHash: String): Boolean {
         if (storedHash.isBlank()) return false
         val normalized = normalizeDots(dots)
         if (normalized.size < MIN_PATTERN_DOTS) return false
+        val patternKey = normalized.joinToString("-")
         val parts = storedHash.split(':')
-        if (parts.size != 2) return false
-        val salt = hexToBytes(parts[0]) ?: return false
-        val expectedHash = hexToBytes(parts[1]) ?: return false
-        val actualHash = computeDigest(salt, normalized.joinToString("-"))
-        return MessageDigest.isEqual(actualHash, expectedHash)
+        return when {
+            parts.size == 3 && parts[0] == PBKDF2_PREFIX -> {
+                val salt = hexToBytes(parts[1]) ?: return false
+                val expectedHash = hexToBytes(parts[2]) ?: return false
+                val actualHash = computePbkdf2Digest(salt, patternKey)
+                MessageDigest.isEqual(actualHash, expectedHash)
+            }
+            parts.size == 2 -> {
+                // Legacy format fallback so previously stored user patterns continue to unlock.
+                val salt = hexToBytes(parts[0]) ?: return false
+                val expectedHash = hexToBytes(parts[1]) ?: return false
+                val actualHash = computeLegacyDigest(salt, patternKey)
+                MessageDigest.isEqual(actualHash, expectedHash)
+            }
+            else -> false
+        }
     }
 
-    private fun computeDigest(salt: ByteArray, patternKey: String): ByteArray {
+    private fun computePbkdf2Digest(salt: ByteArray, patternKey: String): ByteArray {
+        val spec = PBEKeySpec(patternKey.toCharArray(), salt, PBKDF2_ITERATIONS, PBKDF2_KEY_BITS)
+        return try {
+            val factory = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+            factory.generateSecret(spec).encoded
+        } finally {
+            spec.clearPassword()
+        }
+    }
+
+    private fun computeLegacyDigest(salt: ByteArray, patternKey: String): ByteArray {
         val md = MessageDigest.getInstance("SHA-256")
         var current = salt + patternKey.toByteArray(Charsets.UTF_8)
-        repeat(HASH_ITERATIONS) {
+        repeat(LEGACY_HASH_ITERATIONS) {
             md.reset()
             md.update(salt)
             md.update(current)

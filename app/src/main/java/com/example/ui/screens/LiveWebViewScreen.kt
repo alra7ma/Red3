@@ -72,7 +72,9 @@ import com.example.ui.theme.SignalEmerald
 import com.example.util.CountFormatter
 import com.example.vip.ClassificationGroup
 import com.example.vip.SpecAnalyzer
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -156,6 +158,12 @@ fun LiveWebViewScreen(
                 loadWithOverviewMode = true
                 cacheMode = WebSettings.LOAD_DEFAULT
                 mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                allowFileAccess = false
+                allowContentAccess = false
+                javaScriptCanOpenWindowsAutomatically = false
+                setSupportMultipleWindows(false)
+                @Suppress("DEPRECATION")
+                setGeolocationEnabled(false)
             }
         }
     }
@@ -209,7 +217,8 @@ fun LiveWebViewScreen(
                             )
                         }
                     }
-                } catch (_: Exception) {
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
                 }
             }
         }
@@ -303,10 +312,19 @@ fun LiveWebViewScreen(
                 onElementPicked(selector, text)
             }
         }
+        var pollJob: Job? = null
         val pageHost = runCatching { Uri.parse(targetUrl).host?.lowercase() }.getOrNull()
         webView.onResume()
         webView.addJavascriptInterface(bridge, "AndroidCounterBridge")
         webView.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(
+                view: WebView?,
+                request: WebResourceRequest?,
+            ): Boolean {
+                val scheme = request?.url?.scheme?.lowercase()
+                return scheme != "https"
+            }
+
             override fun shouldInterceptRequest(
                 view: WebView?,
                 request: WebResourceRequest?,
@@ -332,7 +350,8 @@ fun LiveWebViewScreen(
                     }
                     onAutoPickerConsumed()
                 }
-                scope.launch {
+                pollJob?.cancel()
+                pollJob = scope.launch {
                     var ticks = 0
                     while (webViewAlive) {
                         delay(1500L)
@@ -360,6 +379,8 @@ fun LiveWebViewScreen(
                 detail: RenderProcessGoneDetail?,
             ): Boolean {
                 webViewAlive = false
+                pollJob?.cancel()
+                pollJob = null
                 isLoading = false
                 pickerMode = false
                 containerLayout.removeAllViews()
@@ -374,6 +395,8 @@ fun LiveWebViewScreen(
 
         onDispose {
             webViewAlive = false
+            pollJob?.cancel()
+            pollJob = null
             containerLayout.removeAllViews()
             runCatching {
                 webView.removeJavascriptInterface("AndroidCounterBridge")
@@ -659,14 +682,14 @@ fun LiveWebViewScreen(
                                 )
                             }
                         }
-                        if (detectedCount != null) {
+                        detectedCount?.let { count ->
                             Spacer(modifier = Modifier.width(10.dp))
                             Surface(
                                 shape = MaterialTheme.shapes.small,
                                 color = MaterialTheme.colorScheme.primary,
                             ) {
                                 Text(
-                                    text = CountFormatter.formatCount(detectedCount!!),
+                                    text = CountFormatter.formatCount(count),
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                                     style = MaterialTheme.typography.titleMedium.copy(
                                         fontFamily = JetBrainsMonoFamily,
@@ -711,13 +734,13 @@ fun LiveWebViewScreen(
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
                     )
-                    if (detectedCount != null) {
+                    detectedCount?.let { count ->
                         Surface(
                             shape = MaterialTheme.shapes.small,
                             color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
                         ) {
                             Text(
-                                text = CountFormatter.formatCount(detectedCount!!),
+                                text = CountFormatter.formatCount(count),
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                 style = MaterialTheme.typography.labelMedium.copy(
                                     fontFamily = JetBrainsMonoFamily,

@@ -1,7 +1,9 @@
 package com.example.ui.vip
 
 import android.content.Intent
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +22,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.FactCheck
 import androidx.compose.material.icons.filled.Analytics
@@ -39,6 +42,7 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -47,6 +51,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -191,7 +196,7 @@ fun StatsTabScreen(
                                 onClick = onOpenSourceAudit,
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(44.dp),
+                                    .height(48.dp),
                             ) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.FactCheck,
@@ -208,7 +213,7 @@ fun StatsTabScreen(
                                 },
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(44.dp),
+                                    .height(48.dp),
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.ContentCopy,
@@ -222,15 +227,19 @@ fun StatsTabScreen(
                                 onClick = {
                                     val shareIntent = Intent(Intent.ACTION_SEND).apply {
                                         type = "text/plain"
-                                        putExtra(Intent.EXTRA_TEXT, statsSummaryText)
+                                        putExtra(Intent.EXTRA_TEXT, statsSummaryText.take(50_000))
                                     }
-                                    context.startActivity(
-                                        Intent.createChooser(shareIntent, "مشاركة إحصاءات الأرقام")
-                                    )
+                                    runCatching {
+                                        context.startActivity(
+                                            Intent.createChooser(shareIntent, "مشاركة إحصاءات الأرقام")
+                                        )
+                                    }.onFailure {
+                                        Toast.makeText(context, "تعذر فتح نافذة المشاركة", Toast.LENGTH_SHORT).show()
+                                    }
                                 },
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(44.dp),
+                                    .height(48.dp),
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.Share,
@@ -644,9 +653,13 @@ private fun Group4Card(
                                         fontWeight = FontWeight.Bold,
                                     ),
                                 )
-                                androidx.compose.material3.IconButton(
-                                    onClick = { onReserve(num) },
-                                    modifier = Modifier.size(32.dp),
+                                Box(
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .size(34.dp)
+                                        .clip(CircleShape)
+                                        .clickable { onReserve(num) },
+                                    contentAlignment = Alignment.Center,
                                 ) {
                                     Icon(
                                         imageVector = Icons.Filled.Bolt,

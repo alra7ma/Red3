@@ -75,7 +75,8 @@ class MonitorRepository(
     private val vipRunArchiveStore: com.example.vip.VipRunArchiveStore? = null,
     private val onStateChanged: () -> Unit = {},
 ) {
-    private val checkMutex = Mutex()
+    private val fetchMutex = Mutex()
+    private val stateWriteMutex = Mutex()
 
     private val _runtimeState = MutableStateFlow(LiveMonitorRuntimeState())
     val runtimeState: StateFlow<LiveMonitorRuntimeState> = _runtimeState.asStateFlow()
@@ -316,7 +317,7 @@ class MonitorRepository(
         forceSingleActiveOnly: Boolean = false,
         respectPerCounterIntervals: Boolean = false,
     ): CheckOutcome =
-        checkMutex.withLock {
+        fetchMutex.withLock {
             ensureLegacyCustomMigrated()
             val prefs = preferencesFlow.first()
             val allCounters = countersFlow.first()
@@ -393,143 +394,147 @@ class MonitorRepository(
             previousCount = target.stats.lastKnownCount,
             captureOnIncrease = shouldCaptureVipSnapshot,
         )
-        return when (fetchResult) {
-            is FetchCounterResult.Success -> {
-                val reading = fetchResult.reading
-                val latestStats = target.stats
-                val validLastKnown = latestStats.lastKnownCount?.takeIf { it > 0L }
-                if (reading.totalCount <= 0L) {
-                    val zeroReason = "قراءة غير صالحة (0) — يُرجح خطأ مؤقت في خادم فودافون"
-                    settingsStore.recordCheckFailure(target.key, zeroReason, reading.timestampMs)
+        return stateWriteMutex.withLock {
+            val latestPrefs = preferencesFlow.first()
+            val freshTarget = countersFlow.first().firstOrNull { it.key == target.key } ?: target
+            when (fetchResult) {
+                is FetchCounterResult.Success -> {
+                    val reading = fetchResult.reading
+                    val latestStats = freshTarget.stats
+                    val validLastKnown = latestStats.lastKnownCount?.takeIf { it > 0L }
+                    if (reading.totalCount <= 0L) {
+                        val zeroReason = "قراءة غير صالحة (0) — يُرجح خطأ مؤقت في خادم فودافون"
+                        settingsStore.recordCheckFailure(freshTarget.key, zeroReason, reading.timestampMs)
+                        snapshotDao.insertSnapshot(
+                            MonitorSnapshotEntity(
+                                monitorPreset = freshTarget.preset,
+                                counterKey = freshTarget.key,
+                                timestampMs = reading.timestampMs,
+                                previousCount = validLastKnown,
+                                currentCount = null,
+                                delta = 0L,
+                                direction = ChangeDirection.ERROR,
+                                rawCounterText = reading.rawCounterText,
+                                extractionSource = reading.extractionSource,
+                                errorMessage = zeroReason,
+                            )
+                        )
+                        return@withLock CheckOutcome(
+                            direction = ChangeDirection.ERROR,
+                            currentCount = validLastKnown,
+                            previousCount = validLastKnown,
+                            delta = 0L,
+                            rawText = reading.rawCounterText,
+                            errorMessage = zeroReason,
+                            counterTitle = freshTarget.title,
+                            minAlertDelta = freshTarget.effectiveMinAlertDelta,
+                        )
+                    }
+                    val prev = validLastKnown
+                    val direction = when {
+                        prev == null -> ChangeDirection.BASELINE
+                        reading.totalCount > prev -> ChangeDirection.INCREASED
+                        reading.totalCount < prev -> ChangeDirection.DECREASED
+                        else -> ChangeDirection.UNCHANGED
+                    }
+                    val delta = if (prev != null) reading.totalCount - prev else 0L
+
+                    settingsStore.recordCheckSuccess(
+                        counterKey = freshTarget.key,
+                        newCount = reading.totalCount,
+                        previousCount = prev,
+                        delta = delta,
+                        direction = direction,
+                        rawText = reading.rawCounterText,
+                        source = reading.extractionSource,
+                        timestampMs = reading.timestampMs,
+                    )
+
+                    if (direction != ChangeDirection.UNCHANGED) {
+                        snapshotDao.insertSnapshot(
+                            MonitorSnapshotEntity(
+                                monitorPreset = freshTarget.preset,
+                                counterKey = freshTarget.key,
+                                timestampMs = reading.timestampMs,
+                                previousCount = prev,
+                                currentCount = reading.totalCount,
+                                delta = delta,
+                                direction = direction,
+                                rawCounterText = reading.rawCounterText,
+                                extractionSource = reading.extractionSource,
+                            )
+                        )
+                    }
+
+                    val archiveStore = vipRunArchiveStore
+                    if (shouldCaptureVipSnapshot &&
+                        direction == ChangeDirection.INCREASED &&
+                        !capturedParagraphsHtml.isNullOrBlank() &&
+                        archiveStore != null
+                    ) {
+                        runCatching {
+                            val vipResult = com.example.vip.SpecAnalyzer.analyzeHtmlFast(capturedParagraphsHtml)
+                            if (vipResult.acceptedCount > 0) {
+                                archiveStore.saveRun(
+                                    result = vipResult,
+                                    sourceTitle = "${freshTarget.title} (لقطة تلقائية)",
+                                    sourceUrl = freshTarget.url,
+                                    isAutoSnapshot = true,
+                                )
+                            }
+                        }
+                    }
+
+                    handleAlertForCounter(
+                        target = freshTarget.copy(stats = latestStats),
+                        prefs = latestPrefs,
+                        previousCount = prev,
+                        newCount = reading.totalCount,
+                        delta = delta,
+                        direction = direction,
+                        rawText = reading.rawCounterText,
+                        timestampMs = reading.timestampMs,
+                    )
+
+                    CheckOutcome(
+                        direction = direction,
+                        currentCount = reading.totalCount,
+                        previousCount = prev,
+                        delta = delta,
+                        rawText = reading.rawCounterText,
+                        counterTitle = freshTarget.title,
+                        minAlertDelta = freshTarget.effectiveMinAlertDelta,
+                    )
+                }
+
+                is FetchCounterResult.Failure -> {
+                    val nowTs = System.currentTimeMillis()
+                    settingsStore.recordCheckFailure(freshTarget.key, fetchResult.reason, nowTs)
                     snapshotDao.insertSnapshot(
                         MonitorSnapshotEntity(
-                            monitorPreset = target.preset,
-                            counterKey = target.key,
-                            timestampMs = reading.timestampMs,
-                            previousCount = validLastKnown,
+                            monitorPreset = freshTarget.preset,
+                            counterKey = freshTarget.key,
+                            timestampMs = nowTs,
+                            previousCount = freshTarget.stats.lastKnownCount,
                             currentCount = null,
                             delta = 0L,
                             direction = ChangeDirection.ERROR,
-                            rawCounterText = reading.rawCounterText,
-                            extractionSource = reading.extractionSource,
-                            errorMessage = zeroReason,
+                            rawCounterText = fetchResult.rawSnippet,
+                            extractionSource = "WEBVIEW",
+                            errorMessage = fetchResult.reason,
                         )
                     )
-                    return CheckOutcome(
+                    CheckOutcome(
                         direction = ChangeDirection.ERROR,
-                        currentCount = validLastKnown,
-                        previousCount = validLastKnown,
+                        currentCount = freshTarget.stats.lastKnownCount,
+                        previousCount = freshTarget.stats.lastKnownCount,
                         delta = 0L,
-                        rawText = reading.rawCounterText,
-                        errorMessage = zeroReason,
-                        counterTitle = target.title,
-                        minAlertDelta = target.effectiveMinAlertDelta,
-                    )
-                }
-                val prev = validLastKnown
-                val direction = when {
-                    prev == null -> ChangeDirection.BASELINE
-                    reading.totalCount > prev -> ChangeDirection.INCREASED
-                    reading.totalCount < prev -> ChangeDirection.DECREASED
-                    else -> ChangeDirection.UNCHANGED
-                }
-                val delta = if (prev != null) reading.totalCount - prev else 0L
-
-                settingsStore.recordCheckSuccess(
-                    counterKey = target.key,
-                    newCount = reading.totalCount,
-                    previousCount = prev,
-                    delta = delta,
-                    direction = direction,
-                    rawText = reading.rawCounterText,
-                    source = reading.extractionSource,
-                    timestampMs = reading.timestampMs,
-                )
-
-                if (direction != ChangeDirection.UNCHANGED) {
-                    snapshotDao.insertSnapshot(
-                        MonitorSnapshotEntity(
-                            monitorPreset = target.preset,
-                            counterKey = target.key,
-                            timestampMs = reading.timestampMs,
-                            previousCount = prev,
-                            currentCount = reading.totalCount,
-                            delta = delta,
-                            direction = direction,
-                            rawCounterText = reading.rawCounterText,
-                            extractionSource = reading.extractionSource,
-                        )
-                    )
-                }
-
-                val archiveStore = vipRunArchiveStore
-                if (shouldCaptureVipSnapshot &&
-                    direction == ChangeDirection.INCREASED &&
-                    !capturedParagraphsHtml.isNullOrBlank() &&
-                    archiveStore != null
-                ) {
-                    runCatching {
-                        val vipResult = com.example.vip.SpecAnalyzer.analyzeHtmlFast(capturedParagraphsHtml)
-                        if (vipResult.acceptedCount > 0) {
-                            archiveStore.saveRun(
-                                result = vipResult,
-                                sourceTitle = "${target.title} (لقطة تلقائية)",
-                                sourceUrl = target.url,
-                                isAutoSnapshot = true,
-                            )
-                        }
-                    }
-                }
-
-                handleAlertForCounter(
-                    target = target.copy(stats = latestStats),
-                    prefs = globalPrefs,
-                    previousCount = prev,
-                    newCount = reading.totalCount,
-                    delta = delta,
-                    direction = direction,
-                    rawText = reading.rawCounterText,
-                    timestampMs = reading.timestampMs,
-                )
-
-                CheckOutcome(
-                    direction = direction,
-                    currentCount = reading.totalCount,
-                    previousCount = prev,
-                    delta = delta,
-                    rawText = reading.rawCounterText,
-                    counterTitle = target.title,
-                    minAlertDelta = target.effectiveMinAlertDelta,
-                )
-            }
-
-            is FetchCounterResult.Failure -> {
-                val now = System.currentTimeMillis()
-                settingsStore.recordCheckFailure(target.key, fetchResult.reason, now)
-                snapshotDao.insertSnapshot(
-                    MonitorSnapshotEntity(
-                        monitorPreset = target.preset,
-                        counterKey = target.key,
-                        timestampMs = now,
-                        previousCount = target.stats.lastKnownCount,
-                        currentCount = null,
-                        delta = 0L,
-                        direction = ChangeDirection.ERROR,
-                        rawCounterText = fetchResult.rawSnippet,
-                        extractionSource = "WEBVIEW",
+                        rawText = "",
                         errorMessage = fetchResult.reason,
+                        counterTitle = freshTarget.title,
+                        minAlertDelta = freshTarget.effectiveMinAlertDelta,
                     )
-                )
-                CheckOutcome(
-                    direction = ChangeDirection.ERROR,
-                    currentCount = target.stats.lastKnownCount,
-                    previousCount = target.stats.lastKnownCount,
-                    delta = 0L,
-                    rawText = "",
-                    errorMessage = fetchResult.reason,
-                    counterTitle = target.title,
-                    minAlertDelta = target.effectiveMinAlertDelta,
-                )
+                }
             }
         }
     }
@@ -663,7 +668,7 @@ class MonitorRepository(
         totalCount: Long,
         rawText: String,
         source: String,
-    ) = checkMutex.withLock {
+    ) = stateWriteMutex.withLock {
         val prefs = preferencesFlow.first()
         val active = countersFlow.first().firstOrNull { it.key == prefs.activeCounterKey }
             ?: return@withLock
@@ -1230,7 +1235,7 @@ class MonitorRepository(
      * remaining snapshots plus the counter's cached stats so the deleted reading
      * leaves no trace in history, charts, dashboard KPIs, or home widgets.
      */
-    suspend fun deleteSnapshotById(snapshotId: Long): Boolean = checkMutex.withLock {
+    suspend fun deleteSnapshotById(snapshotId: Long): Boolean = stateWriteMutex.withLock {
         val target = snapshotDao.getSnapshotById(snapshotId) ?: return@withLock false
         val counterKey = target.counterKey
         val rawPrefs = settingsStore.rawDataFlow.first()

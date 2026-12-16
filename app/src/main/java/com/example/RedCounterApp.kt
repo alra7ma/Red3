@@ -2,6 +2,7 @@ package com.example
 
 import android.app.Application
 import android.content.Context
+import android.os.PowerManager
 import android.webkit.WebSettings
 import com.example.data.MonitorRepository
 import com.example.data.local.AppDatabase
@@ -19,6 +20,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 class AppContainer(context: Context) {
     private val appContext = context.applicationContext
@@ -66,6 +68,31 @@ class RedCounterApp : Application() {
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    fun runBackgroundWork(
+        tag: String = "RedCounter::BackgroundWork",
+        timeoutMs: Long = 55_000L,
+        block: suspend () -> Unit,
+    ) {
+        val wakeLock = runCatching {
+            val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+            pm?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, tag)?.apply {
+                setReferenceCounted(false)
+                acquire(timeoutMs + 3_000L)
+            }
+        }.getOrNull()
+        appScope.launch {
+            try {
+                withTimeoutOrNull(timeoutMs) {
+                    block()
+                }
+            } finally {
+                runCatching {
+                    if (wakeLock?.isHeld == true) wakeLock.release()
+                }
+            }
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
@@ -86,10 +113,10 @@ class RedCounterApp : Application() {
                 targetMinutes = prefs.quietEndMinutes,
             )
             if (prefs.isMonitoringEnabled) {
-                val started = runCatching {
-                    RedMonitorService.start(this@RedCounterApp, prefs.showPersistentNotification)
-                    true
-                }.getOrDefault(false)
+                val started = RedMonitorService.start(
+                    this@RedCounterApp,
+                    prefs.showPersistentNotification,
+                )
                 if (!started || !prefs.showPersistentNotification) {
                     val delayMs = prefs.intervalSeconds.coerceAtLeast(1) * 1000L
                     RedMonitorService.scheduleWatchdog(this@RedCounterApp, delayMs)

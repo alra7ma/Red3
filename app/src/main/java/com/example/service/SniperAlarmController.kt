@@ -22,6 +22,7 @@ import com.example.RedCounterApp
 import com.example.model.ActiveSniperAlarm
 import com.example.notifications.NotificationHelper
 import com.example.util.CountFormatter
+import com.example.util.InternalLaunchGuard.attachInternalToken
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -123,7 +124,11 @@ class SniperAlarmController(private val context: Context) {
         runCatching { getVibrator()?.cancel() }
     }
 
-    private fun startAlarmAudioLocked(bypassSilent: Boolean, alertToneUriString: String) {
+    private fun startAlarmAudioLocked(
+        bypassSilent: Boolean,
+        alertToneUriString: String,
+        candidateIndex: Int = 0,
+    ) {
         val primaryUri = if (alertToneUriString.isNotBlank()) {
             runCatching { Uri.parse(alertToneUriString) }.getOrNull()
         } else {
@@ -135,6 +140,7 @@ class SniperAlarmController(private val context: Context) {
             RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE),
             RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
         )
+        if (candidateIndex >= candidates.size) return
 
         val usage = if (bypassSilent) {
             AudioAttributes.USAGE_ALARM
@@ -147,19 +153,47 @@ class SniperAlarmController(private val context: Context) {
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build()
 
-        for (uri in candidates) {
-            val started = runCatching {
-                val player = MediaPlayer().apply {
-                    setAudioAttributes(attrs)
-                    setDataSource(context, uri)
-                    isLooping = true
-                    prepare()
-                    start()
+        for (idx in candidateIndex until candidates.size) {
+            val uri = candidates[idx]
+            var tempPlayer: MediaPlayer? = null
+            val prepared = runCatching {
+                val player = MediaPlayer()
+                tempPlayer = player
+                player.setAudioAttributes(attrs)
+                player.setDataSource(context, uri)
+                player.isLooping = true
+                player.setOnPreparedListener { mp ->
+                    synchronized(lock) {
+                        if (mediaPlayer === mp) {
+                            runCatching { mp.start() }
+                        } else {
+                            runCatching { mp.release() }
+                        }
+                    }
+                }
+                player.setOnErrorListener { mp, _, _ ->
+                    synchronized(lock) {
+                        if (mediaPlayer === mp) {
+                            mediaPlayer = null
+                            runCatching { mp.release() }
+                            if (_activeAlarm.value != null) {
+                                startAlarmAudioLocked(bypassSilent, alertToneUriString, idx + 1)
+                            }
+                        } else {
+                            runCatching { mp.release() }
+                        }
+                    }
+                    true
                 }
                 mediaPlayer = player
+                player.prepareAsync()
                 true
-            }.getOrDefault(false)
-            if (started) break
+            }.getOrElse {
+                mediaPlayer = null
+                runCatching { tempPlayer?.release() }
+                false
+            }
+            if (prepared) break
         }
     }
 
@@ -222,6 +256,7 @@ class SniperAlarmController(private val context: Context) {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or
                     Intent.FLAG_ACTIVITY_SINGLE_TOP or
                     Intent.FLAG_ACTIVITY_CLEAR_TOP
+                attachInternalToken()
                 putExtra(EXTRA_SNIPER_OPEN_URL, alarm.targetUrl)
                 putExtra(EXTRA_SNIPER_COUNTER_TITLE, alarm.counterTitle)
                 putExtra(EXTRA_STOP_SNIPER, true)

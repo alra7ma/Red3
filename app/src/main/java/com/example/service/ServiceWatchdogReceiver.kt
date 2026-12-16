@@ -8,6 +8,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 class ServiceWatchdogReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
@@ -19,23 +20,22 @@ class ServiceWatchdogReceiver : BroadcastReceiver() {
         }
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val prefs = app.container.repository.preferencesFlow.first()
-                if (prefs.isMonitoringEnabled) {
-                    val delayMs = prefs.intervalSeconds.coerceAtLeast(1) * 1000L
-                    if (prefs.showPersistentNotification) {
-                        val started = runCatching {
+                withTimeoutOrNull(7_000L) {
+                    val prefs = app.container.repository.preferencesFlow.first()
+                    if (prefs.isMonitoringEnabled) {
+                        val delayMs = prefs.intervalSeconds.coerceAtLeast(1) * 1000L
+                        val started = if (prefs.showPersistentNotification) {
                             RedMonitorService.start(app, showPersistentNotification = true)
-                            true
-                        }.getOrDefault(false)
-
-                        if (!started) {
-                            runCatching { app.container.repository.performCounterCheck() }
-                            RedMonitorService.scheduleWatchdog(app, delayMs)
+                        } else {
+                            app.container.notificationHelper.cancelServiceStatusNotification()
+                            false
                         }
-                    } else {
-                        app.container.notificationHelper.cancelServiceStatusNotification()
-                        runCatching { app.container.repository.performCounterCheck() }
-                        RedMonitorService.scheduleWatchdog(app, delayMs)
+                        if (!started) {
+                            RedMonitorService.scheduleWatchdog(app, delayMs)
+                            app.runBackgroundWork("RedCounter::WatchdogCheck") {
+                                runCatching { app.container.repository.performCounterCheck() }
+                            }
+                        }
                     }
                 }
             } finally {

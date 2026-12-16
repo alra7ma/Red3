@@ -358,7 +358,7 @@ fun SettingsMonitoringContent(
                     onClick = { onOpenVipNumbers(MonitorPreset.VODAFONE_RED) },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(40.dp)
+                        .height(48.dp)
                         .testTag("settings_red_vip_numbers_button"),
                 ) {
                     Icon(
@@ -398,7 +398,7 @@ fun SettingsMonitoringContent(
                     onClick = { onOpenVipNumbers(MonitorPreset.VODAFONE_FLEX) },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(40.dp)
+                        .height(48.dp)
                         .testTag("settings_flex_vip_numbers_button"),
                 ) {
                     Icon(
@@ -459,7 +459,7 @@ fun SettingsMonitoringContent(
                             onClick = { onOpenLivePickerForCounter(custom.key) },
                             modifier = Modifier
                                 .weight(1.1f)
-                                .height(42.dp),
+                                .height(48.dp),
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.TouchApp,
@@ -482,7 +482,7 @@ fun SettingsMonitoringContent(
                                 contentColor = MaterialTheme.colorScheme.onErrorContainer,
                             ),
                             modifier = Modifier
-                                .height(42.dp)
+                                .height(48.dp)
                                 .testTag("settings_delete_custom_button_${custom.key}"),
                         ) {
                             Icon(
@@ -569,7 +569,7 @@ private fun CounterQuickActionsRow(
             onClick = onConfigureCounter,
             modifier = Modifier
                 .weight(1f)
-                .height(40.dp)
+                .height(48.dp)
                 .testTag("counter_config_button_${profile.key}"),
             border = BorderStroke(1.dp, accent.copy(alpha = 0.55f)),
         ) {
@@ -591,7 +591,7 @@ private fun CounterQuickActionsRow(
             onClick = onConfigureSniper,
             modifier = Modifier
                 .weight(1f)
-                .height(40.dp)
+                .height(48.dp)
                 .testTag("sniper_rule_button_${profile.key}"),
             border = BorderStroke(
                 1.dp,

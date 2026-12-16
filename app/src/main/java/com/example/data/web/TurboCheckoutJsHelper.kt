@@ -11,12 +11,22 @@ object TurboCheckoutJsHelper {
                 '\\' -> sb.append("\\\\")
                 '\'' -> sb.append("\\'")
                 '"' -> sb.append("\\\"")
+                '`' -> sb.append("\\u0060")
+                '$' -> sb.append("\\u0024")
                 '\n' -> sb.append("\\n")
                 '\r' -> sb.append("\\r")
                 '\t' -> sb.append("\\t")
+                '\b' -> sb.append("\\b")
+                '\u000C' -> sb.append("\\f")
                 '<' -> sb.append("\\u003C")
                 '>' -> sb.append("\\u003E")
-                else -> sb.append(ch)
+                '\u2028' -> sb.append("\\u2028")
+                '\u2029' -> sb.append("\\u2029")
+                else -> if (ch.code < 0x20) {
+                    sb.append("\\u%04X".format(ch.code))
+                } else {
+                    sb.append(ch)
+                }
             }
         }
         return sb.toString()

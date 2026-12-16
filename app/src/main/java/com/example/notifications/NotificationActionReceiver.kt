@@ -9,6 +9,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 class NotificationActionReceiver : BroadcastReceiver() {
 
@@ -28,8 +29,10 @@ class NotificationActionReceiver : BroadcastReceiver() {
             val pendingResult = goAsync()
             CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
                 try {
-                    val app = context.applicationContext as? RedCounterApp
-                    app?.container?.repository?.snoozeAlertsForMinutes(SNOOZE_MINUTES)
+                    withTimeoutOrNull(7_000L) {
+                        val app = context.applicationContext as? RedCounterApp
+                        app?.container?.repository?.snoozeAlertsForMinutes(SNOOZE_MINUTES)
+                    }
                 } finally {
                     pendingResult.finish()
                 }
