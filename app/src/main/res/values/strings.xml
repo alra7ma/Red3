@@ -5,14 +5,10 @@
     <!-- Navigation & TopBar -->
     <string name="nav_dashboard">الرئيسية</string>
     <string name="nav_live_page">الصفحة</string>
-    <string name="nav_checkout">بيانات الحجز</string>
     <string name="nav_history">السجل</string>
     <string name="nav_settings">الإعدادات</string>
-    <string name="topbar_live_monitoring">مباشر</string>
-    <string name="topbar_standby">متوقف</string>
 
     <!-- Dashboard -->
-    <string name="dashboard_subtitle">مراقبة العداد</string>
     <string name="status_monitoring_active">يعمل الآن</string>
     <string name="status_monitoring_idle">متوقف</string>
     <string name="status_scanning_now">جاري الفحص…</string>
@@ -23,9 +19,7 @@
     <string name="btn_start_monitoring">بدء المراقبة</string>
     <string name="btn_stop_monitoring">إيقاف المراقبة</string>
     <string name="btn_check_now">فحص فوري</string>
-    <string name="btn_open_browser">المعاينة الحية</string>
     <string name="hero_rate_label">السرعة</string>
-    <string name="hero_alert_threshold_chip">تنبيه ≥ +%1$s</string>
     <string name="hero_next_check_chip">بعد %1$sث</string>
     <string name="hero_sniper_active_chip">قناص: %1$s</string>
     <string name="hero_sniper_chip">القناص</string>
@@ -34,18 +28,8 @@
     <string name="hero_quiet_active_chip">كتم النوم</string>
     <string name="dashboard_add_counter">إضافة</string>
 
-    <!-- Battery & Data Unrestricted Banner -->
-    <string name="perm_battery_title">تشغيل مستمر بالخلفية</string>
-    <string name="perm_battery_desc">إلغاء قيود البطارية</string>
-    <string name="perm_battery_action">سماح</string>
-    <string name="perm_data_title">توفير البيانات مفعّل</string>
-    <string name="perm_data_desc">استثناء البيانات بالخلفية</string>
-    <string name="perm_data_action">سماح</string>
-
     <!-- Stats -->
     <string name="stat_checks">الفحوصات</string>
-    <string name="stat_increases">الزيادات</string>
-    <string name="stat_decreases">التناقص</string>
     <string name="stat_max_reading">الأعلى</string>
     <string name="stat_min_reading">الأدنى</string>
     <string name="stat_last_check">آخر فحص</string>
@@ -61,7 +45,6 @@
     <string name="chart_style_line">خط</string>
     <string name="chart_net_change">الصافي</string>
     <string name="chart_average">المتوسط</string>
-    <string name="chart_range">المدى</string>
     <string name="chart_zoom_in">تكبير المخطط</string>
     <string name="chart_zoom_out">تصغير المخطط</string>
     <string name="chart_zoom_reset">إعادة ضبط</string>
@@ -77,13 +60,7 @@
     <string name="chart_comparison_title">مقارنة العدادات</string>
     <string name="chart_comparison_subtitle">تطور القراءات وصافي التغير</string>
 
-    <!-- Notification Permission Banner -->
-    <string name="perm_notif_title">تفعيل الإشعارات</string>
-    <string name="perm_notif_desc">مطلوب لتنبيهات الزيادة</string>
-    <string name="perm_notif_action">تفعيل</string>
-
     <!-- Live Page & Picker -->
-    <string name="live_page_title">الصفحة وتحديد العداد</string>
     <string name="btn_auto_detect">اكتشاف تلقائي</string>
     <string name="btn_pick_element">تحديد يدوي</string>
     <string name="btn_cancel_pick">إلغاء التحديد</string>
@@ -135,21 +112,15 @@
     <string name="interval_unit_minute">دقيقة</string>
     <string name="interval_unit_hour">ساعة</string>
     <string name="interval_unit_day">يوم</string>
-    <string name="settings_alerts_title">إعدادات التنبيه</string>
     <string name="settings_notify_increase">تنبيه عند الزيادة</string>
     <string name="settings_notify_decrease">تنبيه عند التناقص</string>
     <string name="settings_persistent_notification">الإشعار الدائم أثناء المراقبة</string>
     <string name="settings_sound">صوت التنبيه</string>
     <string name="settings_vibration">الاهتزاز</string>
     <string name="settings_tone_title">نغمة التنبيه</string>
-    <string name="settings_tone_pick">تغيير</string>
     <string name="settings_tone_default">الافتراضية</string>
     <string name="settings_background_title">البطارية والبيانات</string>
     <string name="btn_test_alert">تجربة التنبيه</string>
-    <string name="settings_target_title">الرابط والعداد</string>
-    <string name="settings_url_label">رابط فودافون RED</string>
-    <string name="btn_save_url">حفظ</string>
-    <string name="btn_restore_url">الافتراضي</string>
     <string name="settings_auto_lock_bg_title">قفل تلقائي بالخلفية</string>
     <string name="settings_auto_lock_bg_desc">قفل البيانات فور مغادرة التطبيق</string>
     <string name="settings_replay_onboarding">إعادة جولة التعريف</string>
@@ -249,10 +220,8 @@
     <string name="notif_channel_status_desc">عرض آخر قراءة وحالة المراقبة في الخلفية</string>
     <string name="notif_channel_alert_name">تنبيهات الزيادة الفورية</string>
     <string name="notif_channel_alert_desc">تنبيه فوري بالصوت والاهتزاز عند زيادة العداد</string>
-    <string name="notif_alert_title">ارتفاع في العداد!</string>
     <string name="notif_action_stop">إيقاف</string>
     <string name="notif_action_check">فحص</string>
-    <string name="notif_action_open_site">فتح</string>
 
     <!-- Widgets -->
     <string name="widget_compact_label">عداد الأرقام (مدمج)</string>

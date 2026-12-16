@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import com.example.ui.icons.AppIcons
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -17,10 +18,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.CompareArrows
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -191,7 +190,7 @@ fun ComparisonChartCard(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.CompareArrows,
+                            imageVector = AppIcons.AutoMirrored.Filled.CompareArrows,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
                         )
@@ -395,7 +394,7 @@ fun ComparisonChartCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Bolt,
+                        imageVector = AppIcons.Filled.Bolt,
                         contentDescription = null,
                         tint = SignalEmerald,
                     )

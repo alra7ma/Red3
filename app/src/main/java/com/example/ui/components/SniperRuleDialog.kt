@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import com.example.ui.icons.AppIcons
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,9 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.GpsFixed
-import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -62,7 +60,7 @@ fun SniperRuleDialog(
         onDismissRequest = onDismiss,
         icon = {
             Icon(
-                imageVector = Icons.Filled.GpsFixed,
+                imageVector = AppIcons.Filled.GpsFixed,
                 contentDescription = null,
                 tint = accentColor,
             )
@@ -166,7 +164,7 @@ fun SniperRuleDialog(
                         .testTag("sniper_test_alarm_button"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.NotificationsActive,
+                        imageVector = AppIcons.Filled.NotificationsActive,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )

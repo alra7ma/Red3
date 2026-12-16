@@ -1,5 +1,6 @@
 package com.example.ui.screens.settings
 
+import com.example.ui.icons.AppIcons
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -14,20 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.HelpOutline
-import androidx.compose.material.icons.filled.Backup
-import androidx.compose.material.icons.filled.BatteryChargingFull
-import androidx.compose.material.icons.filled.BrightnessAuto
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Contrast
-import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material.icons.filled.DataSaverOff
-import androidx.compose.material.icons.filled.FileDownload
-import androidx.compose.material.icons.filled.FileUpload
-import androidx.compose.material.icons.filled.LightMode
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.PictureInPictureAlt
-import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -76,7 +64,7 @@ fun SettingsAppearanceSystemContent(
     // Theme Selector
     Row(verticalAlignment = Alignment.CenterVertically) {
         Icon(
-            imageVector = Icons.Filled.Palette,
+            imageVector = AppIcons.Filled.Palette,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(18.dp),
@@ -97,7 +85,7 @@ fun SettingsAppearanceSystemContent(
             onClick = { onThemeModeChange(AppThemeMode.LIGHT) },
             label = { Text("فاتح", maxLines = 1, overflow = TextOverflow.Ellipsis) },
             leadingIcon = {
-                Icon(imageVector = Icons.Filled.LightMode, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(imageVector = AppIcons.Filled.LightMode, contentDescription = null, modifier = Modifier.size(18.dp))
             },
             modifier = Modifier.weight(1f).testTag("theme_light_chip"),
         )
@@ -106,7 +94,7 @@ fun SettingsAppearanceSystemContent(
             onClick = { onThemeModeChange(AppThemeMode.DARK) },
             label = { Text("داكن", maxLines = 1, overflow = TextOverflow.Ellipsis) },
             leadingIcon = {
-                Icon(imageVector = Icons.Filled.DarkMode, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(imageVector = AppIcons.Filled.DarkMode, contentDescription = null, modifier = Modifier.size(18.dp))
             },
             modifier = Modifier.weight(1f).testTag("theme_dark_chip"),
         )
@@ -120,7 +108,7 @@ fun SettingsAppearanceSystemContent(
             onClick = { onThemeModeChange(AppThemeMode.OLED) },
             label = { Text("OLED أسود", maxLines = 1, overflow = TextOverflow.Ellipsis) },
             leadingIcon = {
-                Icon(imageVector = Icons.Filled.Contrast, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(imageVector = AppIcons.Filled.Contrast, contentDescription = null, modifier = Modifier.size(18.dp))
             },
             modifier = Modifier.weight(1f).testTag("theme_oled_chip"),
         )
@@ -129,7 +117,7 @@ fun SettingsAppearanceSystemContent(
             onClick = { onThemeModeChange(AppThemeMode.SYSTEM) },
             label = { Text("النظام", maxLines = 1, overflow = TextOverflow.Ellipsis) },
             leadingIcon = {
-                Icon(imageVector = Icons.Filled.BrightnessAuto, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(imageVector = AppIcons.Filled.BrightnessAuto, contentDescription = null, modifier = Modifier.size(18.dp))
             },
             modifier = Modifier.weight(1f).testTag("theme_system_chip"),
         )
@@ -252,7 +240,7 @@ fun SettingsAppearanceSystemContent(
                 .testTag("grant_overlay_permission_button"),
         ) {
             Icon(
-                imageVector = Icons.Filled.PictureInPictureAlt,
+                imageVector = AppIcons.Filled.PictureInPictureAlt,
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
             )
@@ -281,7 +269,7 @@ fun SettingsAppearanceSystemContent(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Icon(
-                imageVector = Icons.Filled.Widgets,
+                imageVector = AppIcons.Filled.Widgets,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(20.dp),
@@ -299,7 +287,7 @@ fun SettingsAppearanceSystemContent(
     // Battery & Unrestricted Data
     Row(verticalAlignment = Alignment.CenterVertically) {
         Icon(
-            imageVector = Icons.Filled.BatteryChargingFull,
+            imageVector = AppIcons.Filled.BatteryChargingFull,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(18.dp),
@@ -323,7 +311,7 @@ fun SettingsAppearanceSystemContent(
                 .height(48.dp)
                 .testTag("settings_battery_button"),
         ) {
-            Icon(imageVector = Icons.Filled.BatteryChargingFull, contentDescription = null, modifier = Modifier.size(18.dp))
+            Icon(imageVector = AppIcons.Filled.BatteryChargingFull, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(6.dp))
             Text(
                 text = if (isIgnoringBatteryOptimizations) "البطارية غير مقيدة ✓" else "استثناء البطارية",
@@ -339,7 +327,7 @@ fun SettingsAppearanceSystemContent(
                 .height(48.dp)
                 .testTag("settings_data_unrestricted_button"),
         ) {
-            Icon(imageVector = Icons.Filled.DataSaverOff, contentDescription = null, modifier = Modifier.size(18.dp))
+            Icon(imageVector = AppIcons.Filled.DataSaverOff, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(6.dp))
             Text(
                 text = if (isBackgroundDataUnrestricted) "بيانات غير مقيدة ✓" else "بيانات غير مقيدة",
@@ -356,7 +344,7 @@ fun SettingsAppearanceSystemContent(
             .height(46.dp)
             .testTag("replay_onboarding_button"),
     ) {
-        Icon(imageVector = Icons.AutoMirrored.Filled.HelpOutline, contentDescription = null, modifier = Modifier.size(18.dp))
+        Icon(imageVector = AppIcons.AutoMirrored.Filled.HelpOutline, contentDescription = null, modifier = Modifier.size(18.dp))
         Spacer(modifier = Modifier.width(6.dp))
         Text(stringResource(R.string.settings_replay_onboarding))
     }
@@ -366,7 +354,7 @@ fun SettingsAppearanceSystemContent(
     // Offline Local JSON Backup
     Row(verticalAlignment = Alignment.CenterVertically) {
         Icon(
-            imageVector = Icons.Filled.Backup,
+            imageVector = AppIcons.Filled.Backup,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(18.dp),
@@ -390,7 +378,7 @@ fun SettingsAppearanceSystemContent(
                 .height(48.dp)
                 .testTag("export_local_backup_button"),
         ) {
-            Icon(imageVector = Icons.Filled.FileUpload, contentDescription = null, modifier = Modifier.size(18.dp))
+            Icon(imageVector = AppIcons.Filled.FileUpload, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(6.dp))
             Text(text = "تصدير ملف", maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -402,7 +390,7 @@ fun SettingsAppearanceSystemContent(
                 .height(48.dp)
                 .testTag("import_local_backup_button"),
         ) {
-            Icon(imageVector = Icons.Filled.FileDownload, contentDescription = null, modifier = Modifier.size(18.dp))
+            Icon(imageVector = AppIcons.Filled.FileDownload, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(6.dp))
             Text(text = "استيراد ملف", maxLines = 1, overflow = TextOverflow.Ellipsis)
         }

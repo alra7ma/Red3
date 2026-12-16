@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import com.example.ui.icons.AppIcons
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -13,9 +14,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.LocalFireDepartment
-import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -160,7 +158,7 @@ fun DropHeatmapCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Schedule,
+                        imageVector = AppIcons.Filled.Schedule,
                         contentDescription = null,
                         tint = SignalAmber,
                         modifier = Modifier.size(20.dp),
@@ -194,7 +192,7 @@ fun DropHeatmapCard(
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.LocalFireDepartment,
+                                imageVector = AppIcons.Filled.LocalFireDepartment,
                                 contentDescription = null,
                                 tint = SignalAmber,
                                 modifier = Modifier.size(14.dp),

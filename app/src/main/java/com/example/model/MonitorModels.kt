@@ -244,12 +244,7 @@ data class FloatingOverlayConfig(
     val showTurboCheckoutButton: Boolean = false,
     val showCloseButton: Boolean = true,
     val primaryTapAction: FloatingTapAction = FloatingTapAction.OPEN_APP,
-) {
-    fun hasAnyContent(): Boolean =
-        showStatusDot || showCounterName || showCountValue || showDeltaChip ||
-            showVipButton || showRefreshButton || showMonitorToggleButton ||
-            showTurboCheckoutButton || showCloseButton
-}
+)
 
 data class MonitorPreferences(
     val monitorPreset: MonitorPreset = MonitorPreset.VODAFONE_RED,

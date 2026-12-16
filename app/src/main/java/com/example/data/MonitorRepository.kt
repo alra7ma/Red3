@@ -993,10 +993,6 @@ class MonitorRepository(
         onStateChanged()
     }
 
-    suspend fun setCheckoutProfile(profile: CheckoutAutofillProfile) {
-        settingsStore.saveCheckoutProfileItem(profile, selectAsActive = true)
-    }
-
     suspend fun saveCheckoutProfile(profile: CheckoutAutofillProfile, selectAsActive: Boolean = true) {
         settingsStore.saveCheckoutProfileItem(profile, selectAsActive)
     }
@@ -1121,22 +1117,6 @@ class MonitorRepository(
         }
     }
 
-    suspend fun updateTargetUrl(url: String) {
-        val activeKey = preferencesFlow.first().activeCounterKey
-        val clean = url.trim()
-        val dao = customCounterDao
-        val existing = if (dao != null && activeKey != MonitorTarget.KEY_RED && activeKey != MonitorTarget.KEY_FLEX) {
-            dao.getByKey(activeKey)
-        } else {
-            null
-        }
-        if (existing != null) {
-            dao?.update(existing.copy(url = clean))
-        }
-        settingsStore.updateTargetUrl(clean)
-        onStateChanged()
-    }
-
     suspend fun updateIntervalSeconds(seconds: Int) = settingsStore.updateIntervalSeconds(seconds)
 
     suspend fun updateCustomCssSelector(selector: String) {
@@ -1149,35 +1129,6 @@ class MonitorRepository(
             }
         }
         settingsStore.updateCustomCssSelector(clean)
-        onStateChanged()
-    }
-
-    suspend fun configureCustomTarget(url: String, clearSelector: Boolean = true) {
-        val dao = customCounterDao
-        val cleanUrl = url.trim()
-        val activeKey = preferencesFlow.first().activeCounterKey
-        if (dao != null) {
-            val existing = if (activeKey.startsWith("CUSTOM")) dao.getByKey(activeKey) else null
-            if (existing != null) {
-                val updated = existing.copy(
-                    url = cleanUrl,
-                    cssSelector = if (clearSelector) "" else existing.cssSelector,
-                )
-                dao.update(updated)
-                if (clearSelector) {
-                    settingsStore.resetStats(existing.counterKey)
-                }
-                settingsStore.setActiveCounter(
-                    preset = MonitorPreset.CUSTOM,
-                    counterKey = existing.counterKey,
-                    targetUrl = updated.url,
-                    customSelector = updated.cssSelector,
-                )
-                onStateChanged()
-                return
-            }
-        }
-        settingsStore.configureCustomTarget(cleanUrl, clearSelector)
         onStateChanged()
     }
 

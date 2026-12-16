@@ -1,5 +1,6 @@
 package com.example.ui.vip
 
+import com.example.ui.icons.AppIcons
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -25,15 +26,9 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -269,7 +264,7 @@ fun RegistryTabScreen(
                                 modifier = Modifier.weight(1f),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.AutoAwesome,
+                                    imageVector = AppIcons.Filled.AutoAwesome,
                                     contentDescription = null,
                                     tint = SignalEmerald,
                                     modifier = Modifier.size(18.dp),
@@ -359,7 +354,7 @@ fun RegistryTabScreen(
                                 .testTag("registry_copy_all_button"),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.ContentCopy,
+                                imageVector = AppIcons.Filled.ContentCopy,
                                 contentDescription = "نسخ جميع الأرقام",
                                 modifier = Modifier.size(20.dp),
                             )
@@ -602,7 +597,7 @@ private fun CollapsibleGroupHeader(
                 modifier = Modifier.weight(1f),
             )
             Icon(
-                imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                imageVector = if (expanded) AppIcons.Filled.ExpandLess else AppIcons.Filled.ExpandMore,
                 contentDescription = null,
             )
         }
@@ -777,7 +772,7 @@ private fun AnalyzedNumberCard(
                             modifier = Modifier.testTag("registry_star_${item.number}"),
                         ) {
                             Icon(
-                                imageVector = if (isStarred) Icons.Filled.Star else Icons.Filled.StarBorder,
+                                imageVector = if (isStarred) Icons.Filled.Star else AppIcons.Filled.StarBorder,
                                 contentDescription = if (isStarred) "إزالة من الخزنة ${item.number}" else "حفظ في الخزنة ${item.number}",
                                 tint = if (isStarred) Color(0xFFFFB300) else MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(19.dp),
@@ -788,7 +783,7 @@ private fun AnalyzedNumberCard(
                             modifier = Modifier.testTag("registry_copy_${item.number}"),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.ContentCopy,
+                                imageVector = AppIcons.Filled.ContentCopy,
                                 contentDescription = "نسخ ${item.number}",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(17.dp),
@@ -802,7 +797,7 @@ private fun AnalyzedNumberCard(
                                 .testTag("registry_reserve_${item.number}"),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Bolt,
+                                imageVector = AppIcons.Filled.Bolt,
                                 contentDescription = null,
                                 tint = VipColors.GeminiSapphire,
                                 modifier = Modifier.size(15.dp),

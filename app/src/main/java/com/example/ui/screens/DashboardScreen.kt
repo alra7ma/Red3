@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.icons.AppIcons
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
@@ -15,7 +16,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -38,27 +39,10 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.automirrored.filled.TrendingDown
-import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.BatteryChargingFull
-import androidx.compose.material.icons.filled.Bedtime
-import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DataSaverOff
-import androidx.compose.material.icons.filled.GpsFixed
-import androidx.compose.material.icons.filled.Layers
-import androidx.compose.material.icons.filled.NotificationsActive
-import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.filled.Timer
-import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -84,16 +68,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -464,7 +451,7 @@ private fun SystemPermissionsStrip(
                             .testTag("grant_notifications_button"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.NotificationsActive,
+                            imageVector = AppIcons.Filled.NotificationsActive,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )
@@ -481,7 +468,7 @@ private fun SystemPermissionsStrip(
                             .testTag("grant_battery_unrestricted_button"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.BatteryChargingFull,
+                            imageVector = AppIcons.Filled.BatteryChargingFull,
                             contentDescription = null,
                             tint = SignalEmerald,
                             modifier = Modifier.size(16.dp),
@@ -499,7 +486,7 @@ private fun SystemPermissionsStrip(
                             .testTag("grant_data_unrestricted_button"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.DataSaverOff,
+                            imageVector = AppIcons.Filled.DataSaverOff,
                             contentDescription = null,
                             tint = SignalAmber,
                             modifier = Modifier.size(16.dp),
@@ -672,27 +659,57 @@ private fun HeroCounterCard(
         ),
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
-            Image(
-                painter = painterResource(id = R.drawable.img_telemetry_wave),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .matchParentSize()
-                    .alpha(0.24f),
-            )
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .background(
-                        Brush.linearGradient(
-                            colors = listOf(
-                                accentColor.copy(alpha = 0.22f),
-                                GeminiSapphire.copy(alpha = 0.14f),
-                                Color(0xEB0A0D16),
-                            )
-                        )
+            Canvas(modifier = Modifier.matchParentSize()) {
+                val w = size.width
+                val h = size.height
+                drawRect(
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            accentColor.copy(alpha = 0.24f),
+                            GeminiSapphire.copy(alpha = 0.16f),
+                            Color(0xF00A0D16),
+                        ),
+                    ),
+                )
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            accentColor.copy(alpha = 0.22f),
+                            Color.Transparent,
+                        ),
+                        center = Offset(w * 0.85f, h * 0.18f),
+                        radius = w * 0.55f,
+                    ),
+                    center = Offset(w * 0.85f, h * 0.18f),
+                    radius = w * 0.55f,
+                )
+                val primaryWave = Path().apply {
+                    moveTo(0f, h * 0.64f)
+                    cubicTo(
+                        w * 0.28f, h * 0.42f,
+                        w * 0.62f, h * 0.80f,
+                        w, h * 0.46f,
                     )
-            )
+                }
+                val secondaryWave = Path().apply {
+                    moveTo(0f, h * 0.76f)
+                    cubicTo(
+                        w * 0.34f, h * 0.90f,
+                        w * 0.66f, h * 0.50f,
+                        w, h * 0.68f,
+                    )
+                }
+                drawPath(
+                    path = primaryWave,
+                    color = accentColor.copy(alpha = 0.22f),
+                    style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round),
+                )
+                drawPath(
+                    path = secondaryWave,
+                    color = GeminiSapphire.copy(alpha = 0.18f),
+                    style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round),
+                )
+            }
 
             Column(
                 modifier = Modifier
@@ -769,7 +786,7 @@ private fun HeroCounterCard(
                                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.Layers,
+                                        imageVector = AppIcons.Filled.Layers,
                                         contentDescription = null,
                                         tint = SignalEmerald,
                                         modifier = Modifier.size(13.dp),
@@ -793,7 +810,7 @@ private fun HeroCounterCard(
                                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.Bedtime,
+                                        imageVector = AppIcons.Filled.Bedtime,
                                         contentDescription = null,
                                         tint = SignalAmber,
                                         modifier = Modifier.size(13.dp),
@@ -903,8 +920,8 @@ private fun HeroCounterCard(
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 Icon(
-                                    imageVector = if (isUp) Icons.AutoMirrored.Filled.TrendingUp
-                                    else Icons.AutoMirrored.Filled.TrendingDown,
+                                    imageVector = if (isUp) AppIcons.AutoMirrored.Filled.TrendingUp
+                                    else AppIcons.AutoMirrored.Filled.TrendingDown,
                                     contentDescription = null,
                                     tint = badgeColor,
                                     modifier = Modifier.size(16.dp),
@@ -940,7 +957,7 @@ private fun HeroCounterCard(
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.Speed,
+                                    imageVector = AppIcons.Filled.Speed,
                                     contentDescription = stringResource(R.string.hero_rate_label),
                                     tint = accentColor,
                                     modifier = Modifier.size(14.dp),
@@ -971,7 +988,7 @@ private fun HeroCounterCard(
                             horizontalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.GpsFixed,
+                                imageVector = AppIcons.Filled.GpsFixed,
                                 contentDescription = null,
                                 tint = if (sniperSummary != null) accentColor else Color(0xFFD0D5E0),
                                 modifier = Modifier.size(14.dp),
@@ -1003,7 +1020,7 @@ private fun HeroCounterCard(
                             horizontalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.PictureInPictureAlt,
+                                imageVector = AppIcons.Filled.PictureInPictureAlt,
                                 contentDescription = null,
                                 tint = if (isFloatingActive) SignalEmerald else Color(0xFFD0D5E0),
                                 modifier = Modifier.size(14.dp),
@@ -1047,8 +1064,12 @@ private fun HeroCounterCard(
 
                 Spacer(modifier = Modifier.height(16.dp))
 
+                val haptic = LocalHapticFeedback.current
                 Button(
-                    onClick = if (isMonitoringActive) onStopMonitoring else onStartMonitoring,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        if (isMonitoringActive) onStopMonitoring() else onStartMonitoring()
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(50.dp)
@@ -1060,7 +1081,7 @@ private fun HeroCounterCard(
                     ),
                 ) {
                     Icon(
-                        imageVector = if (isMonitoringActive) Icons.Filled.Stop else Icons.Filled.PlayArrow,
+                        imageVector = if (isMonitoringActive) AppIcons.Filled.Stop else Icons.Filled.PlayArrow,
                         contentDescription = null,
                     )
                     Spacer(modifier = Modifier.width(8.dp))
@@ -1124,7 +1145,7 @@ private fun HeroCounterCard(
                             ),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.TouchApp,
+                                imageVector = AppIcons.Filled.TouchApp,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
@@ -1149,7 +1170,7 @@ private fun HeroCounterCard(
                             ),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Bolt,
+                                imageVector = AppIcons.Filled.Bolt,
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp),
                             )
@@ -1186,7 +1207,7 @@ private fun HeroCounterCard(
                         ),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.AutoAwesome,
+                            imageVector = AppIcons.Filled.AutoAwesome,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
@@ -1214,7 +1235,7 @@ private fun HeroCounterCard(
                         ),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Bolt,
+                            imageVector = AppIcons.Filled.Bolt,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )
@@ -1264,7 +1285,7 @@ private fun CadenceAndStopwatchStrip(
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Timer,
+                            imageVector = AppIcons.Filled.Timer,
                             contentDescription = null,
                             tint = accentColor,
                             modifier = Modifier.size(15.dp),
@@ -1339,7 +1360,7 @@ private fun CadenceAndStopwatchStrip(
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Schedule,
+                            imageVector = AppIcons.Filled.Schedule,
                             contentDescription = null,
                             tint = if (predictedMs != null && predictedMs <= nowMs) SignalEmerald else GeminiSapphire,
                             modifier = Modifier.size(15.dp),
@@ -1387,7 +1408,7 @@ private fun IconButtonLikeTextButton(onClick: () -> Unit) {
         ),
     ) {
         Icon(
-            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+            imageVector = AppIcons.AutoMirrored.Filled.OpenInNew,
             contentDescription = "فتح في المتصفح الخارجي",
             modifier = Modifier.size(18.dp),
         )

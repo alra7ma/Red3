@@ -1,5 +1,6 @@
 package com.example.ui.vip
 
+import com.example.ui.icons.AppIcons
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,12 +19,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.BookmarkAdded
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
@@ -170,7 +166,7 @@ fun VaultTabScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.BookmarkAdded,
+                                imageVector = AppIcons.Filled.BookmarkAdded,
                                 contentDescription = null,
                                 tint = SignalAmber,
                             )
@@ -375,7 +371,7 @@ fun VaultTabScreen(
                                     modifier = Modifier.testTag("vault_note_btn_${entry.number}"),
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.EditNote,
+                                        imageVector = AppIcons.Filled.EditNote,
                                         contentDescription = "تعديل الملاحظة",
                                         tint = SignalAmber,
                                     )
@@ -388,7 +384,7 @@ fun VaultTabScreen(
                                     modifier = Modifier.testTag("vault_reserve_btn_${entry.number}"),
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.Bolt,
+                                        imageVector = AppIcons.Filled.Bolt,
                                         contentDescription = "حجز سريع ${entry.number}",
                                         tint = VipColors.GeminiSapphire,
                                     )
@@ -401,7 +397,7 @@ fun VaultTabScreen(
                                     modifier = Modifier.testTag("vault_copy_btn_${entry.number}"),
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.ContentCopy,
+                                        imageVector = AppIcons.Filled.ContentCopy,
                                         contentDescription = "نسخ ${entry.number}",
                                         modifier = Modifier.size(18.dp),
                                     )
@@ -414,7 +410,7 @@ fun VaultTabScreen(
                                     modifier = Modifier.testTag("vault_delete_btn_${entry.number}"),
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.DeleteOutline,
+                                        imageVector = AppIcons.Filled.DeleteOutline,
                                         contentDescription = "إزالة من الخزنة",
                                         tint = MaterialTheme.colorScheme.error,
                                         modifier = Modifier.size(20.dp),

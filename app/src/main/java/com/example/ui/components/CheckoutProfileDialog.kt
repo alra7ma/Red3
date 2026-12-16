@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import com.example.ui.icons.AppIcons
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,9 +10,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -54,7 +52,7 @@ fun CheckoutProfileDialog(
         onDismissRequest = onDismiss,
         icon = {
             Icon(
-                imageVector = Icons.Filled.Bolt,
+                imageVector = AppIcons.Filled.Bolt,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
             )
@@ -159,7 +157,7 @@ fun CheckoutProfileDialog(
                         modifier = Modifier.testTag("checkout_profile_clear_button"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.DeleteSweep,
+                            imageVector = AppIcons.Filled.DeleteSweep,
                             contentDescription = null,
                         )
                         Spacer(modifier = Modifier.width(6.dp))

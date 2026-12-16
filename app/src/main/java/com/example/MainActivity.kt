@@ -1,5 +1,6 @@
 package com.example
 
+import com.example.ui.icons.AppIcons
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
@@ -34,17 +35,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.GpsFixed
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.Public
-import androidx.compose.material.icons.outlined.Radar
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -131,20 +125,20 @@ enum class AppTab(
 ) {
     DASHBOARD(
         titleRes = R.string.nav_dashboard,
-        selectedIcon = Icons.Filled.Radar,
-        unselectedIcon = Icons.Outlined.Radar,
+        selectedIcon = AppIcons.Filled.Radar,
+        unselectedIcon = AppIcons.Outlined.Radar,
         testTag = "nav_tab_dashboard",
     ),
     LIVE_PAGE(
         titleRes = R.string.nav_live_page,
-        selectedIcon = Icons.Filled.Public,
-        unselectedIcon = Icons.Outlined.Public,
+        selectedIcon = AppIcons.Filled.Public,
+        unselectedIcon = AppIcons.Outlined.Public,
         testTag = "nav_tab_live_page",
     ),
     HISTORY(
         titleRes = R.string.nav_history,
-        selectedIcon = Icons.Filled.History,
-        unselectedIcon = Icons.Outlined.History,
+        selectedIcon = AppIcons.Filled.History,
+        unselectedIcon = AppIcons.Outlined.History,
         testTag = "nav_tab_history",
     ),
     SETTINGS(
@@ -591,6 +585,28 @@ fun RedCounterMonitorRoot(
             .onFailure { runCatching { context.startActivity(fallback) } }
     }
 
+    fun openVipNumbersFor(preset: MonitorPreset) {
+        val (vipUrl, vipTitle) = when (preset) {
+            MonitorPreset.VODAFONE_FLEX -> MonitorTarget.FLEX_URL to "فودافون فليكس"
+            else -> MonitorTarget.RED_URL to "فودافون ريد"
+        }
+        val counterTarget = state.counters
+            .firstOrNull { it.preset == preset }
+            ?.stats
+            ?.lastKnownCount
+            ?.takeIf { it > 0L }
+            ?: state.prefs.lastKnownCount?.takeIf {
+                it > 0L && state.prefs.monitorPreset == preset
+            }
+        activeVipLaunch = VipNumbersLaunch(
+            url = vipUrl,
+            title = vipTitle,
+            preset = preset,
+            targetCount = counterTarget,
+            autoStartOnOpen = true,
+        )
+    }
+
     LaunchedEffect(Unit) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasNotificationPermission) {
             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -636,7 +652,7 @@ fun RedCounterMonitorRoot(
             onDismissRequest = viewModel::dismissSniperAlarm,
             icon = {
                 Icon(
-                    imageVector = Icons.Filled.GpsFixed,
+                    imageVector = AppIcons.Filled.GpsFixed,
                     contentDescription = null,
                     tint = activeAccent,
                     modifier = Modifier.size(32.dp),
@@ -684,7 +700,7 @@ fun RedCounterMonitorRoot(
                     modifier = Modifier.testTag("sniper_alarm_dialog_open_button"),
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                        imageVector = AppIcons.AutoMirrored.Filled.OpenInNew,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )
@@ -824,11 +840,20 @@ fun RedCounterMonitorRoot(
                     }
                 }
 
-                Box(modifier = Modifier.weight(1f).fillMaxSize()) {
+                Box(
+                    modifier = Modifier.weight(1f).fillMaxSize(),
+                    contentAlignment = Alignment.TopCenter,
+                ) {
+                    val contentWidthModifier = if (currentTab == AppTab.LIVE_PAGE) {
+                        Modifier.fillMaxSize()
+                    } else {
+                        Modifier.fillMaxSize().widthIn(max = 760.dp)
+                    }
                     Crossfade(
                         targetState = currentTab,
                         animationSpec = tween(durationMillis = 65),
                         label = "tab_crossfade",
+                        modifier = contentWidthModifier,
                     ) { tab ->
                         when (tab) {
                             AppTab.DASHBOARD -> DashboardScreen(
@@ -868,27 +893,7 @@ fun RedCounterMonitorRoot(
                                         viewModel.setFloatingOverlayEnabled(wantEnabled)
                                     }
                                 },
-                                onOpenVipNumbers = { preset ->
-                                    val (vipUrl, vipTitle) = when (preset) {
-                                        MonitorPreset.VODAFONE_FLEX -> MonitorTarget.FLEX_URL to "فودافون فليكس"
-                                        else -> MonitorTarget.RED_URL to "فودافون ريد"
-                                    }
-                                    val counterTarget = state.counters
-                                        .firstOrNull { it.preset == preset }
-                                        ?.stats
-                                        ?.lastKnownCount
-                                        ?.takeIf { it > 0L }
-                                        ?: state.prefs.lastKnownCount?.takeIf {
-                                            it > 0L && state.prefs.monitorPreset == preset
-                                        }
-                                    activeVipLaunch = VipNumbersLaunch(
-                                        url = vipUrl,
-                                        title = vipTitle,
-                                        preset = preset,
-                                        targetCount = counterTarget,
-                                        autoStartOnOpen = true,
-                                    )
-                                },
+                                onOpenVipNumbers = ::openVipNumbersFor,
                                 onOpenTurboCheckout = {
                                     activeTurboCheckout = TurboCheckoutLaunch(
                                         url = state.prefs.effectiveTargetUrl,
@@ -961,27 +966,7 @@ fun RedCounterMonitorRoot(
                                 onUpdateCounterConfig = viewModel::updateCounterConfig,
                                 onUpdateSniperRule = viewModel::setSniperRule,
                                 onTestSniperAlarm = viewModel::triggerTestSniperAlarm,
-                                onOpenVipNumbers = { preset ->
-                                    val (vipUrl, vipTitle) = when (preset) {
-                                        MonitorPreset.VODAFONE_FLEX -> MonitorTarget.FLEX_URL to "فودافون فليكس"
-                                        else -> MonitorTarget.RED_URL to "فودافون ريد"
-                                    }
-                                    val counterTarget = state.counters
-                                        .firstOrNull { it.preset == preset }
-                                        ?.stats
-                                        ?.lastKnownCount
-                                        ?.takeIf { it > 0L }
-                                        ?: state.prefs.lastKnownCount?.takeIf {
-                                            it > 0L && state.prefs.monitorPreset == preset
-                                        }
-                                    activeVipLaunch = VipNumbersLaunch(
-                                        url = vipUrl,
-                                        title = vipTitle,
-                                        preset = preset,
-                                        targetCount = counterTarget,
-                                        autoStartOnOpen = true,
-                                    )
-                                },
+                                onOpenVipNumbers = ::openVipNumbersFor,
                                 onAddCustomCounter = { name, url, initialConfig ->
                                     viewModel.addCustomCounter(name, url, initialConfig)
                                     autoEnablePickerForCustom = true

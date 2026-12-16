@@ -1,5 +1,6 @@
 package com.example.ui.screens.settings
 
+import com.example.ui.icons.AppIcons
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
@@ -20,13 +21,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AttachMoney
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.ShoppingBag
-import androidx.compose.material.icons.filled.SimCard
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -50,11 +44,11 @@ import androidx.compose.ui.unit.dp
 import com.example.model.CounterCategory
 
 fun CounterCategory.iconVector(): ImageVector = when (this) {
-    CounterCategory.TELECOM -> Icons.Filled.SimCard
-    CounterCategory.POPULATION -> Icons.Filled.Public
-    CounterCategory.FINANCE -> Icons.Filled.AttachMoney
-    CounterCategory.COMMERCE -> Icons.Filled.ShoppingBag
-    CounterCategory.CUSTOM -> Icons.Filled.Tune
+    CounterCategory.TELECOM -> AppIcons.Filled.SimCard
+    CounterCategory.POPULATION -> AppIcons.Filled.Public
+    CounterCategory.FINANCE -> AppIcons.Filled.AttachMoney
+    CounterCategory.COMMERCE -> AppIcons.Filled.ShoppingBag
+    CounterCategory.CUSTOM -> AppIcons.Filled.Tune
 }
 
 @Composable
@@ -152,7 +146,7 @@ fun SettingsAccordionCard(
                 }
 
                 Icon(
-                    imageVector = Icons.Filled.ExpandMore,
+                    imageVector = AppIcons.Filled.ExpandMore,
                     contentDescription = if (expanded) "طي" else "فتح",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.rotate(rotation),

@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.icons.AppIcons
 import android.annotation.SuppressLint
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -40,19 +41,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.Badge
-import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ContentPasteGo
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
@@ -436,7 +431,7 @@ fun TurboCheckoutScreen(
                 add(QuickFillChipItem("الاسم", checkoutProfile.fullName, Icons.Filled.Person, "quick_fill_name"))
             }
             if (checkoutProfile.nationalId.isNotBlank()) {
-                add(QuickFillChipItem("الرقم القومي", checkoutProfile.nationalId, Icons.Filled.Badge, "quick_fill_nid"))
+                add(QuickFillChipItem("الرقم القومي", checkoutProfile.nationalId, AppIcons.Filled.Badge, "quick_fill_nid"))
             }
             if (checkoutProfile.phoneNumber.isNotBlank()) {
                 add(QuickFillChipItem("الموبايل", checkoutProfile.phoneNumber, Icons.Filled.Phone, "quick_fill_phone"))
@@ -445,7 +440,7 @@ fun TurboCheckoutScreen(
                 add(QuickFillChipItem("البريد", checkoutProfile.email, Icons.Filled.Email, "quick_fill_email"))
             }
             if (checkoutProfile.notes.isNotBlank()) {
-                add(QuickFillChipItem("العنوان/ملاحظات", checkoutProfile.notes, Icons.Filled.ContentPasteGo, "quick_fill_notes"))
+                add(QuickFillChipItem("العنوان/ملاحظات", checkoutProfile.notes, AppIcons.Filled.ContentPasteGo, "quick_fill_notes"))
             }
         }
     }
@@ -491,7 +486,7 @@ fun TurboCheckoutScreen(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.Bolt,
+                                    imageVector = AppIcons.Filled.Bolt,
                                     contentDescription = null,
                                     tint = SignalAmber,
                                     modifier = Modifier.size(16.dp),
@@ -528,7 +523,7 @@ fun TurboCheckoutScreen(
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.Timer,
+                                    imageVector = AppIcons.Filled.Timer,
                                     contentDescription = null,
                                     tint = Color.White.copy(alpha = 0.9f),
                                     modifier = Modifier.size(13.dp),
@@ -571,7 +566,7 @@ fun TurboCheckoutScreen(
                                 modifier = Modifier.testTag("turbo_checkout_lock_button"),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.LockOpen,
+                                    imageVector = AppIcons.Filled.LockOpen,
                                     contentDescription = "قفل البيانات الآن",
                                     tint = SignalAmber,
                                 )
@@ -614,7 +609,7 @@ fun TurboCheckoutScreen(
                             modifier = Modifier.testTag("turbo_checkout_external_button"),
                         ) {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                imageVector = AppIcons.AutoMirrored.Filled.OpenInNew,
                                 contentDescription = "فتح في المتصفح الخارجي",
                                 tint = Color(0xFFD0D5E0),
                             )
@@ -748,7 +743,7 @@ fun TurboCheckoutScreen(
                                         .testTag("turbo_inject_target_number_button"),
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.Bolt,
+                                        imageVector = AppIcons.Filled.Bolt,
                                         contentDescription = null,
                                         modifier = Modifier.size(15.dp),
                                     )
@@ -868,7 +863,7 @@ fun TurboCheckoutScreen(
                                         .testTag("turbo_checkout_setup_profile_button"),
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.Bolt,
+                                        imageVector = AppIcons.Filled.Bolt,
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp),
                                     )
@@ -921,7 +916,7 @@ fun TurboCheckoutScreen(
                                     ),
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.Bolt,
+                                        imageVector = AppIcons.Filled.Bolt,
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp),
                                     )

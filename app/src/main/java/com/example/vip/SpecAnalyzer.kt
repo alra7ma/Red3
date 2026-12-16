@@ -439,16 +439,6 @@ object SpecAnalyzer {
         return Triple(p3, p4, p5)
     }
 
-    internal fun findPartitions(number: String, targetOrder: Int): List<ReferencePartition> {
-        val (p3, p4, p5) = findAllPartitions(number)
-        return when (targetOrder) {
-            3 -> p3
-            4 -> p4
-            5 -> p5
-            else -> emptyList()
-        }
-    }
-
     internal fun matchPatterns(s: String): List<PatternId> {
         if (s.length != 11 || s[0] != '0' || s[1] != '1' || s[2] != '0') return emptyList()
         val matched = ArrayList<PatternId>(3)

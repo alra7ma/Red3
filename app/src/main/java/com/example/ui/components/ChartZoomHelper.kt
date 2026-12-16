@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import com.example.ui.icons.AppIcons
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -16,11 +17,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CloseFullscreen
-import androidx.compose.material.icons.filled.OpenInFull
-import androidx.compose.material.icons.filled.ZoomIn
-import androidx.compose.material.icons.filled.ZoomOut
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -262,7 +258,7 @@ fun ChartZoomControlBar(
                                 .testTag("${tagPrefix}_zoom_out"),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.ZoomOut,
+                                imageVector = AppIcons.Filled.ZoomOut,
                                 contentDescription = stringResource(R.string.chart_zoom_out),
                                 modifier = Modifier.size(18.dp),
                             )
@@ -291,7 +287,7 @@ fun ChartZoomControlBar(
                                 .testTag("${tagPrefix}_zoom_in"),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.ZoomIn,
+                                imageVector = AppIcons.Filled.ZoomIn,
                                 contentDescription = stringResource(R.string.chart_zoom_in),
                                 modifier = Modifier.size(18.dp),
                             )
@@ -335,7 +331,7 @@ fun ChartZoomControlBar(
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
                     Icon(
-                        imageVector = if (isExpanded) Icons.Filled.CloseFullscreen else Icons.Filled.OpenInFull,
+                        imageVector = if (isExpanded) AppIcons.Filled.CloseFullscreen else AppIcons.Filled.OpenInFull,
                         contentDescription = stringResource(
                             if (isExpanded) R.string.chart_shrink_size else R.string.chart_expand_size
                         ),

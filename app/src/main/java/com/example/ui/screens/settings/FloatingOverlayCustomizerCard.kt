@@ -1,5 +1,6 @@
 package com.example.ui.screens.settings
 
+import com.example.ui.icons.AppIcons
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -19,14 +20,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.RestartAlt
-import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -102,7 +99,7 @@ fun FloatingOverlayCustomizerCard(
                     modifier = Modifier.weight(1f),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.PictureInPictureAlt,
+                        imageVector = AppIcons.Filled.PictureInPictureAlt,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(18.dp),
@@ -121,7 +118,7 @@ fun FloatingOverlayCustomizerCard(
                         .testTag("floating_config_reset_button"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.RestartAlt,
+                        imageVector = AppIcons.Filled.RestartAlt,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )
@@ -463,7 +460,7 @@ fun FloatingOverlayCustomizerCard(
             // 4. Tap behavior on floating bubble body
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
-                    imageVector = Icons.Filled.TouchApp,
+                    imageVector = AppIcons.Filled.TouchApp,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(16.dp),
@@ -489,7 +486,7 @@ fun FloatingOverlayCustomizerCard(
                         leadingIcon = if (selected) {
                             {
                                 Icon(
-                                    imageVector = Icons.Filled.Bolt,
+                                    imageVector = AppIcons.Filled.Bolt,
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp),
                                 )

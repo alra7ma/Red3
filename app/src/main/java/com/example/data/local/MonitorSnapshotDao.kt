@@ -5,7 +5,6 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
-import com.example.model.MonitorPreset
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -13,16 +12,6 @@ interface MonitorSnapshotDao {
 
     @Query("SELECT * FROM monitor_snapshots ORDER BY timestampMs DESC LIMIT 500")
     fun observeAllSnapshots(): Flow<List<MonitorSnapshotEntity>>
-
-    @Query(
-        "SELECT * FROM monitor_snapshots WHERE monitorPreset = :preset ORDER BY timestampMs DESC LIMIT 200"
-    )
-    fun observeRecentSnapshots(preset: MonitorPreset): Flow<List<MonitorSnapshotEntity>>
-
-    @Query(
-        "SELECT * FROM monitor_snapshots WHERE monitorPreset = :preset ORDER BY timestampMs DESC LIMIT 3"
-    )
-    suspend fun getRecentSnapshotsOnce(preset: MonitorPreset): List<MonitorSnapshotEntity>
 
     @Query(
         "SELECT * FROM monitor_snapshots WHERE counterKey = :counterKey ORDER BY timestampMs DESC LIMIT 200"
@@ -65,9 +54,6 @@ interface MonitorSnapshotDao {
 
     @Query("DELETE FROM monitor_snapshots WHERE id = :snapshotId")
     suspend fun deleteSnapshotById(snapshotId: Long)
-
-    @Query("DELETE FROM monitor_snapshots WHERE monitorPreset = :preset")
-    suspend fun clearByPreset(preset: MonitorPreset)
 
     @Query("DELETE FROM monitor_snapshots WHERE counterKey = :counterKey")
     suspend fun clearByCounterKey(counterKey: String)

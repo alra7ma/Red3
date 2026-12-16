@@ -1,5 +1,6 @@
 package com.example.ui.screens.settings
 
+import com.example.ui.icons.AppIcons
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -20,14 +21,9 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.GpsFixed
-import androidx.compose.material.icons.filled.Timer
-import androidx.compose.material.icons.filled.TouchApp
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -124,7 +120,7 @@ fun SettingsMonitoringContent(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
-                imageVector = Icons.Filled.Timer,
+                imageVector = AppIcons.Filled.Timer,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(18.dp),
@@ -362,7 +358,7 @@ fun SettingsMonitoringContent(
                         .testTag("settings_red_vip_numbers_button"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.AutoAwesome,
+                        imageVector = AppIcons.Filled.AutoAwesome,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )
@@ -402,7 +398,7 @@ fun SettingsMonitoringContent(
                         .testTag("settings_flex_vip_numbers_button"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.AutoAwesome,
+                        imageVector = AppIcons.Filled.AutoAwesome,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )
@@ -462,7 +458,7 @@ fun SettingsMonitoringContent(
                                 .height(48.dp),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.TouchApp,
+                                imageVector = AppIcons.Filled.TouchApp,
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp),
                             )
@@ -574,7 +570,7 @@ private fun CounterQuickActionsRow(
             border = BorderStroke(1.dp, accent.copy(alpha = 0.55f)),
         ) {
             Icon(
-                imageVector = Icons.Filled.Tune,
+                imageVector = AppIcons.Filled.Tune,
                 contentDescription = null,
                 tint = accent,
                 modifier = Modifier.size(15.dp),
@@ -600,7 +596,7 @@ private fun CounterQuickActionsRow(
             ),
         ) {
             Icon(
-                imageVector = Icons.Filled.GpsFixed,
+                imageVector = AppIcons.Filled.GpsFixed,
                 contentDescription = null,
                 tint = if (sniperActive) accent else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(15.dp),

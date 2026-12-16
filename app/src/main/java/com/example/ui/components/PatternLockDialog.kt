@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import com.example.ui.icons.AppIcons
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -13,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -237,7 +237,7 @@ fun PatternLockDialog(
         onDismissRequest = onDismiss,
         icon = {
             Icon(
-                imageVector = if (isSuccessState) Icons.Filled.LockOpen else Icons.Filled.Lock,
+                imageVector = if (isSuccessState) AppIcons.Filled.LockOpen else Icons.Filled.Lock,
                 contentDescription = null,
                 tint = if (isSuccessState) SignalEmerald else primaryAccent,
                 modifier = Modifier.size(30.dp),

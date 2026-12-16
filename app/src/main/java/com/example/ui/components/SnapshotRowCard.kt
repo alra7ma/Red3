@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import com.example.ui.icons.AppIcons
 import android.text.format.DateUtils
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -14,13 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.TrendingDown
-import androidx.compose.material.icons.automirrored.filled.TrendingUp
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Flag
-import androidx.compose.material.icons.filled.NotificationsActive
-import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -58,27 +52,27 @@ fun SnapshotRowCard(
     val (accentColor, icon, label) = when (snapshot.direction) {
         ChangeDirection.INCREASED -> Triple(
             SignalEmerald,
-            Icons.AutoMirrored.Filled.TrendingUp,
+            AppIcons.AutoMirrored.Filled.TrendingUp,
             stringResource(R.string.dir_increased),
         )
         ChangeDirection.DECREASED -> Triple(
             SignalAmber,
-            Icons.AutoMirrored.Filled.TrendingDown,
+            AppIcons.AutoMirrored.Filled.TrendingDown,
             stringResource(R.string.dir_decreased),
         )
         ChangeDirection.BASELINE -> Triple(
             MaterialTheme.colorScheme.primary,
-            Icons.Filled.Flag,
+            AppIcons.Filled.Flag,
             stringResource(R.string.dir_baseline),
         )
         ChangeDirection.ERROR -> Triple(
             MaterialTheme.colorScheme.error,
-            Icons.Filled.WarningAmber,
+            AppIcons.Filled.WarningAmber,
             stringResource(R.string.dir_error),
         )
         ChangeDirection.UNCHANGED -> Triple(
             MaterialTheme.colorScheme.onSurfaceVariant,
-            Icons.Filled.Flag,
+            AppIcons.Filled.Flag,
             stringResource(R.string.dir_unchanged),
         )
     }
@@ -146,7 +140,7 @@ fun SnapshotRowCard(
                         )
                         if (isAlertIncrease) {
                             Icon(
-                                imageVector = Icons.Filled.NotificationsActive,
+                                imageVector = AppIcons.Filled.NotificationsActive,
                                 contentDescription = "تنبيه زيادة",
                                 tint = SignalEmerald,
                                 modifier = Modifier.size(15.dp),
@@ -230,7 +224,7 @@ fun SnapshotRowCard(
                         .testTag("delete_snapshot_${snapshot.id}"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.DeleteOutline,
+                        imageVector = AppIcons.Filled.DeleteOutline,
                         contentDescription = stringResource(R.string.snapshot_delete_cd),
                         tint = MaterialTheme.colorScheme.error.copy(alpha = 0.78f),
                         modifier = Modifier.size(20.dp),

@@ -1,5 +1,6 @@
 package com.example.ui.vip
 
+import com.example.ui.icons.AppIcons
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.net.Uri
@@ -31,11 +32,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ListAlt
-import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.filled.Analytics
-import androidx.compose.material.icons.filled.Bookmarks
-import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CenterAlignedTopAppBar
@@ -340,7 +336,7 @@ fun VipNumbersOverlay(
                             modifier = Modifier.testTag("vip_spec_reference_button"),
                         ) {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                                imageVector = AppIcons.AutoMirrored.Filled.MenuBook,
                                 contentDescription = "مرجع المواصفة",
                             )
                         }
@@ -517,8 +513,8 @@ fun VipNumbersOverlay(
 }
 
 private fun VipTab.iconVector() = when (this) {
-    VipTab.EXTRACT -> Icons.Filled.TravelExplore
-    VipTab.REGISTRY -> Icons.AutoMirrored.Filled.ListAlt
-    VipTab.VAULT -> Icons.Filled.Bookmarks
-    VipTab.STATS -> Icons.Filled.Analytics
+    VipTab.EXTRACT -> AppIcons.Filled.TravelExplore
+    VipTab.REGISTRY -> AppIcons.AutoMirrored.Filled.ListAlt
+    VipTab.VAULT -> AppIcons.Filled.Bookmarks
+    VipTab.STATS -> AppIcons.Filled.Analytics
 }

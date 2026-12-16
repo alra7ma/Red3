@@ -1,5 +1,6 @@
 package com.example.ui.screens.settings
 
+import com.example.ui.icons.AppIcons
 import android.app.Activity
 import android.app.TimePickerDialog
 import android.content.Intent
@@ -21,15 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AudioFile
-import androidx.compose.material.icons.filled.Bedtime
-import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.NotificationsActive
-import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -165,7 +158,7 @@ fun SettingsAlertsContent(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
-                imageVector = Icons.Filled.Bolt,
+                imageVector = AppIcons.Filled.Bolt,
                 contentDescription = null,
                 tint = SignalAmber,
                 modifier = Modifier.size(16.dp),
@@ -230,7 +223,7 @@ fun SettingsAlertsContent(
                     modifier = Modifier.weight(1f),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.NotificationsOff,
+                        imageVector = AppIcons.Filled.NotificationsOff,
                         contentDescription = null,
                         tint = SignalAmber,
                         modifier = Modifier.size(18.dp),
@@ -265,7 +258,7 @@ fun SettingsAlertsContent(
             shape = MaterialTheme.shapes.medium,
         ) {
             Icon(
-                imageVector = Icons.Filled.NotificationsActive,
+                imageVector = AppIcons.Filled.NotificationsActive,
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
             )
@@ -281,7 +274,7 @@ fun SettingsAlertsContent(
             shape = MaterialTheme.shapes.medium,
         ) {
             Icon(
-                imageVector = Icons.Filled.NotificationsOff,
+                imageVector = AppIcons.Filled.NotificationsOff,
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
             )
@@ -295,7 +288,7 @@ fun SettingsAlertsContent(
     // Quiet Sleep Hours
     Row(verticalAlignment = Alignment.CenterVertically) {
         Icon(
-            imageVector = Icons.Filled.Bedtime,
+            imageVector = AppIcons.Filled.Bedtime,
             contentDescription = null,
             tint = if (prefs.quietHoursEnabled) SignalAmber else MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(18.dp),
@@ -337,7 +330,7 @@ fun SettingsAlertsContent(
                     .testTag("quiet_start_time_button"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Schedule,
+                    imageVector = AppIcons.Filled.Schedule,
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
                 )
@@ -365,7 +358,7 @@ fun SettingsAlertsContent(
                     .testTag("quiet_end_time_button"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Schedule,
+                    imageVector = AppIcons.Filled.Schedule,
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
                 )
@@ -406,7 +399,7 @@ fun SettingsAlertsContent(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
-                imageVector = Icons.Filled.MusicNote,
+                imageVector = AppIcons.Filled.MusicNote,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(18.dp),
@@ -492,7 +485,7 @@ fun SettingsAlertsContent(
                 modifier = Modifier.testTag("preview_tone_button"),
             ) {
                 Icon(
-                    imageVector = if (isPreviewPlaying) Icons.Filled.Stop else Icons.Filled.PlayArrow,
+                    imageVector = if (isPreviewPlaying) AppIcons.Filled.Stop else Icons.Filled.PlayArrow,
                     contentDescription = if (isPreviewPlaying) "إيقاف المعاينة" else "معاينة النغمة",
                     tint = MaterialTheme.colorScheme.primary,
                 )
@@ -531,7 +524,7 @@ fun SettingsAlertsContent(
                 .height(48.dp)
                 .testTag("pick_tone_button"),
         ) {
-            Icon(imageVector = Icons.Filled.MusicNote, contentDescription = null, modifier = Modifier.size(18.dp))
+            Icon(imageVector = AppIcons.Filled.MusicNote, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(6.dp))
             Text(text = "نغمات النظام", maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -551,7 +544,7 @@ fun SettingsAlertsContent(
                 .height(48.dp)
                 .testTag("pick_audio_file_button"),
         ) {
-            Icon(imageVector = Icons.Filled.AudioFile, contentDescription = null, modifier = Modifier.size(18.dp))
+            Icon(imageVector = AppIcons.Filled.AudioFile, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(6.dp))
             Text(text = "ملف صوتي", maxLines = 1, overflow = TextOverflow.Ellipsis)
         }

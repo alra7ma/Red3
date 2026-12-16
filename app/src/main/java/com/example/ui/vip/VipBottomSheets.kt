@@ -1,5 +1,6 @@
 package com.example.ui.vip
 
+import com.example.ui.icons.AppIcons
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -18,10 +19,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -125,7 +123,7 @@ fun NumberInspectorBottomSheet(
                                 .testTag("inspector_star_button"),
                         ) {
                             Icon(
-                                imageVector = if (isStarred) Icons.Filled.Star else Icons.Filled.StarBorder,
+                                imageVector = if (isStarred) Icons.Filled.Star else AppIcons.Filled.StarBorder,
                                 contentDescription = if (isStarred) "إزالة من الخزنة" else "حفظ في الخزنة",
                                 tint = if (isStarred) Color(0xFFFFB300) else MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -137,7 +135,7 @@ fun NumberInspectorBottomSheet(
                             },
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.ContentCopy,
+                                imageVector = AppIcons.Filled.ContentCopy,
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp),
                             )
@@ -156,7 +154,7 @@ fun NumberInspectorBottomSheet(
                             ),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Bolt,
+                                imageVector = AppIcons.Filled.Bolt,
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp),
                             )

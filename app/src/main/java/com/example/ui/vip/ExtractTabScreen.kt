@@ -1,5 +1,6 @@
 package com.example.ui.vip
 
+import com.example.ui.icons.AppIcons
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -23,15 +24,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Restore
-import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -137,7 +131,7 @@ fun ExtractTabScreen(
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.AutoAwesome,
+                                        imageVector = AppIcons.Filled.AutoAwesome,
                                         contentDescription = null,
                                         tint = Color.White,
                                         modifier = Modifier.size(18.dp),
@@ -204,7 +198,7 @@ fun ExtractTabScreen(
                                             modifier = Modifier.testTag("vip_banner_stop_button"),
                                         ) {
                                             Icon(
-                                                imageVector = Icons.Filled.Stop,
+                                                imageVector = AppIcons.Filled.Stop,
                                                 contentDescription = null,
                                                 modifier = Modifier.size(16.dp),
                                             )
@@ -270,7 +264,7 @@ fun ExtractTabScreen(
                             onClick = { viewModel.setLiteExtractionMode(!uiState.liteExtractionMode) },
                             leadingIcon = {
                                 Icon(
-                                    imageVector = Icons.Filled.Speed,
+                                    imageVector = AppIcons.Filled.Speed,
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp),
                                 )
@@ -328,7 +322,7 @@ fun ExtractTabScreen(
                             ),
                         ) {
                             Icon(
-                                imageVector = if (uiState.progress.isRunning) Icons.Filled.Stop else Icons.Filled.Bolt,
+                                imageVector = if (uiState.progress.isRunning) AppIcons.Filled.Stop else AppIcons.Filled.Bolt,
                                 contentDescription = null,
                             )
                             Spacer(modifier = Modifier.width(8.dp))
@@ -445,7 +439,7 @@ fun ExtractTabScreen(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.History,
+                                imageVector = AppIcons.Filled.History,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(18.dp),
@@ -534,7 +528,7 @@ fun ExtractTabScreen(
                                             .testTag("vip_archive_restore_${run.id}"),
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Filled.Restore,
+                                            imageVector = AppIcons.Filled.Restore,
                                             contentDescription = null,
                                             modifier = Modifier.size(15.dp),
                                         )
@@ -545,7 +539,7 @@ fun ExtractTabScreen(
                                         onClick = { viewModel.deleteArchivedRun(run.id) },
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Filled.DeleteOutline,
+                                            imageVector = AppIcons.Filled.DeleteOutline,
                                             contentDescription = "حذف الجولة",
                                             tint = MaterialTheme.colorScheme.error,
                                             modifier = Modifier.size(18.dp),

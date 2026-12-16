@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.icons.AppIcons
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -9,11 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.NotificationsActive
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
@@ -290,7 +287,7 @@ fun SettingsScreen(
                             },
                             leadingIcon = {
                                 Icon(
-                                    imageVector = Icons.Filled.Bolt,
+                                    imageVector = AppIcons.Filled.Bolt,
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp),
                                 )
@@ -393,7 +390,8 @@ fun SettingsScreen(
         item {
             SettingsAccordionCard(
                 title = stringResource(R.string.settings_section_monitoring_title),
-                icon = Icons.Filled.Layers,
+                subtitle = stringResource(R.string.settings_section_monitoring_sub),
+                icon = AppIcons.Filled.Layers,
                 expanded = SettingsAccordionSection.MONITORING in expandedSections,
                 onToggleExpand = { toggleSection(SettingsAccordionSection.MONITORING) },
                 sectionTag = "settings_section_monitoring",
@@ -435,7 +433,8 @@ fun SettingsScreen(
             val alertsBadge = if (prefs.quietHoursEnabled) "كتم النوم" else null
             SettingsAccordionCard(
                 title = stringResource(R.string.settings_section_alerts_title),
-                icon = Icons.Filled.NotificationsActive,
+                subtitle = stringResource(R.string.settings_section_alerts_sub),
+                icon = AppIcons.Filled.NotificationsActive,
                 expanded = SettingsAccordionSection.ALERTS in expandedSections,
                 onToggleExpand = { toggleSection(SettingsAccordionSection.ALERTS) },
                 sectionTag = "settings_section_alerts",
@@ -474,6 +473,7 @@ fun SettingsScreen(
             }
             SettingsAccordionCard(
                 title = stringResource(R.string.settings_section_security_title),
+                subtitle = stringResource(R.string.settings_section_security_sub),
                 icon = Icons.Filled.Lock,
                 expanded = SettingsAccordionSection.SECURITY in expandedSections,
                 onToggleExpand = { toggleSection(SettingsAccordionSection.SECURITY) },
@@ -517,7 +517,8 @@ fun SettingsScreen(
         item {
             SettingsAccordionCard(
                 title = stringResource(R.string.settings_section_system_title),
-                icon = Icons.Filled.Tune,
+                subtitle = stringResource(R.string.settings_section_system_sub),
+                icon = AppIcons.Filled.Tune,
                 expanded = SettingsAccordionSection.SYSTEM in expandedSections,
                 onToggleExpand = { toggleSection(SettingsAccordionSection.SYSTEM) },
                 sectionTag = "settings_section_system",

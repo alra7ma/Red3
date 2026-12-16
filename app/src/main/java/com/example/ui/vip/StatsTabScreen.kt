@@ -1,5 +1,6 @@
 package com.example.ui.vip
 
+import com.example.ui.icons.AppIcons
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
@@ -24,10 +25,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.FactCheck
-import androidx.compose.material.icons.filled.Analytics
-import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -100,7 +97,7 @@ fun StatsTabScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Analytics,
+                    imageVector = AppIcons.Filled.Analytics,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
                     modifier = Modifier.size(40.dp),
@@ -199,7 +196,7 @@ fun StatsTabScreen(
                                     .height(48.dp),
                             ) {
                                 Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.FactCheck,
+                                    imageVector = AppIcons.AutoMirrored.Filled.FactCheck,
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp),
                                 )
@@ -216,7 +213,7 @@ fun StatsTabScreen(
                                     .height(48.dp),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.ContentCopy,
+                                    imageVector = AppIcons.Filled.ContentCopy,
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp),
                                 )
@@ -662,7 +659,7 @@ private fun Group4Card(
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.Bolt,
+                                        imageVector = AppIcons.Filled.Bolt,
                                         contentDescription = "حجز سريع $num",
                                         tint = VipColors.GeminiSapphire,
                                         modifier = Modifier.size(16.dp),

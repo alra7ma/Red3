@@ -3,7 +3,6 @@ package com.example
 import android.app.Application
 import android.content.Context
 import android.os.PowerManager
-import android.webkit.WebSettings
 import com.example.data.MonitorRepository
 import com.example.data.local.AppDatabase
 import com.example.data.local.SettingsDataStore
@@ -96,11 +95,6 @@ class RedCounterApp : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
-
-        // Pre-warm Chromium WebView library asynchronously without delaying first UI frame
-        appScope.launch(Dispatchers.Default) {
-            runCatching { WebSettings.getDefaultUserAgent(this@RedCounterApp) }
-        }
 
         appScope.launch {
             container.repository.ensureLegacyCustomMigrated()

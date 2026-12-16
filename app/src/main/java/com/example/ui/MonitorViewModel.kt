@@ -442,36 +442,10 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun configureCustomCounterSetup(url: String) {
-        viewModelScope.launch {
-            repository.configureCustomTarget(url = url, clearSelector = true)
-            _messages.tryEmit("تم حفظ رابط الصفحة. المس العداد داخل الصفحة لتحديده")
-        }
-    }
-
     fun updateIntervalSeconds(seconds: Int) {
         viewModelScope.launch {
             repository.updateIntervalSeconds(seconds)
             _messages.tryEmit("تم ضبط الفحص كل ${formatIntervalArabic(seconds)}")
-        }
-    }
-
-    fun updateTargetUrl(url: String) {
-        viewModelScope.launch {
-            val trimmed = url.trim()
-            if (!trimmed.startsWith("https://")) {
-                _messages.tryEmit("يجب أن يبدأ الرابط بـ https://")
-                return@launch
-            }
-            repository.updateTargetUrl(trimmed)
-            _messages.tryEmit("تم حفظ رابط المتابعة")
-        }
-    }
-
-    fun restoreDefaultUrl() {
-        viewModelScope.launch {
-            repository.updateTargetUrl(MonitorTarget.DEFAULT_URL)
-            _messages.tryEmit("تمت استعادة الرابط الافتراضي")
         }
     }
 

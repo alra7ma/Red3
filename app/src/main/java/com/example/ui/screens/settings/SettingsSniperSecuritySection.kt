@@ -1,5 +1,6 @@
 package com.example.ui.screens.settings
 
+import com.example.ui.icons.AppIcons
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -13,11 +14,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -102,7 +101,7 @@ fun SettingsSniperSecurityContent(
                     .testTag("toggle_checkout_lock_session_button"),
             ) {
                 Icon(
-                    imageVector = if (lockedOut) Icons.Filled.LockOpen else Icons.Filled.Lock,
+                    imageVector = if (lockedOut) AppIcons.Filled.LockOpen else Icons.Filled.Lock,
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
                 )
@@ -142,7 +141,7 @@ fun SettingsSniperSecurityContent(
                         .testTag("settings_unlock_profiles_button"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.LockOpen,
+                        imageVector = AppIcons.Filled.LockOpen,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
@@ -255,7 +254,7 @@ fun SettingsSniperSecurityContent(
                     .height(48.dp)
                     .testTag("test_turbo_checkout_button"),
             ) {
-                Icon(imageVector = Icons.Filled.Bolt, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(imageVector = AppIcons.Filled.Bolt, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(text = "فتح الاقتناص", maxLines = 1, overflow = TextOverflow.Ellipsis)
             }

@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.icons.AppIcons
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -14,11 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.CompareArrows
-import androidx.compose.material.icons.automirrored.filled.TrendingUp
-import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.History
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -201,9 +197,9 @@ fun HistoryScreen(
                         SegmentedButtonDefaults.Icon(active = screenMode == mode) {
                             Icon(
                                 imageVector = if (mode == HistoryScreenMode.LOG) {
-                                    Icons.Filled.History
+                                    AppIcons.Filled.History
                                 } else {
-                                    Icons.AutoMirrored.Filled.CompareArrows
+                                    AppIcons.AutoMirrored.Filled.CompareArrows
                                 },
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp),
@@ -254,7 +250,7 @@ fun HistoryScreen(
                     ),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.DeleteSweep,
+                        imageVector = AppIcons.Filled.DeleteSweep,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
@@ -304,7 +300,7 @@ fun HistoryScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.TrendingUp,
+                        imageVector = AppIcons.AutoMirrored.Filled.TrendingUp,
                         contentDescription = null,
                         tint = SignalEmerald,
                     )
@@ -408,7 +404,7 @@ fun HistoryScreen(
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.History,
+                                imageVector = AppIcons.Filled.History,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(44.dp),

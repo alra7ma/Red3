@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import com.example.ui.icons.AppIcons
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
@@ -31,28 +32,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.automirrored.filled.CompareArrows
-import androidx.compose.material.icons.automirrored.filled.ShowChart
-import androidx.compose.material.icons.filled.AddCircleOutline
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Backup
-import androidx.compose.material.icons.filled.Bedtime
-import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.Fullscreen
-import androidx.compose.material.icons.filled.GpsFixed
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Layers
-import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.NotificationsActive
-import androidx.compose.material.icons.filled.PersonSearch
-import androidx.compose.material.icons.filled.Radar
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.TouchApp
-import androidx.compose.material.icons.filled.VerifiedUser
-import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -122,23 +103,23 @@ fun OnboardingDialog(
                 titleRes = R.string.onboarding_step1_title,
                 summaryRes = R.string.onboarding_step1_summary,
                 tipRes = R.string.onboarding_step1_tip,
-                heroIcon = Icons.Filled.Radar,
+                heroIcon = AppIcons.Filled.Radar,
                 accent = primaryAccent,
                 points = listOf(
                     OnboardingFeaturePoint(
                         titleRes = R.string.onboarding_step1_p1_title,
                         descriptionRes = R.string.onboarding_step1_p1_desc,
-                        icon = Icons.Filled.Schedule,
+                        icon = AppIcons.Filled.Schedule,
                     ),
                     OnboardingFeaturePoint(
                         titleRes = R.string.onboarding_step1_p2_title,
                         descriptionRes = R.string.onboarding_step1_p2_desc,
-                        icon = Icons.Filled.Layers,
+                        icon = AppIcons.Filled.Layers,
                     ),
                     OnboardingFeaturePoint(
                         titleRes = R.string.onboarding_step1_p3_title,
                         descriptionRes = R.string.onboarding_step1_p3_desc,
-                        icon = Icons.Filled.WifiOff,
+                        icon = AppIcons.Filled.WifiOff,
                     ),
                 ),
             ),
@@ -147,23 +128,23 @@ fun OnboardingDialog(
                 titleRes = R.string.onboarding_step2_title,
                 summaryRes = R.string.onboarding_step2_summary,
                 tipRes = R.string.onboarding_step2_tip,
-                heroIcon = Icons.Filled.TouchApp,
+                heroIcon = AppIcons.Filled.TouchApp,
                 accent = GeminiSapphire,
                 points = listOf(
                     OnboardingFeaturePoint(
                         titleRes = R.string.onboarding_step2_p1_title,
                         descriptionRes = R.string.onboarding_step2_p1_desc,
-                        icon = Icons.Filled.TouchApp,
+                        icon = AppIcons.Filled.TouchApp,
                     ),
                     OnboardingFeaturePoint(
                         titleRes = R.string.onboarding_step2_p2_title,
                         descriptionRes = R.string.onboarding_step2_p2_desc,
-                        icon = Icons.Filled.AddCircleOutline,
+                        icon = AppIcons.Filled.AddCircleOutline,
                     ),
                     OnboardingFeaturePoint(
                         titleRes = R.string.onboarding_step2_p3_title,
                         descriptionRes = R.string.onboarding_step2_p3_desc,
-                        icon = Icons.Filled.Fullscreen,
+                        icon = AppIcons.Filled.Fullscreen,
                     ),
                 ),
             ),
@@ -172,23 +153,23 @@ fun OnboardingDialog(
                 titleRes = R.string.onboarding_step3_title,
                 summaryRes = R.string.onboarding_step3_summary,
                 tipRes = R.string.onboarding_step3_tip,
-                heroIcon = Icons.AutoMirrored.Filled.ShowChart,
+                heroIcon = AppIcons.AutoMirrored.Filled.ShowChart,
                 accent = Color(0xFF0D9488),
                 points = listOf(
                     OnboardingFeaturePoint(
                         titleRes = R.string.onboarding_step3_p1_title,
                         descriptionRes = R.string.onboarding_step3_p1_desc,
-                        icon = Icons.AutoMirrored.Filled.ShowChart,
+                        icon = AppIcons.AutoMirrored.Filled.ShowChart,
                     ),
                     OnboardingFeaturePoint(
                         titleRes = R.string.onboarding_step3_p2_title,
                         descriptionRes = R.string.onboarding_step3_p2_desc,
-                        icon = Icons.Filled.Bolt,
+                        icon = AppIcons.Filled.Bolt,
                     ),
                     OnboardingFeaturePoint(
                         titleRes = R.string.onboarding_step3_p3_title,
                         descriptionRes = R.string.onboarding_step3_p3_desc,
-                        icon = Icons.Filled.DeleteSweep,
+                        icon = AppIcons.Filled.DeleteSweep,
                     ),
                 ),
             ),
@@ -197,23 +178,23 @@ fun OnboardingDialog(
                 titleRes = R.string.onboarding_step4_title,
                 summaryRes = R.string.onboarding_step4_summary,
                 tipRes = R.string.onboarding_step4_tip,
-                heroIcon = Icons.Filled.AutoAwesome,
+                heroIcon = AppIcons.Filled.AutoAwesome,
                 accent = SignalAmber,
                 points = listOf(
                     OnboardingFeaturePoint(
                         titleRes = R.string.onboarding_step4_p1_title,
                         descriptionRes = R.string.onboarding_step4_p1_desc,
-                        icon = Icons.Filled.AutoAwesome,
+                        icon = AppIcons.Filled.AutoAwesome,
                     ),
                     OnboardingFeaturePoint(
                         titleRes = R.string.onboarding_step4_p2_title,
                         descriptionRes = R.string.onboarding_step4_p2_desc,
-                        icon = Icons.AutoMirrored.Filled.CompareArrows,
+                        icon = AppIcons.AutoMirrored.Filled.CompareArrows,
                     ),
                     OnboardingFeaturePoint(
                         titleRes = R.string.onboarding_step4_p3_title,
                         descriptionRes = R.string.onboarding_step4_p3_desc,
-                        icon = Icons.Filled.History,
+                        icon = AppIcons.Filled.History,
                     ),
                 ),
             ),
@@ -222,23 +203,23 @@ fun OnboardingDialog(
                 titleRes = R.string.onboarding_step5_title,
                 summaryRes = R.string.onboarding_step5_summary,
                 tipRes = R.string.onboarding_step5_tip,
-                heroIcon = Icons.Filled.GpsFixed,
+                heroIcon = AppIcons.Filled.GpsFixed,
                 accent = GeminiViolet,
                 points = listOf(
                     OnboardingFeaturePoint(
                         titleRes = R.string.onboarding_step5_p1_title,
                         descriptionRes = R.string.onboarding_step5_p1_desc,
-                        icon = Icons.Filled.GpsFixed,
+                        icon = AppIcons.Filled.GpsFixed,
                     ),
                     OnboardingFeaturePoint(
                         titleRes = R.string.onboarding_step5_p2_title,
                         descriptionRes = R.string.onboarding_step5_p2_desc,
-                        icon = Icons.Filled.NotificationsActive,
+                        icon = AppIcons.Filled.NotificationsActive,
                     ),
                     OnboardingFeaturePoint(
                         titleRes = R.string.onboarding_step5_p3_title,
                         descriptionRes = R.string.onboarding_step5_p3_desc,
-                        icon = Icons.Filled.Bedtime,
+                        icon = AppIcons.Filled.Bedtime,
                     ),
                 ),
             ),
@@ -253,17 +234,17 @@ fun OnboardingDialog(
                     OnboardingFeaturePoint(
                         titleRes = R.string.onboarding_step6_p1_title,
                         descriptionRes = R.string.onboarding_step6_p1_desc,
-                        icon = Icons.Filled.PersonSearch,
+                        icon = AppIcons.Filled.PersonSearch,
                     ),
                     OnboardingFeaturePoint(
                         titleRes = R.string.onboarding_step6_p2_title,
                         descriptionRes = R.string.onboarding_step6_p2_desc,
-                        icon = Icons.Filled.VerifiedUser,
+                        icon = AppIcons.Filled.VerifiedUser,
                     ),
                     OnboardingFeaturePoint(
                         titleRes = R.string.onboarding_step6_p3_title,
                         descriptionRes = R.string.onboarding_step6_p3_desc,
-                        icon = Icons.Filled.Backup,
+                        icon = AppIcons.Filled.Backup,
                     ),
                 ),
             ),
@@ -494,7 +475,7 @@ fun OnboardingDialog(
                                     verticalAlignment = Alignment.Top,
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.Lightbulb,
+                                        imageVector = AppIcons.Filled.Lightbulb,
                                         contentDescription = null,
                                         tint = activeStep.accent,
                                         modifier = Modifier

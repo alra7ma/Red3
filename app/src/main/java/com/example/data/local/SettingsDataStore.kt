@@ -283,11 +283,6 @@ class SettingsDataStore(private val context: Context) {
         }
     }
 
-    suspend fun updateTargetUrl(url: String) {
-        val clean = url.trim().ifEmpty { MonitorTarget.DEFAULT_URL }
-        context.monitorDataStore.edit { it[Keys.TARGET_URL] = clean }
-    }
-
     suspend fun updateIntervalSeconds(seconds: Int) {
         val clamped = seconds.coerceIn(
             com.example.util.IntervalDurationHelper.MIN_INTERVAL_SECONDS,
@@ -505,10 +500,6 @@ class SettingsDataStore(private val context: Context) {
                 notes = obj.optString("notes"),
             )
         }.getOrDefault(CheckoutAutofillProfile())
-    }
-
-    suspend fun setCheckoutProfile(profile: CheckoutAutofillProfile) {
-        saveCheckoutProfileItem(profile, selectAsActive = true)
     }
 
     suspend fun saveCheckoutProfileItem(

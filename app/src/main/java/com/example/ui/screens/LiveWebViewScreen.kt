@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.icons.AppIcons
 import android.annotation.SuppressLint
 import android.net.Uri
 import android.os.Build
@@ -25,12 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Fullscreen
-import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.RestartAlt
-import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -458,7 +454,7 @@ fun LiveWebViewScreen(
                                         modifier = Modifier.height(48.dp),
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Filled.RestartAlt,
+                                            imageVector = AppIcons.Filled.RestartAlt,
                                             contentDescription = null,
                                             modifier = Modifier.size(16.dp),
                                         )
@@ -473,7 +469,7 @@ fun LiveWebViewScreen(
                                         .testTag("webview_fullscreen_button"),
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.Fullscreen,
+                                        imageVector = AppIcons.Filled.Fullscreen,
                                         contentDescription = stringResource(R.string.btn_fullscreen_page),
                                         modifier = Modifier.size(18.dp),
                                     )
@@ -525,7 +521,7 @@ fun LiveWebViewScreen(
                             .testTag("webview_autodetect_button"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.AutoAwesome,
+                            imageVector = AppIcons.Filled.AutoAwesome,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
@@ -553,7 +549,7 @@ fun LiveWebViewScreen(
                             ),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.AutoAwesome,
+                                imageVector = AppIcons.Filled.AutoAwesome,
                                 contentDescription = "تمييز الأرقام المميزة",
                                 modifier = Modifier.size(16.dp),
                             )
@@ -595,7 +591,7 @@ fun LiveWebViewScreen(
                             ),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.TouchApp,
+                                imageVector = AppIcons.Filled.TouchApp,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
@@ -724,7 +720,7 @@ fun LiveWebViewScreen(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.FullscreenExit,
+                        imageVector = AppIcons.Filled.FullscreenExit,
                         contentDescription = stringResource(R.string.btn_exit_fullscreen_page),
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(20.dp),
