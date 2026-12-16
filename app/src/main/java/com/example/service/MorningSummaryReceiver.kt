@@ -9,6 +9,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 class MorningSummaryReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
@@ -21,15 +22,17 @@ class MorningSummaryReceiver : BroadcastReceiver() {
 
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val repo = app.container.repository
-                val prefs = repo.preferencesFlow.first()
-                if (prefs.quietHoursEnabled && prefs.morningSummaryEnabled) {
-                    repo.dispatchMorningSummaryIfDue(force = true)
-                    QuietHoursHelper.syncMorningAlarm(
-                        context = app,
-                        enabled = true,
-                        targetMinutes = prefs.quietEndMinutes,
-                    )
+                withTimeoutOrNull(8_500L) {
+                    val repo = app.container.repository
+                    val prefs = repo.preferencesFlow.first()
+                    if (prefs.quietHoursEnabled && prefs.morningSummaryEnabled) {
+                        repo.dispatchMorningSummaryIfDue(force = true)
+                        QuietHoursHelper.syncMorningAlarm(
+                            context = app,
+                            enabled = true,
+                            targetMinutes = prefs.quietEndMinutes,
+                        )
+                    }
                 }
             } finally {
                 pendingResult.finish()

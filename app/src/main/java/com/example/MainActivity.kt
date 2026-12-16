@@ -2,7 +2,6 @@ package com.example
 
 import com.example.ui.icons.AppIcons
 import android.Manifest
-import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -237,6 +236,7 @@ class MainActivity : ComponentActivity() {
 
     private fun handleShortcutIntent(incoming: Intent?) {
         val action = incoming?.action ?: return
+        val hasToken = InternalLaunchGuard.hasValidInternalToken(incoming)
         when (action) {
             ACTION_SHORTCUT_VIP_RED -> {
                 incoming.action = null
@@ -244,7 +244,7 @@ class MainActivity : ComponentActivity() {
                     url = MonitorTarget.RED_URL,
                     title = "فودافون ريد",
                     preset = MonitorPreset.VODAFONE_RED,
-                    autoStartOnOpen = true,
+                    autoStartOnOpen = hasToken,
                 )
             }
             ACTION_SHORTCUT_VIP_FLEX -> {
@@ -253,7 +253,7 @@ class MainActivity : ComponentActivity() {
                     url = MonitorTarget.FLEX_URL,
                     title = "فودافون فليكس",
                     preset = MonitorPreset.VODAFONE_FLEX,
-                    autoStartOnOpen = true,
+                    autoStartOnOpen = hasToken,
                 )
             }
             ACTION_SHORTCUT_TURBO_CHECKOUT -> {
@@ -271,6 +271,9 @@ class MainActivity : ComponentActivity() {
         incoming.removeExtra(EXTRA_OPEN_VIP_PRESET)
         incoming.removeExtra(EXTRA_AUTO_START_VIP)
         incoming.removeExtra(EXTRA_VIP_TARGET_COUNT)
+        if (!InternalLaunchGuard.hasValidInternalToken(incoming)) {
+            return
+        }
         val preset = runCatching { MonitorPreset.valueOf(presetName) }.getOrNull()
             ?: MonitorPreset.VODAFONE_RED
         val (url, title) = when (preset) {
@@ -351,7 +354,6 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@SuppressLint("BatteryLife")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RedCounterMonitorRoot(
@@ -405,8 +407,8 @@ fun RedCounterMonitorRoot(
 
     if (pendingShortcutTurboActive != null) {
         val launchActiveTurbo by pendingShortcutTurboActive.collectAsStateWithLifecycle()
-        LaunchedEffect(launchActiveTurbo) {
-            if (launchActiveTurbo) {
+        LaunchedEffect(launchActiveTurbo, state.counters) {
+            if (launchActiveTurbo && state.counters.isNotEmpty()) {
                 activeTurboCheckout = TurboCheckoutLaunch(
                     url = state.prefs.effectiveTargetUrl,
                     title = state.prefs.activeCounterName,
@@ -562,13 +564,8 @@ fun RedCounterMonitorRoot(
     }
 
     fun openBatteryExemptionSettings() {
-        val intent = Intent(
-            Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-            Uri.parse("package:${context.packageName}"),
-        )
-        val fallback = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
-        runCatching { context.startActivity(intent) }
-            .onFailure { runCatching { context.startActivity(fallback) } }
+        val settingsIntent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+        runCatching { context.startActivity(settingsIntent) }
     }
 
     fun openUnrestrictedDataSettings() {

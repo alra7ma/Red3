@@ -35,7 +35,7 @@ class WidgetActionReceiver : BroadcastReceiver() {
 
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                withTimeoutOrNull(7_000L) {
+                withTimeoutOrNull(8_500L) {
                     val repo = app.container.repository
                     when (action) {
                         ACTION_CHECK_NOW -> {
@@ -50,7 +50,7 @@ class WidgetActionReceiver : BroadcastReceiver() {
                                 false
                             }
                             if (!triggeredViaService) {
-                                app.runBackgroundWork("RedCounter::WidgetCheck") {
+                                val job = app.runBackgroundWork("RedCounter::WidgetCheck") {
                                     runCatching { repo.performCounterCheck() }
                                     val postPrefs = repo.preferencesFlow.first()
                                     if (postPrefs.isMonitoringEnabled) {
@@ -67,6 +67,7 @@ class WidgetActionReceiver : BroadcastReceiver() {
                                     }
                                     CounterWidgetUpdater.refreshAll(app, isCheckingOverride = false)
                                 }
+                                job.join()
                             }
                         }
 

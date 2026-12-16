@@ -9,6 +9,7 @@ import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.provider.OpenableColumns
+import android.text.format.DateFormat
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -38,6 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -82,6 +84,17 @@ fun SettingsAlertsContent(
     var previewRingtone by remember { mutableStateOf<Ringtone?>(null) }
     var isPreviewPlaying by remember { mutableStateOf(false) }
 
+    LaunchedEffect(isPreviewPlaying, previewRingtone) {
+        val ringtone = previewRingtone
+        while (isPreviewPlaying && ringtone != null) {
+            kotlinx.coroutines.delay(300L)
+            if (runCatching { ringtone.isPlaying }.getOrDefault(false).not()) {
+                isPreviewPlaying = false
+                break
+            }
+        }
+    }
+
     DisposableEffect(Unit) {
         onDispose {
             runCatching { previewRingtone?.stop() }
@@ -117,6 +130,18 @@ fun SettingsAlertsContent(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri: Uri? ->
         if (uri != null) {
+            val previousUriString = prefs.alertToneUri
+            if (previousUriString.isNotBlank() && previousUriString != uri.toString()) {
+                runCatching {
+                    val prevUri = Uri.parse(previousUriString)
+                    if (prevUri.scheme == "content") {
+                        context.contentResolver.releasePersistableUriPermission(
+                            prevUri,
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                        )
+                    }
+                }
+            }
             runCatching {
                 context.contentResolver.takePersistableUriPermission(
                     uri,
@@ -321,7 +346,7 @@ fun SettingsAlertsContent(
                         { _, hour, minute -> onQuietStartMinutesChange(hour * 60 + minute) },
                         prefs.quietStartMinutes / 60,
                         prefs.quietStartMinutes % 60,
-                        false,
+                        DateFormat.is24HourFormat(context),
                     ).show()
                 },
                 modifier = Modifier
@@ -349,7 +374,7 @@ fun SettingsAlertsContent(
                         { _, hour, minute -> onQuietEndMinutesChange(hour * 60 + minute) },
                         prefs.quietEndMinutes / 60,
                         prefs.quietEndMinutes % 60,
-                        false,
+                        DateFormat.is24HourFormat(context),
                     ).show()
                 },
                 modifier = Modifier

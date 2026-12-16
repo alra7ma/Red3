@@ -218,6 +218,9 @@ object VodafoneCounterScript {
 
             // 3. Smart Live Clock & Dynamic Changing Counter Detector (e.g. population clocks, live tickers)
             window.__vfLiveSnapshots = window.__vfLiveSnapshots || {};
+            if (Object.keys(window.__vfLiveSnapshots).length > 500) {
+                window.__vfLiveSnapshots = {};
+            }
             window.__vfLivePollCount = (window.__vfLivePollCount || 0) + 1;
 
             var clockSelector = "span, div, p, h1, h2, h3, h4, strong, b, td, [id*='clock'], [id*='count'], [id*='pop'], [class*='clock'], [class*='count'], [class*='pop'], [class*='ticker'], [class*='live'], [class*='odo'], [class*='metric'], [class*='stat'], [class*='num']";

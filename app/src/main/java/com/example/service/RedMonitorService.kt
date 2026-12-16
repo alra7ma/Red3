@@ -1,6 +1,5 @@
 package com.example.service
 
-import android.annotation.SuppressLint
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.app.Service
@@ -40,6 +39,10 @@ class RedMonitorService : Service() {
         const val ACTION_SYNC_NOTIFICATION = "com.example.action.SYNC_NOTIFICATION"
         private const val EXTRA_USE_FOREGROUND = "extra_use_foreground"
         private const val WATCHDOG_REQUEST_CODE = 404
+        private const val CYCLE_LOCK_TIMEOUT_MS = 65_000L
+
+        @Volatile
+        private var intentionalStopRequested: Boolean = false
 
         fun hasActiveNetwork(context: Context): Boolean {
             val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
@@ -54,6 +57,7 @@ class RedMonitorService : Service() {
         }
 
         fun start(context: Context, showPersistentNotification: Boolean = true): Boolean {
+            intentionalStopRequested = false
             val intent = Intent(context, RedMonitorService::class.java).apply {
                 action = ACTION_START
                 putExtra(EXTRA_USE_FOREGROUND, showPersistentNotification)
@@ -69,6 +73,7 @@ class RedMonitorService : Service() {
         }
 
         fun syncNotificationMode(context: Context, showPersistentNotification: Boolean): Boolean {
+            intentionalStopRequested = false
             val intent = Intent(context, RedMonitorService::class.java).apply {
                 action = ACTION_SYNC_NOTIFICATION
                 putExtra(EXTRA_USE_FOREGROUND, showPersistentNotification)
@@ -84,13 +89,15 @@ class RedMonitorService : Service() {
         }
 
         fun stop(context: Context) {
-            val intent = Intent(context, RedMonitorService::class.java).apply {
-                action = ACTION_STOP
+            intentionalStopRequested = true
+            cancelWatchdog(context.applicationContext)
+            runCatching {
+                context.stopService(Intent(context, RedMonitorService::class.java))
             }
-            runCatching { context.startService(intent) }
         }
 
         fun triggerImmediateCheck(context: Context, showPersistentNotification: Boolean = true): Boolean {
+            intentionalStopRequested = false
             val intent = Intent(context, RedMonitorService::class.java).apply {
                 action = ACTION_CHECK_NOW
                 putExtra(EXTRA_USE_FOREGROUND, showPersistentNotification)
@@ -157,6 +164,9 @@ class RedMonitorService : Service() {
     @Volatile
     private var isPausedForNoInternet: Boolean = false
 
+    @Volatile
+    private var latestStartId: Int = 0
+
     private val networkAvailableFlow = MutableStateFlow(true)
 
     private var wakeLock: PowerManager.WakeLock? = null
@@ -177,6 +187,7 @@ class RedMonitorService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        latestStartId = startId
         val startedAsForeground = intent?.getBooleanExtra(EXTRA_USE_FOREGROUND, false) == true
         when (intent?.action) {
             ACTION_STOP -> {
@@ -184,6 +195,7 @@ class RedMonitorService : Service() {
                 return START_NOT_STICKY
             }
             ACTION_SYNC_NOTIFICATION -> {
+                intentionalStopRequested = false
                 keepRunning = true
                 val online = hasActiveNetwork(this)
                 networkAvailableFlow.value = online
@@ -192,7 +204,7 @@ class RedMonitorService : Service() {
                 if (startedAsForeground) {
                     ensureForegroundStarted(isPausedNoInternet = !online)
                 }
-                if (online) acquireLocks() else releaseLocks()
+                if (!online) releaseLocks()
                 serviceScope.launch {
                     val prefs = repository.preferencesFlow.first()
                     val effectiveInterval = repository.getEffectiveActiveIntervalSeconds()
@@ -215,6 +227,7 @@ class RedMonitorService : Service() {
                 }
             }
             ACTION_CHECK_NOW -> {
+                intentionalStopRequested = false
                 keepRunning = true
                 val online = hasActiveNetwork(this)
                 networkAvailableFlow.value = online
@@ -233,7 +246,6 @@ class RedMonitorService : Service() {
                 if (startedAsForeground) {
                     ensureForegroundStarted(isPausedNoInternet = false)
                 }
-                acquireLocks()
                 if (monitorLoopJob?.isActive == true) {
                     serviceScope.launch {
                         runSingleCycleSafely(respectPerCounterIntervals = false)
@@ -248,6 +260,7 @@ class RedMonitorService : Service() {
             }
             else -> {
                 // Covers ACTION_START and null intent when OS restarts START_STICKY service
+                intentionalStopRequested = false
                 keepRunning = true
                 val online = hasActiveNetwork(this)
                 networkAvailableFlow.value = online
@@ -255,7 +268,7 @@ class RedMonitorService : Service() {
                 if (startedAsForeground) {
                     ensureForegroundStarted(isPausedNoInternet = !online)
                 }
-                if (online) acquireLocks() else releaseLocks()
+                if (!online) releaseLocks()
                 startMonitoringLoop()
             }
         }
@@ -323,7 +336,6 @@ class RedMonitorService : Service() {
             } else if (isPausedForNoInternet) {
                 isPausedForNoInternet = false
                 repository.setPausedNoInternet(false)
-                acquireLocks()
                 // Restart loop so monitoring resumes immediately without waiting for any leftover sleep
                 monitorLoopJob?.cancel()
                 monitorLoopJob = null
@@ -363,8 +375,7 @@ class RedMonitorService : Service() {
         }
     }
 
-    @SuppressLint("WakelockTimeout")
-    private fun acquireLocks() {
+    private fun acquireLocks(timeoutMs: Long = CYCLE_LOCK_TIMEOUT_MS) {
         runCatching {
             if (wakeLock == null) {
                 val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
@@ -373,9 +384,7 @@ class RedMonitorService : Service() {
                     "RedCounter::MonitorWakeLock",
                 ).apply { setReferenceCounted(false) }
             }
-            if (wakeLock?.isHeld == false) {
-                wakeLock?.acquire()
-            }
+            wakeLock?.acquire(timeoutMs)
         }
         runCatching {
             if (wifiLock == null) {
@@ -438,7 +447,6 @@ class RedMonitorService : Service() {
                     repository.setPausedNoInternet(false)
                 }
 
-                acquireLocks()
                 runSingleCycleSafely(respectPerCounterIntervals = true)
 
                 if (isPausedForNoInternet || !hasActiveNetwork(this@RedMonitorService)) {
@@ -458,6 +466,7 @@ class RedMonitorService : Service() {
     }
 
     private suspend fun runSingleCycleSafely(respectPerCounterIntervals: Boolean = false) {
+        acquireLocks(CYCLE_LOCK_TIMEOUT_MS)
         try {
             if (!hasActiveNetwork(this)) {
                 enterOfflinePauseState()
@@ -507,10 +516,13 @@ class RedMonitorService : Service() {
             if (!hasActiveNetwork(this)) {
                 runCatching { enterOfflinePauseState() }
             }
+        } finally {
+            releaseLocks()
         }
     }
 
     private fun stopMonitoring() {
+        intentionalStopRequested = true
         keepRunning = false
         isPausedForNoInternet = false
         cancelWatchdog(applicationContext)
@@ -525,16 +537,21 @@ class RedMonitorService : Service() {
                 repository.setServiceRunning(false)
             }
             stopForeground(STOP_FOREGROUND_REMOVE)
-            stopSelf()
+            notificationHelper.cancelServiceStatusNotification()
+            val id = latestStartId
+            if (id > 0) stopSelf(id) else stopSelf()
         }
     }
 
     override fun onDestroy() {
-        val restartNeeded = keepRunning
+        val restartNeeded = keepRunning && !intentionalStopRequested
+        keepRunning = false
         monitorLoopJob?.cancel()
         unregisterNetworkRecoveryCallback()
         releaseLocks()
+        repository.setPausedNoInternet(false)
         repository.setServiceRunning(false)
+        notificationHelper.cancelServiceStatusNotification()
         serviceScope.cancel()
         if (restartNeeded) {
             scheduleWatchdog(applicationContext, 1_500L)

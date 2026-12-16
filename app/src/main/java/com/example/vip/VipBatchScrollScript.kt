@@ -396,7 +396,7 @@ object VipBatchScrollScript {
 
             function clickLoadMoreIfPresent() {
                 if (hasActiveNetworkOrLoader()) return false;
-                var btns = document.querySelectorAll('button, a[role="button"]');
+                var btns = document.querySelectorAll('vf-lines-pool button, vf-lines-pool a[role="button"], main button, main a[role="button"], [class*="list"] button, [class*="list"] a[role="button"]');
                 for (var i = 0; i < btns.length; i++) {
                     var b = btns[i];
                     if (b.disabled || b.offsetParent === null) continue;
@@ -595,10 +595,7 @@ object VipBatchScrollScript {
                 }
             }
 
-            var finishedEmitted = false;
-            function finishOnce(reason) {
-                if (finishedEmitted) return;
-                finishedEmitted = true;
+            function cleanupSession() {
                 if (mutationScanTimer !== null) {
                     clearTimeout(mutationScanTimer);
                     mutationScanTimer = null;
@@ -613,9 +610,16 @@ object VipBatchScrollScript {
                     window.__vipUnhookNetwork();
                 }
                 var fastStyleNode = document.getElementById('__vip_fast_scroll_style');
-                if (fastStyleNode && isLiteMode) {
+                if (fastStyleNode) {
                     try { fastStyleNode.remove(); } catch (e) {}
                 }
+            }
+
+            var finishedEmitted = false;
+            function finishOnce(reason) {
+                if (finishedEmitted) return;
+                finishedEmitted = true;
+                cleanupSession();
                 collectParagraphs(true);
                 var htmlChunks = Array.from(collectedChunks.values()).join('\n');
                 if (bridge && bridge.onFinished) {
@@ -717,16 +721,7 @@ object VipBatchScrollScript {
 
                     finishOnce(buildSuccessOrStopReason(window.__vipStopRequested));
                 } catch (err) {
-                    if (mutationScanTimer !== null) {
-                        clearTimeout(mutationScanTimer);
-                        mutationScanTimer = null;
-                    }
-                    if (observer) {
-                        try { observer.disconnect(); } catch (e) {}
-                    }
-                    window.__vipSetTargetCount = null;
-                    window.__vipForceStopNow = null;
-                    window.__vipBatchRunning = false;
+                    cleanupSession();
                     if (!finishedEmitted && bridge && bridge.onError) {
                         bridge.onError(String(err));
                     }

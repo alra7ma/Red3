@@ -31,7 +31,7 @@ import kotlinx.coroutines.flow.map
 import org.json.JSONArray
 import org.json.JSONObject
 
-private val Context.monitorDataStore: DataStore<Preferences> by
+internal val Context.monitorDataStore: DataStore<Preferences> by
     preferencesDataStore(name = "red_monitor_prefs")
 
 class SettingsDataStore(private val context: Context) {
@@ -453,9 +453,24 @@ class SettingsDataStore(private val context: Context) {
             put("primaryTapAction", config.primaryTapAction.name)
         }.toString()
 
+    fun isCheckoutProfilesDecryptionFailed(prefs: Preferences): Boolean {
+        val rawStored = prefs[Keys.CHECKOUT_PROFILES_JSON].orEmpty()
+        if (rawStored.isNotBlank()) {
+            return SecurePrefsCrypto.decryptDetailed(rawStored) is SecurePrefsCrypto.DecryptResult.Failure
+        }
+        val legacyStored = prefs[Keys.CHECKOUT_PROFILE_JSON].orEmpty()
+        return legacyStored.isNotBlank() &&
+            SecurePrefsCrypto.decryptDetailed(legacyStored) is SecurePrefsCrypto.DecryptResult.Failure
+    }
+
     fun readCheckoutProfiles(prefs: Preferences): List<CheckoutAutofillProfile> {
         val rawStored = prefs[Keys.CHECKOUT_PROFILES_JSON].orEmpty()
-        val rawArr = SecurePrefsCrypto.decrypt(rawStored)
+        val rawArr = when (val res = SecurePrefsCrypto.decryptDetailed(rawStored)) {
+            is SecurePrefsCrypto.DecryptResult.Success -> res.text
+            is SecurePrefsCrypto.DecryptResult.LegacyPlaintext -> res.text
+            SecurePrefsCrypto.DecryptResult.Empty -> ""
+            SecurePrefsCrypto.DecryptResult.Failure -> return listOf(CheckoutAutofillProfile())
+        }
         if (rawArr.isNotBlank()) {
             val parsed = runCatching {
                 val arr = JSONArray(rawArr)
@@ -486,7 +501,11 @@ class SettingsDataStore(private val context: Context) {
 
     fun readCheckoutProfile(prefs: Preferences): CheckoutAutofillProfile {
         val rawStored = prefs[Keys.CHECKOUT_PROFILE_JSON].orEmpty()
-        val raw = SecurePrefsCrypto.decrypt(rawStored)
+        val raw = when (val res = SecurePrefsCrypto.decryptDetailed(rawStored)) {
+            is SecurePrefsCrypto.DecryptResult.Success -> res.text
+            is SecurePrefsCrypto.DecryptResult.LegacyPlaintext -> res.text
+            SecurePrefsCrypto.DecryptResult.Empty, SecurePrefsCrypto.DecryptResult.Failure -> ""
+        }
         if (raw.isBlank()) return CheckoutAutofillProfile()
         return runCatching {
             val obj = JSONObject(raw)
@@ -518,6 +537,9 @@ class SettingsDataStore(private val context: Context) {
             notes = profile.notes.trim(),
         )
         context.monitorDataStore.edit { prefs ->
+            if (isCheckoutProfilesDecryptionFailed(prefs)) {
+                throw IllegalStateException("Unable to decrypt existing checkout profiles")
+            }
             val list = readCheckoutProfiles(prefs).toMutableList()
             val idx = list.indexOfFirst { it.id == cleanProfile.id }
             if (idx >= 0) {
@@ -536,6 +558,9 @@ class SettingsDataStore(private val context: Context) {
 
     suspend fun deleteCheckoutProfileItem(profileId: String) {
         context.monitorDataStore.edit { prefs ->
+            if (isCheckoutProfilesDecryptionFailed(prefs)) {
+                throw IllegalStateException("Unable to decrypt existing checkout profiles")
+            }
             val current = readCheckoutProfiles(prefs).filterNot { it.id == profileId }
             val next = current.ifEmpty { listOf(CheckoutAutofillProfile()) }
             prefs[Keys.CHECKOUT_PROFILES_JSON] =
@@ -989,9 +1014,9 @@ class SettingsDataStore(private val context: Context) {
         prefs.remove(longStatKey(counterKey, "last_changed_ms"))
         prefs.remove(longStatKey(counterKey, "last_alert_ms"))
         prefs.remove(stringStatKey(counterKey, "last_error"))
-        prefs[intStatKey(counterKey, "total_checks")] = 0
-        prefs[intStatKey(counterKey, "increase_alerts")] = 0
-        prefs[intStatKey(counterKey, "decrease_events")] = 0
+        prefs.remove(intStatKey(counterKey, "total_checks"))
+        prefs.remove(intStatKey(counterKey, "increase_alerts"))
+        prefs.remove(intStatKey(counterKey, "decrease_events"))
         prefs.remove(intStatKey(counterKey, "min_observed"))
         prefs.remove(intStatKey(counterKey, "max_observed"))
 

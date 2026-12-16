@@ -341,7 +341,7 @@ fun SettingsAppearanceSystemContent(
         onClick = onReplayOnboarding,
         modifier = Modifier
             .fillMaxWidth()
-            .height(46.dp)
+            .height(48.dp)
             .testTag("replay_onboarding_button"),
     ) {
         Icon(imageVector = AppIcons.AutoMirrored.Filled.HelpOutline, contentDescription = null, modifier = Modifier.size(18.dp))

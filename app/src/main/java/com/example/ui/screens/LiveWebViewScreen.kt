@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import com.example.ui.icons.AppIcons
 import android.annotation.SuppressLint
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
 import android.view.ViewGroup
@@ -78,10 +79,12 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 private class PickerJsBridge(
+    private val isTrustedOrigin: () -> Boolean,
     private val onPicked: (selector: String, text: String) -> Unit,
 ) {
     @JavascriptInterface
     fun onElementPicked(selector: String, text: String) {
+        if (!isTrustedOrigin()) return
         onPicked(selector, text)
     }
 }
@@ -114,11 +117,26 @@ fun LiveWebViewScreen(
     var lastSyncAtMs by remember { mutableStateOf(0L) }
     var webViewGeneration by remember { mutableIntStateOf(0) }
     var webViewAlive by remember(webViewGeneration) { mutableStateOf(true) }
+    var currentPageTrusted by remember(targetUrl, webViewGeneration) { mutableStateOf(false) }
     var vipHighlightEnabled by remember { mutableStateOf(false) }
     var highlightedVipCount by remember { mutableIntStateOf(0) }
 
+    val expectedHost = remember(targetUrl) {
+        runCatching { Uri.parse(targetUrl).host?.lowercase() }.getOrNull()
+    }
+
+    fun isTrustedTargetPageUrl(url: String?): Boolean {
+        if (url.isNullOrBlank()) return false
+        val parsed = runCatching { Uri.parse(url) }.getOrNull() ?: return false
+        val schemeOk = parsed.scheme?.equals("https", ignoreCase = true) == true
+        val host = parsed.host?.lowercase()
+        val hostOk = !expectedHost.isNullOrBlank() && host == expectedHost
+        return schemeOk && hostOk
+    }
+
     LaunchedEffect(monitorPreset, targetUrl) {
         isLoading = true
+        currentPageTrusted = false
         pickerMode = false
         vipHighlightEnabled = false
         highlightedVipCount = 0
@@ -169,11 +187,13 @@ fun LiveWebViewScreen(
         forceSyncReading: Boolean = false,
         highlightElement: Boolean = true,
     ) {
-        if (!webViewAlive) return
+        if (!webViewAlive || !currentPageTrusted) return
         val js = VodafoneCounterScript.buildExtractCounterJs(activeSelector)
         runCatching {
             webView.evaluateJavascript(js) { rawResult ->
-                if (!webViewAlive || rawResult == null || rawResult == "null") return@evaluateJavascript
+                if (!webViewAlive || !currentPageTrusted || rawResult == null || rawResult == "null") {
+                    return@evaluateJavascript
+                }
                 try {
                     val unquoted = JSONObject("{\"v\":$rawResult}").getString("v")
                     val json = JSONObject(unquoted)
@@ -221,7 +241,7 @@ fun LiveWebViewScreen(
     }
 
     fun runVipPageHighlighter(enable: Boolean) {
-        if (!webViewAlive) return
+        if (!webViewAlive || !currentPageTrusted) return
         if (!enable) {
             highlightedVipCount = 0
             runCatching {
@@ -231,7 +251,9 @@ fun LiveWebViewScreen(
         }
         runCatching {
             webView.evaluateJavascript(VodafoneCounterScript.buildCollectParagraphsForVipJs()) { rawJson ->
-                if (!webViewAlive || rawJson == null || rawJson == "null") return@evaluateJavascript
+                if (!webViewAlive || !currentPageTrusted || rawJson == null || rawJson == "null") {
+                    return@evaluateJavascript
+                }
                 scope.launch {
                     val payload = withContext(Dispatchers.Default) {
                         runCatching {
@@ -292,12 +314,15 @@ fun LiveWebViewScreen(
 
     DisposableEffect(webView, targetUrl) {
         webViewAlive = true
+        currentPageTrusted = false
         containerLayout.removeAllViews()
         containerLayout.addView(webView)
 
-        val bridge = PickerJsBridge { selector, text ->
+        val bridge = PickerJsBridge(
+            isTrustedOrigin = { webViewAlive && currentPageTrusted },
+        ) { selector, text ->
             webView.post {
-                if (!webViewAlive) return@post
+                if (!webViewAlive || !currentPageTrusted) return@post
                 pickerMode = false
                 runCatching {
                     webView.evaluateJavascript(VodafoneCounterScript.buildPickerModeJs(false), null)
@@ -309,7 +334,7 @@ fun LiveWebViewScreen(
             }
         }
         var pollJob: Job? = null
-        val pageHost = runCatching { Uri.parse(targetUrl).host?.lowercase() }.getOrNull()
+        val pageHost = expectedHost
         webView.onResume()
         webView.addJavascriptInterface(bridge, "AndroidCounterBridge")
         webView.webViewClient = object : WebViewClient() {
@@ -333,9 +358,21 @@ fun LiveWebViewScreen(
                 return super.shouldInterceptRequest(view, request)
             }
 
+            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                if (!webViewAlive) return
+                currentPageTrusted = isTrustedTargetPageUrl(url)
+            }
+
             override fun onPageFinished(view: WebView?, url: String?) {
                 if (!webViewAlive) return
                 isLoading = false
+                val trusted = isTrustedTargetPageUrl(url)
+                currentPageTrusted = trusted
+                if (!trusted) {
+                    pollJob?.cancel()
+                    pickerMode = false
+                    return
+                }
                 if (isCustomMode && autoEnablePickerOnLoad) {
                     pickerMode = true
                     runCatching {
@@ -349,10 +386,10 @@ fun LiveWebViewScreen(
                 pollJob?.cancel()
                 pollJob = scope.launch {
                     var ticks = 0
-                    while (webViewAlive) {
+                    while (webViewAlive && currentPageTrusted) {
                         delay(1500L)
                         ticks += 1
-                        if (!webViewAlive || pickerMode || isLoading) continue
+                        if (!webViewAlive || !currentPageTrusted || pickerMode || isLoading) continue
                         if (vipHighlightEnabled) {
                             runVipPageHighlighter(true)
                         }
@@ -375,6 +412,7 @@ fun LiveWebViewScreen(
                 detail: RenderProcessGoneDetail?,
             ): Boolean {
                 webViewAlive = false
+                currentPageTrusted = false
                 pollJob?.cancel()
                 pollJob = null
                 isLoading = false
@@ -391,6 +429,7 @@ fun LiveWebViewScreen(
 
         onDispose {
             webViewAlive = false
+            currentPageTrusted = false
             pollJob?.cancel()
             pollJob = null
             containerLayout.removeAllViews()
@@ -571,7 +610,7 @@ fun LiveWebViewScreen(
                     if (isCustomMode) {
                         Button(
                             onClick = {
-                                if (!webViewAlive) return@Button
+                                if (!webViewAlive || !currentPageTrusted) return@Button
                                 val next = !pickerMode
                                 pickerMode = next
                                 runCatching {

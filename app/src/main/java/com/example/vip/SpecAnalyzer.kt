@@ -406,10 +406,11 @@ object SpecAnalyzer {
         fun dfs(pos: Int, depth: Int) {
             val remainingChars = 11 - pos
             if (remainingChars == 0) {
+                val units = List(depth) { idx -> path[idx] ?: return }
                 when (depth) {
-                    3 -> p3.add(ReferencePartition(3, listOf(path[0]!!, path[1]!!, path[2]!!)))
-                    4 -> p4.add(ReferencePartition(4, listOf(path[0]!!, path[1]!!, path[2]!!, path[3]!!)))
-                    5 -> p5.add(ReferencePartition(5, listOf(path[0]!!, path[1]!!, path[2]!!, path[3]!!, path[4]!!)))
+                    3 -> p3.add(ReferencePartition(3, units))
+                    4 -> p4.add(ReferencePartition(4, units))
+                    5 -> p5.add(ReferencePartition(5, units))
                 }
                 return
             }

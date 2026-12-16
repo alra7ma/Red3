@@ -58,8 +58,41 @@ class SecurityHardeningJvmTest {
     fun `secure prefs crypto safely handles blanks legacy json and corrupted ciphertext`() {
         assertEquals("", SecurePrefsCrypto.encrypt(""))
         assertEquals("", SecurePrefsCrypto.decrypt(""))
+        assertEquals(SecurePrefsCrypto.DecryptResult.Empty, SecurePrefsCrypto.decryptDetailed(""))
+        assertEquals(SecurePrefsCrypto.DecryptResult.Empty, SecurePrefsCrypto.decryptDetailed("   "))
+
         val legacyJson = """[{"id":"default","fullName":"Ali"}]"""
         assertEquals(legacyJson, SecurePrefsCrypto.decrypt(legacyJson))
+        assertEquals(
+            SecurePrefsCrypto.DecryptResult.LegacyPlaintext(legacyJson),
+            SecurePrefsCrypto.decryptDetailed(legacyJson),
+        )
+
         assertEquals("", SecurePrefsCrypto.decrypt("enc_gcm_v1:not_valid_base64!!!"))
+        assertEquals(
+            SecurePrefsCrypto.DecryptResult.Failure,
+            SecurePrefsCrypto.decryptDetailed("enc_gcm_v1:not_valid_base64!!!"),
+        )
+        assertEquals(
+            SecurePrefsCrypto.DecryptResult.Failure,
+            SecurePrefsCrypto.decryptDetailed("enc_gcm_v1:AAAA"),
+        )
+    }
+
+    @Test
+    fun `auto next checkout step blocks final order confirmation keywords`() {
+        val script = TurboCheckoutJsHelper.buildClickNextCheckoutStepJs()
+        val blockedSection = script.substringAfter("var blockedKeywords = [").substringBefore("];")
+        assertTrue(blockedSection.contains("'تأكيد الحجز'"))
+        assertTrue(blockedSection.contains("'تأكيد الطلب'"))
+        assertTrue(blockedSection.contains("'تأكيد'"))
+        assertTrue(blockedSection.contains("'confirm order'"))
+        assertTrue(blockedSection.contains("'confirm booking'"))
+        assertTrue(blockedSection.contains("'place order'"))
+        assertTrue(blockedSection.contains("'submit'"))
+
+        val mediumSection = script.substringAfter("var mediumKeywords = [").substringBefore("];")
+        assertFalse(mediumSection.contains("'تأكيد'"))
+        assertFalse(mediumSection.contains("'confirm'"))
     }
 }

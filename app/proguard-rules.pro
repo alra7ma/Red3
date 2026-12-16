@@ -5,9 +5,8 @@
 # For more details, see
 #   http://developer.android.com/guide/developing/tools/proguard.html
 
-# Preserve WebView JavaScript interfaces and debug line numbers in R8 release builds
--keepattributes JavascriptInterface,SourceFile,LineNumberTable,Signature,*Annotation*,InnerClasses,EnclosingMethod
--renamesourcefileattribute SourceFile
+# Preserve WebView JavaScript interfaces and required reflection metadata in R8 release builds
+-keepattributes JavascriptInterface,Signature,*Annotation*,InnerClasses,EnclosingMethod
 
 -keepclassmembers class * {
     @android.webkit.JavascriptInterface <methods>;
@@ -21,4 +20,10 @@
 
 -keep class * extends androidx.room.RoomDatabase
 -keep @androidx.room.Entity class *
--dontwarn org.robolectric.**
+
+-assumenosideeffects class android.util.Log {
+    public static boolean isLoggable(java.lang.String, int);
+    public static int v(...);
+    public static int d(...);
+    public static int i(...);
+}

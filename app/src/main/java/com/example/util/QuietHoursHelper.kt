@@ -15,6 +15,10 @@ object QuietHoursHelper {
 
     private const val MORNING_ALARM_REQUEST_CODE = 800
 
+    private val dateKeyFormat = ThreadLocal.withInitial {
+        SimpleDateFormat("yyyy-MM-dd", Locale.US)
+    }
+
     fun isWithinQuietHours(
         nowMs: Long = System.currentTimeMillis(),
         startMinutes: Int,
@@ -69,7 +73,7 @@ object QuietHoursHelper {
     }
 
     fun todayDateKey(nowMs: Long = System.currentTimeMillis()): String =
-        SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(nowMs))
+        dateKeyFormat.get()?.format(Date(nowMs)).orEmpty()
 
     fun formatMinutes12h(totalMinutes: Int): String {
         val hour24 = ((totalMinutes / 60) % 24 + 24) % 24

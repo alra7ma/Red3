@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Typeface
@@ -16,15 +17,19 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.app.NotificationCompat
 import com.example.MainActivity
+import com.example.R
 import com.example.RedCounterApp
 import com.example.model.FloatingOverlayConfig
 import com.example.model.FloatingTapAction
 import com.example.model.MonitorPreset
 import com.example.model.MonitorTarget
+import com.example.notifications.NotificationHelper
 import com.example.util.CountFormatter
 import com.example.util.InternalLaunchGuard.attachInternalToken
 import kotlinx.coroutines.CoroutineScope
@@ -39,13 +44,20 @@ import kotlin.math.abs
 class FloatingCounterOverlayService : Service() {
 
     companion object {
+        private const val OVERLAY_NOTIFICATION_ID = 1002
+
         fun canDrawOverlays(context: Context): Boolean =
             Settings.canDrawOverlays(context)
 
         fun startIfPermitted(context: Context) {
             if (!canDrawOverlays(context)) return
+            val intent = Intent(context, FloatingCounterOverlayService::class.java)
             runCatching {
-                context.startService(Intent(context, FloatingCounterOverlayService::class.java))
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    context.startForegroundService(intent)
+                } else {
+                    context.startService(intent)
+                }
             }
         }
 
@@ -77,7 +89,7 @@ class FloatingCounterOverlayService : Service() {
     private var closeBtnView: TextView? = null
 
     @Volatile
-    private var currentPreset: MonitorPreset = MonitorPreset.VODAFONE_RED
+    private var currentPreset: MonitorPreset? = MonitorPreset.VODAFONE_RED
 
     @Volatile
     private var currentKnownCount: Long? = null
@@ -94,9 +106,33 @@ class FloatingCounterOverlayService : Service() {
     @Volatile
     private var currentIsMonitoringRunning: Boolean = false
 
+    private fun ensureForegroundOverlayNotification() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val app = application as? RedCounterApp
+        app?.container?.notificationHelper?.createChannels()
+        val notif = NotificationCompat.Builder(this, NotificationHelper.CHANNEL_STATUS_ID)
+            .setSmallIcon(android.R.drawable.ic_popup_sync)
+            .setContentTitle(getString(R.string.app_name))
+            .setContentText("العداد العائم نشط على الشاشة")
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .build()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            startForeground(
+                OVERLAY_NOTIFICATION_ID,
+                notif,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
+            )
+        } else {
+            startForeground(OVERLAY_NOTIFICATION_ID, notif)
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
+        ensureForegroundOverlayNotification()
         if (!canDrawOverlays(this)) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return
         }
@@ -106,8 +142,10 @@ class FloatingCounterOverlayService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        ensureForegroundOverlayNotification()
         if (!canDrawOverlays(this)) {
-            stopSelf()
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf(startId)
             return START_NOT_STICKY
         }
         if (rootView == null) {
@@ -256,7 +294,7 @@ class FloatingCounterOverlayService : Service() {
         }
         container.addView(
             monitorToggleBtn,
-            LinearLayout.LayoutParams(dp(36), dp(36)).apply {
+            LinearLayout.LayoutParams(dp(48), dp(48)).apply {
                 marginEnd = dp(6)
             },
         )
@@ -268,10 +306,11 @@ class FloatingCounterOverlayService : Service() {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            setPadding(dp(11), 0, dp(11), 0)
+            minWidth = dp(48)
+            setPadding(dp(12), 0, dp(12), 0)
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(18).toFloat()
+                cornerRadius = dp(24).toFloat()
                 setColor(Color.parseColor("#2563EB"))
             }
             contentDescription = "فرز الأرقام المميزة"
@@ -281,7 +320,7 @@ class FloatingCounterOverlayService : Service() {
             vipBtn,
             LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
-                dp(36),
+                dp(48),
             ).apply {
                 marginEnd = dp(6)
             },
@@ -294,10 +333,11 @@ class FloatingCounterOverlayService : Service() {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            setPadding(dp(11), 0, dp(11), 0)
+            minWidth = dp(48)
+            setPadding(dp(12), 0, dp(12), 0)
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(18).toFloat()
+                cornerRadius = dp(24).toFloat()
                 setColor(Color.parseColor("#7C3AED"))
             }
             contentDescription = "فتح الحجز السريع"
@@ -308,7 +348,7 @@ class FloatingCounterOverlayService : Service() {
             turboBtn,
             LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
-                dp(36),
+                dp(48),
             ).apply {
                 marginEnd = dp(6)
             },
@@ -329,7 +369,7 @@ class FloatingCounterOverlayService : Service() {
         }
         container.addView(
             refreshBtn,
-            LinearLayout.LayoutParams(dp(36), dp(36)).apply {
+            LinearLayout.LayoutParams(dp(48), dp(48)).apply {
                 marginEnd = dp(6)
             },
         )
@@ -348,7 +388,7 @@ class FloatingCounterOverlayService : Service() {
             contentDescription = "إغلاق العداد العائم"
             setOnClickListener { dismissOverlayFromBubble() }
         }
-        container.addView(closeBtn, LinearLayout.LayoutParams(dp(34), dp(34)))
+        container.addView(closeBtn, LinearLayout.LayoutParams(dp(48), dp(48)))
         closeBtnView = closeBtn
 
         val windowType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -370,6 +410,7 @@ class FloatingCounterOverlayService : Service() {
             y = dp(120)
         }
 
+        val touchSlop = ViewConfiguration.get(this).scaledTouchSlop
         var initialX = 0
         var initialY = 0
         var initialTouchX = 0f
@@ -389,7 +430,7 @@ class FloatingCounterOverlayService : Service() {
                 MotionEvent.ACTION_MOVE -> {
                     val dx = (event.rawX - initialTouchX).toInt()
                     val dy = (event.rawY - initialTouchY).toInt()
-                    if (abs(dx) > 10 || abs(dy) > 10) moved = true
+                    if (abs(dx) > touchSlop || abs(dy) > touchSlop) moved = true
                     val dm = resources.displayMetrics
                     val maxX = (dm.widthPixels - container.width.coerceAtLeast(dp(64))).coerceAtLeast(0)
                     val maxY = (dm.heightPixels - container.height.coerceAtLeast(dp(48))).coerceAtLeast(0)
@@ -438,10 +479,10 @@ class FloatingCounterOverlayService : Service() {
                     ?: counters.firstOrNull { it.key == prefs.activeCounterKey }
 
                 val resolvedPreset = displayCounter?.preset ?: prefs.monitorPreset
-                currentPreset = if (resolvedPreset == MonitorPreset.VODAFONE_FLEX) {
-                    MonitorPreset.VODAFONE_FLEX
-                } else {
-                    MonitorPreset.VODAFONE_RED
+                currentPreset = when (resolvedPreset) {
+                    MonitorPreset.VODAFONE_FLEX -> MonitorPreset.VODAFONE_FLEX
+                    MonitorPreset.VODAFONE_RED -> MonitorPreset.VODAFONE_RED
+                    MonitorPreset.CUSTOM -> null
                 }
                 currentTargetUrl = displayCounter?.url ?: prefs.effectiveTargetUrl
                 val shortLabel = displayCounter?.shortTitle ?: prefs.activeCounterName
@@ -505,7 +546,8 @@ class FloatingCounterOverlayService : Service() {
                 val showTextColumn = config.showCounterName || config.showCountValue || shouldShowDelta
                 textColumnView?.visibility = if (showTextColumn) View.VISIBLE else View.GONE
 
-                vipBtnView?.visibility = if (config.showVipButton) View.VISIBLE else View.GONE
+                val showVipForCounter = config.showVipButton && currentPreset != null
+                vipBtnView?.visibility = if (showVipForCounter) View.VISIBLE else View.GONE
                 refreshBtnView?.visibility = if (config.showRefreshButton) View.VISIBLE else View.GONE
                 turboBtnView?.visibility = if (config.showTurboCheckoutButton) View.VISIBLE else View.GONE
                 closeBtnView?.visibility = if (config.showCloseButton) View.VISIBLE else View.GONE
@@ -519,7 +561,7 @@ class FloatingCounterOverlayService : Service() {
                 }
 
                 val hasAnyMainContent = showTextColumn ||
-                    config.showVipButton ||
+                    showVipForCounter ||
                     config.showRefreshButton ||
                     config.showMonitorToggleButton ||
                     config.showTurboCheckoutButton ||
@@ -559,12 +601,16 @@ class FloatingCounterOverlayService : Service() {
     }
 
     private fun launchVipFromBubble() {
+        val preset = currentPreset ?: run {
+            openLivePageFromBubble()
+            return
+        }
         val intent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or
                 Intent.FLAG_ACTIVITY_SINGLE_TOP or
                 Intent.FLAG_ACTIVITY_CLEAR_TOP
             attachInternalToken()
-            putExtra(MainActivity.EXTRA_OPEN_VIP_PRESET, currentPreset.name)
+            putExtra(MainActivity.EXTRA_OPEN_VIP_PRESET, preset.name)
             putExtra(MainActivity.EXTRA_AUTO_START_VIP, true)
             currentKnownCount?.takeIf { it > 0L }?.let { count ->
                 putExtra(MainActivity.EXTRA_VIP_TARGET_COUNT, count)

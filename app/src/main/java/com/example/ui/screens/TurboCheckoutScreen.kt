@@ -2,13 +2,18 @@ package com.example.ui.screens
 
 import com.example.ui.icons.AppIcons
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.content.ClipData
+import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.PersistableBundle
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.webkit.CookieManager
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
@@ -149,6 +154,14 @@ fun TurboCheckoutScreen(
         if (statusFeedback != null) {
             delay(3200L)
             statusFeedback = null
+        }
+    }
+
+    DisposableEffect(context) {
+        val window = context.findActivityOrNull()?.window
+        window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        onDispose {
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
         }
     }
 
@@ -328,20 +341,26 @@ fun TurboCheckoutScreen(
         }
     }
 
-    fun copyToClipboard(label: String, text: String) {
+    fun copyToClipboard(label: String, text: String, isSensitive: Boolean = true) {
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-        clipboard?.setPrimaryClip(ClipData.newPlainText(label, text))
+        val clip = ClipData.newPlainText(label, text)
+        if (isSensitive && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            clip.description.extras = PersistableBundle().apply {
+                putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+            }
+        }
+        clipboard?.setPrimaryClip(clip)
     }
 
     LaunchedEffect(targetPhoneNumber) {
         if (!targetPhoneNumber.isNullOrBlank()) {
-            copyToClipboard("الرقم المستهدف", targetPhoneNumber)
+            copyToClipboard("الرقم المستهدف", targetPhoneNumber, isSensitive = false)
             statusFeedback = "الرقم $targetPhoneNumber جاهز في الحافظة"
         }
     }
 
     fun injectTargetPhoneNumber(number: String) {
-        copyToClipboard("الرقم المستهدف", number)
+        copyToClipboard("الرقم المستهدف", number, isSensitive = false)
         if (!webViewAlive) {
             statusFeedback = "تم نسخ الرقم $number"
             return
@@ -994,3 +1013,10 @@ fun TurboCheckoutScreen(
         }
     }
 }
+
+private tailrec fun Context.findActivityOrNull(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivityOrNull()
+    else -> null
+}
+

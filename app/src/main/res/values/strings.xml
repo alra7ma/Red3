@@ -213,7 +213,7 @@
     <string name="onboarding_step6_p2_desc">أقفل بيانات الحجز بنقش سري، وفعّل القفل التلقائي فور مغادرة التطبيق لحماية خصوصيتك الكاملة.</string>
     <string name="onboarding_step6_p3_title">النسخ الاحتياطي وإعادة الجولة</string>
     <string name="onboarding_step6_p3_desc">صدّر إعداداتك وعداداتك المخصصة كملف محلي واستعده في أي وقت، كما يمكنك إعادة هذه الجولة من «الإعدادات ← المظهر والنظام».</string>
-    <string name="onboarding_step6_tip">احرص على تصدير نسخة احتياطية بعد إضافة عداداتك المخصصة وملفات الحجز للاحتفاظ بها بأمان.</string>
+    <string name="onboarding_step6_tip">احرص على تصدير نسخة احتياطية لإعداداتك وعداداتك المخصصة؛ بينما تبقى ملفات بيانات الحجز مشفرة محلياً داخل الجهاز فقط لخصوصية أعلى.</string>
 
     <!-- Notifications -->
     <string name="notif_channel_status_name">حالة المراقبة</string>

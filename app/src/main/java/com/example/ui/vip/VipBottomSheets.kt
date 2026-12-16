@@ -1,6 +1,9 @@
 package com.example.ui.vip
 
 import com.example.ui.icons.AppIcons
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -37,10 +40,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -67,7 +69,11 @@ fun NumberInspectorBottomSheet(
     onReserveNumber: (String) -> Unit = {},
     onCopied: (String) -> Unit,
 ) {
-    val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
+    fun copyPlainText(text: String) {
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        clipboard?.setPrimaryClip(ClipData.newPlainText("VIP", text))
+    }
     val palette = VipColors.statusPalette(item.acceptanceStatus)
     val resolvedMetrics = remember(item, metrics) {
         metrics ?: if (item.isAccepted) VipMetricsCalculator.computeMetrics(item) else null
@@ -130,7 +136,7 @@ fun NumberInspectorBottomSheet(
                         }
                         FilledTonalButton(
                             onClick = {
-                                clipboard.setText(AnnotatedString(item.number))
+                                copyPlainText(item.number)
                                 onCopied("تم نسخ الرقم ${item.number}")
                             },
                         ) {
@@ -144,7 +150,7 @@ fun NumberInspectorBottomSheet(
                         }
                         Button(
                             onClick = {
-                                clipboard.setText(AnnotatedString(item.number))
+                                copyPlainText(item.number)
                                 onDismiss()
                                 onReserveNumber(item.number)
                             },

@@ -5,6 +5,8 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.view.View
 import android.webkit.ConsoleMessage
 import android.webkit.JsResult
@@ -39,6 +41,8 @@ interface CounterFetcher {
         previousCount: Long?,
         captureOnIncrease: Boolean,
     ): Pair<FetchCounterResult, String?> = fetchCounter(url, customSelector) to null
+
+    fun releaseIdleWebView() {}
 }
 
 internal object WebResourceBlocker {
@@ -311,6 +315,14 @@ class WebViewCounterFetcher(private val context: Context) : CounterFetcher {
         }
     }
 
+    override fun releaseIdleWebView() {
+        Handler(Looper.getMainLooper()).post {
+            if (!fetchMutex.isLocked) {
+                reusableWebView?.let { destroyWebViewReference(it) }
+            }
+        }
+    }
+
     private suspend fun executeOnWebView(
         webView: WebView,
         url: String,
@@ -363,12 +375,14 @@ class WebViewCounterFetcher(private val context: Context) : CounterFetcher {
                             """
                             (function(){
                               var list = document.querySelectorAll('p');
-                              var out = '';
-                              var lim = Math.min(list.length, 400);
-                              for (var i = 0; i < lim; i++) {
-                                out += list[i].outerHTML + '\n';
+                              var out = [];
+                              for (var i = 0; i < list.length; i++) {
+                                var txt = list[i].textContent || '';
+                                if (txt.indexOf('010') !== -1 || txt.indexOf('01') !== -1) {
+                                  out.push(list[i].outerHTML);
+                                }
                               }
-                              return out;
+                              return out.join('\n');
                             })();
                             """.trimIndent()
                         )

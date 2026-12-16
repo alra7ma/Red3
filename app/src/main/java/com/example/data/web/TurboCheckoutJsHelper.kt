@@ -282,17 +282,17 @@ object TurboCheckoutJsHelper {
                 var bestLabel = '';
 
                 var highKeywords = [
-                  'تأكيد الحجز', 'تأكيد الطلب', 'إتمام الحجز', 'إتمام الطلب',
                   'حجز الآن', 'احجز الآن', 'تأكيد ومتابعة',
-                  'confirm order', 'confirm booking', 'complete order', 'place order',
                   'reserve now', 'book now', 'proceed to checkout'
                 ];
                 var mediumKeywords = [
-                  'حجز', 'احجز', 'تأكيد', 'متابعة', 'استمرار', 'التالي', 'مواصلة',
+                  'حجز', 'احجز', 'متابعة', 'استمرار', 'التالي', 'مواصلة',
                   'اختر الرقم', 'اختيار',
-                  'checkout', 'reserve', 'confirm', 'continue', 'proceed', 'next', 'submit', 'book', 'select'
+                  'checkout', 'reserve', 'continue', 'proceed', 'next', 'book', 'select'
                 ];
                 var blockedKeywords = [
+                  'تأكيد الحجز', 'تأكيد الطلب', 'إتمام الحجز', 'إتمام الطلب', 'تأكيد',
+                  'confirm order', 'confirm booking', 'complete order', 'place order', 'confirm', 'submit',
                   'إلغاء', 'رجوع', 'السابق', 'حذف', 'إغلاق', 'خروج', 'تعديل',
                   'cancel', 'back', 'previous', 'delete', 'remove', 'close', 'logout', 'sign out', 'reset'
                 ];

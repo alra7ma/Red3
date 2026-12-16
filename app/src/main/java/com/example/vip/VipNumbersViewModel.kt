@@ -2,6 +2,7 @@ package com.example.vip
 
 import android.app.Application
 import android.content.Context
+import android.net.Uri
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import androidx.datastore.core.DataStore
@@ -75,6 +76,10 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
     private var expectedTargetCount: Long? = null
     @Volatile
     private var userStoppedManually: Boolean = false
+    @Volatile
+    private var activePageTrusted: Boolean = false
+    @Volatile
+    private var expectedHost: String? = null
 
     init {
         viewModelScope.launch {
@@ -138,9 +143,11 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
     ) {
         hasPreparedLaunch = true
         userStoppedManually = false
+        activePageTrusted = false
         expectedTargetCount = targetCount?.takeIf { it > 0L }
         val resolvedUrl = initialUrl?.takeIf { it.startsWith("https://") }
             ?: _uiState.value.targetUrl.ifBlank { MonitorTarget.RED_URL }
+        expectedHost = runCatching { Uri.parse(resolvedUrl).host?.lowercase() }.getOrNull()
         pendingAutoStartAfterPageLoad = autoStartOnOpen
         lastAutoStartedLaunchUrl = if (autoStartOnOpen) resolvedUrl else null
         _uiState.update { state ->
@@ -181,7 +188,7 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
         _uiState.update { state ->
             state.copy(progress = state.progress.copy(targetCount = normalized))
         }
-        if (_uiState.value.progress.isRunning) {
+        if (_uiState.value.progress.isRunning && activePageTrusted) {
             activeWebView?.post {
                 activeWebView?.evaluateJavascript(
                     VipBatchScrollScript.buildUpdateTargetCountJs(normalized),
@@ -197,12 +204,14 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
 
     fun detachWebView(webView: WebView) {
         if (activeWebViewRef?.get() === webView) {
+            activePageTrusted = false
             activeWebViewRef?.clear()
             activeWebViewRef = null
         }
     }
 
     override fun onCleared() {
+        activePageTrusted = false
         activeWebViewRef?.clear()
         activeWebViewRef = null
         super.onCleared()
@@ -291,10 +300,23 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
+    private fun isTrustedVipPageUrl(url: String?): Boolean {
+        if (url.isNullOrBlank()) return false
+        val parsed = runCatching { Uri.parse(url) }.getOrNull() ?: return false
+        if (parsed.scheme?.equals("https", ignoreCase = true) != true) return false
+        val host = parsed.host?.lowercase() ?: return false
+        val configuredHost = expectedHost ?: runCatching {
+            Uri.parse(_uiState.value.targetUrl).host?.lowercase()
+        }.getOrNull()
+        return configuredHost != null && host == configuredHost
+    }
+
     fun reloadAndStartExtraction() {
         userStoppedManually = false
+        activePageTrusted = false
         pendingAutoStartAfterPageLoad = true
         lastAutoStartedLaunchUrl = _uiState.value.targetUrl
+        expectedHost = runCatching { Uri.parse(_uiState.value.targetUrl).host?.lowercase() }.getOrNull()
         activeWebView?.post {
             activeWebView?.evaluateJavascript(VipBatchScrollScript.buildStopJs(), null)
         }
@@ -313,11 +335,13 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
-    fun onWebPageStarted() {
+    fun onWebPageStarted(url: String? = null) {
+        activePageTrusted = if (url != null) isTrustedVipPageUrl(url) else false
         updatePageLoadPercent(10)
     }
 
     fun onWebPageError(message: String) {
+        activePageTrusted = false
         pendingAutoStartAfterPageLoad = false
         _uiState.update { state ->
             state.copy(
@@ -330,19 +354,25 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun onWebPageFinished(loadedUrl: String?) {
+        val trusted = isTrustedVipPageUrl(loadedUrl)
+        activePageTrusted = trusted
         updatePageLoadPercent(100)
+        if (!trusted) {
+            pendingAutoStartAfterPageLoad = false
+            return
+        }
         inspectParagraphCounts()
-        if (pendingAutoStartAfterPageLoad && loadedUrl != null &&
-            (lastAutoStartedLaunchUrl == null || loadedUrl.startsWith("https://"))
-        ) {
+        if (pendingAutoStartAfterPageLoad) {
             pendingAutoStartAfterPageLoad = false
             startBatchScrollExtraction(allowEarlyDomStart = true)
         }
     }
 
     fun inspectParagraphCounts() {
+        if (!activePageTrusted) return
         val wv = activeWebView ?: return
         wv.post {
+            if (!activePageTrusted) return@post
             wv.evaluateJavascript(VipBatchScrollScript.buildCountParagraphsJs()) { rawJson ->
                 val clean = rawJson?.trim('"')?.replace("\\\"", "\"")?.replace("\\\\", "\\")
                     ?: return@evaluateJavascript
@@ -591,7 +621,7 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
             paragraphCount: Int,
             message: String,
         ) {
-            if (userStoppedManually) return
+            if (!activePageTrusted || userStoppedManually) return
             _uiState.update { state ->
                 state.copy(
                     pageParagraphCount = maxOf(state.pageParagraphCount, paragraphCount),
@@ -613,6 +643,7 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
 
         @JavascriptInterface
         fun onFinished(htmlChunks: String, detectedCount: Int, reason: String) {
+            if (!activePageTrusted) return
             val wasManualStop = userStoppedManually
             _uiState.update { state ->
                 state.copy(
@@ -632,6 +663,7 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
 
         @JavascriptInterface
         fun onError(errorMessage: String) {
+            if (!activePageTrusted) return
             _uiState.update { state ->
                 state.copy(
                     progress = state.progress.copy(

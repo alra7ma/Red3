@@ -82,8 +82,13 @@ fun PatternLockDialog(
     var isSuccessState by remember { mutableStateOf(false) }
     var feedbackText by remember { mutableStateOf<String?>(null) }
     var failedAttempts by remember { mutableIntStateOf(persistedFailedAttempts) }
+    var lockoutDeadlineMs by remember {
+        mutableStateOf(persistedLockoutUntilMs)
+    }
     var lockoutSecondsLeft by remember {
-        val rem = ((persistedLockoutUntilMs - System.currentTimeMillis()) / 1000L).toInt().coerceAtLeast(0)
+        val rem = ((persistedLockoutUntilMs - System.currentTimeMillis() + 999L) / 1000L)
+            .toInt()
+            .coerceAtLeast(0)
         mutableIntStateOf(rem)
     }
     var isChecking by remember { mutableStateOf(false) }
@@ -91,11 +96,10 @@ fun PatternLockDialog(
     LaunchedEffect(persistedFailedAttempts, persistedLockoutUntilMs) {
         if (mode == PatternDialogMode.VERIFY) {
             failedAttempts = persistedFailedAttempts
-            val rem = ((persistedLockoutUntilMs - System.currentTimeMillis()) / 1000L)
-                .toInt()
-                .coerceAtLeast(0)
-            if (rem > 0) {
-                lockoutSecondsLeft = rem
+            if (persistedLockoutUntilMs > lockoutDeadlineMs) {
+                lockoutDeadlineMs = persistedLockoutUntilMs
+            } else if (persistedLockoutUntilMs <= System.currentTimeMillis()) {
+                lockoutDeadlineMs = persistedLockoutUntilMs
             }
         }
     }
@@ -104,10 +108,15 @@ fun PatternLockDialog(
     var currentFingerOffset by remember { mutableStateOf<Offset?>(null) }
     var gridSize by remember { mutableStateOf(IntSize.Zero) }
 
-    LaunchedEffect(lockoutSecondsLeft) {
-        if (lockoutSecondsLeft > 0) {
-            delay(1000L)
-            lockoutSecondsLeft -= 1
+    LaunchedEffect(lockoutDeadlineMs) {
+        while (true) {
+            val remainingMs = lockoutDeadlineMs - System.currentTimeMillis()
+            if (remainingMs <= 0L) {
+                lockoutSecondsLeft = 0
+                break
+            }
+            lockoutSecondsLeft = ((remainingMs + 999L) / 1000L).toInt().coerceAtLeast(1)
+            delay(500L)
         }
     }
 
@@ -120,9 +129,10 @@ fun PatternLockDialog(
         }
     }
 
+    val currentFeedback = feedbackText
     val promptText = when {
         lockoutSecondsLeft > 0 -> stringResource(R.string.pattern_lockout_message, lockoutSecondsLeft)
-        feedbackText != null -> feedbackText!!
+        currentFeedback != null -> currentFeedback
         mode == PatternDialogMode.CREATE && createStageFirstPattern == null ->
             "ارسم النقش الجديد (٤ نقاط على الأقل)"
         mode == PatternDialogMode.CREATE ->
@@ -214,7 +224,8 @@ fun PatternLockDialog(
                     isErrorState = true
                     if (failedAttempts >= 5) {
                         failedAttempts = 0
-                        lockoutSecondsLeft = 30
+                        val candidateEnd = System.currentTimeMillis() + 30_000L
+                        lockoutDeadlineMs = maxOf(persistedLockoutUntilMs, candidateEnd)
                     } else {
                         val remaining = (5 - failedAttempts).coerceAtLeast(1)
                         feedbackText = context.getString(R.string.pattern_attempts_left, remaining)

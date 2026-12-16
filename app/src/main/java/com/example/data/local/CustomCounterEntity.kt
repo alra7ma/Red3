@@ -6,7 +6,7 @@ import androidx.room.PrimaryKey
 
 @Entity(
     tableName = "custom_counters",
-    indices = [Index(value = ["counterKey"])],
+    indices = [Index(value = ["counterKey"], unique = true)],
 )
 data class CustomCounterEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,

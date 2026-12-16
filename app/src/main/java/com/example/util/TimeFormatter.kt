@@ -10,15 +10,24 @@ object TimeFormatter {
         amPmStrings = arrayOf("ص", "م")
     }
 
+    private fun threadLocalFormat(pattern: String) = ThreadLocal.withInitial {
+        SimpleDateFormat(pattern, arabicAmPmSymbols)
+    }
+
+    private val time12hFormat = threadLocalFormat("h:mm:ss a")
+    private val shortTime12hFormat = threadLocalFormat("h:mm a")
+    private val dateTime12hFormat = threadLocalFormat("dd/MM h:mm:ss a")
+    private val dateShortTime12hFormat = threadLocalFormat("dd/MM h:mm a")
+
     fun formatTime12h(timestampMs: Long): String =
-        SimpleDateFormat("h:mm:ss a", arabicAmPmSymbols).format(Date(timestampMs))
+        time12hFormat.get()?.format(Date(timestampMs)).orEmpty()
 
     fun formatShortTime12h(timestampMs: Long): String =
-        SimpleDateFormat("h:mm a", arabicAmPmSymbols).format(Date(timestampMs))
+        shortTime12hFormat.get()?.format(Date(timestampMs)).orEmpty()
 
     fun formatDateTime12h(timestampMs: Long): String =
-        SimpleDateFormat("dd/MM h:mm:ss a", arabicAmPmSymbols).format(Date(timestampMs))
+        dateTime12hFormat.get()?.format(Date(timestampMs)).orEmpty()
 
     fun formatDateShortTime12h(timestampMs: Long): String =
-        SimpleDateFormat("dd/MM h:mm a", arabicAmPmSymbols).format(Date(timestampMs))
+        dateShortTime12hFormat.get()?.format(Date(timestampMs)).orEmpty()
 }

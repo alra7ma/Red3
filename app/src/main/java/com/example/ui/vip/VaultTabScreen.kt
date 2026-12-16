@@ -1,6 +1,9 @@
 package com.example.ui.vip
 
 import com.example.ui.icons.AppIcons
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,10 +45,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
@@ -70,7 +72,11 @@ fun VaultTabScreen(
     onReserveNumber: (String) -> Unit,
     onCopied: (String) -> Unit,
 ) {
-    val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
+    fun copyPlainText(text: String) {
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        clipboard?.setPrimaryClip(ClipData.newPlainText("VIP", text))
+    }
     var searchQuery by remember { mutableStateOf("") }
     var availableOnly by remember { mutableStateOf(false) }
     var editingNoteEntry by remember { mutableStateOf<VipVaultEntry?>(null) }
@@ -378,7 +384,7 @@ fun VaultTabScreen(
                                 }
                                 IconButton(
                                     onClick = {
-                                        clipboard.setText(AnnotatedString(entry.number))
+                                        copyPlainText(entry.number)
                                         onReserveNumber(entry.number)
                                     },
                                     modifier = Modifier.testTag("vault_reserve_btn_${entry.number}"),
@@ -391,7 +397,7 @@ fun VaultTabScreen(
                                 }
                                 IconButton(
                                     onClick = {
-                                        clipboard.setText(AnnotatedString(entry.number))
+                                        copyPlainText(entry.number)
                                         onCopied("تم نسخ ${entry.number}")
                                     },
                                     modifier = Modifier.testTag("vault_copy_btn_${entry.number}"),

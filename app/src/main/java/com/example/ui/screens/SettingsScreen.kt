@@ -1,7 +1,11 @@
 package com.example.ui.screens
 
 import com.example.ui.icons.AppIcons
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.net.Uri
+import android.view.WindowManager
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -20,11 +24,13 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -153,6 +159,21 @@ fun SettingsScreen(
     var dialogNameInput by remember { mutableStateOf("") }
     var dialogUrlInput by remember { mutableStateOf("") }
     var dialogError by remember { mutableStateOf<String?>(null) }
+
+    val context = LocalContext.current
+    val sensitiveProfilesVisible = editingCheckoutProfile != null ||
+        ((SettingsAccordionSection.SECURITY in expandedSections) && (!prefs.isCheckoutPatternEnabled || isCheckoutUnlocked))
+    DisposableEffect(context, sensitiveProfilesVisible) {
+        val window = context.findActivityOrNull()?.window
+        if (sensitiveProfilesVisible) {
+            window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            onDispose {
+                window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            }
+        } else {
+            onDispose {}
+        }
+    }
 
     val customCounters = remember(counters) { counters.filter { !it.isBuiltIn } }
 
@@ -553,4 +574,10 @@ private fun normalizeCustomHttpsUrl(raw: String): String? {
     if (!candidate.startsWith("https://")) return null
     val host = runCatching { Uri.parse(candidate).host }.getOrNull()
     return if (!host.isNullOrBlank() && host.contains('.')) candidate else null
+}
+
+private tailrec fun Context.findActivityOrNull(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivityOrNull()
+    else -> null
 }

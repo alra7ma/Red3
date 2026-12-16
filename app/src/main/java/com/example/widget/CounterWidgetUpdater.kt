@@ -17,6 +17,7 @@ import com.example.model.CounterProfile
 import com.example.model.MonitorPreferences
 import com.example.model.MonitorPreset
 import com.example.util.CountFormatter
+import com.example.util.InternalLaunchGuard.attachInternalToken
 import com.example.util.TimeFormatter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -130,11 +131,11 @@ object CounterWidgetUpdater {
     private fun resolveVipTarget(
         prefs: MonitorPreferences,
         profiles: List<CounterProfile>,
-    ): Pair<MonitorPreset, Long?> {
-        val vipPreset = if (prefs.monitorPreset == MonitorPreset.VODAFONE_FLEX) {
-            MonitorPreset.VODAFONE_FLEX
-        } else {
-            MonitorPreset.VODAFONE_RED
+    ): Pair<MonitorPreset?, Long?> {
+        val vipPreset = when (prefs.monitorPreset) {
+            MonitorPreset.VODAFONE_FLEX -> MonitorPreset.VODAFONE_FLEX
+            MonitorPreset.VODAFONE_RED -> MonitorPreset.VODAFONE_RED
+            MonitorPreset.CUSTOM -> return null to null
         }
         val vipTargetCount = profiles
             .firstOrNull { it.preset == vipPreset }
@@ -143,6 +144,24 @@ object CounterWidgetUpdater {
             ?.takeIf { it > 0L }
             ?: prefs.lastKnownCount?.takeIf { it > 0L && prefs.monitorPreset == vipPreset }
         return vipPreset to vipTargetCount
+    }
+
+    private fun bindVipButton(
+        context: Context,
+        views: RemoteViews,
+        vipPreset: MonitorPreset?,
+        vipTargetCount: Long?,
+        requestCode: Int,
+    ) {
+        if (vipPreset == null) {
+            views.setViewVisibility(R.id.widget_btn_vip, View.GONE)
+        } else {
+            views.setViewVisibility(R.id.widget_btn_vip, View.VISIBLE)
+            views.setOnClickPendingIntent(
+                R.id.widget_btn_vip,
+                openVipPendingIntent(context, vipPreset, vipTargetCount, requestCode),
+            )
+        }
     }
 
     private fun buildCompactViews(
@@ -170,7 +189,7 @@ object CounterWidgetUpdater {
         val (vipPreset, vipTargetCount) = resolveVipTarget(prefs, profiles)
         views.setOnClickPendingIntent(R.id.widget_btn_check, actionPendingIntent(context, WidgetActionReceiver.ACTION_CHECK_NOW, 101))
         views.setOnClickPendingIntent(R.id.widget_btn_toggle, actionPendingIntent(context, WidgetActionReceiver.ACTION_TOGGLE_MONITORING, 102))
-        views.setOnClickPendingIntent(R.id.widget_btn_vip, openVipPendingIntent(context, vipPreset, vipTargetCount, 103))
+        bindVipButton(context, views, vipPreset, vipTargetCount, 103)
         return views
     }
 
@@ -205,7 +224,7 @@ object CounterWidgetUpdater {
         views.setOnClickPendingIntent(R.id.widget_btn_check, actionPendingIntent(context, WidgetActionReceiver.ACTION_CHECK_NOW, 201))
         views.setOnClickPendingIntent(R.id.widget_btn_toggle, actionPendingIntent(context, WidgetActionReceiver.ACTION_TOGGLE_MONITORING, 202))
         views.setOnClickPendingIntent(R.id.widget_btn_switch, actionPendingIntent(context, WidgetActionReceiver.ACTION_CYCLE_PRESET, 203))
-        views.setOnClickPendingIntent(R.id.widget_btn_vip, openVipPendingIntent(context, vipPreset, vipTargetCount, 204))
+        bindVipButton(context, views, vipPreset, vipTargetCount, 204)
         return views
     }
 
@@ -309,7 +328,7 @@ object CounterWidgetUpdater {
         val (vipPreset, vipTargetCount) = resolveVipTarget(prefs, profiles)
         views.setOnClickPendingIntent(R.id.widget_btn_check, actionPendingIntent(context, WidgetActionReceiver.ACTION_CHECK_NOW, 304))
         views.setOnClickPendingIntent(R.id.widget_btn_toggle, actionPendingIntent(context, WidgetActionReceiver.ACTION_TOGGLE_MONITORING, 305))
-        views.setOnClickPendingIntent(R.id.widget_btn_vip, openVipPendingIntent(context, vipPreset, vipTargetCount, 306))
+        bindVipButton(context, views, vipPreset, vipTargetCount, 306)
 
         return views
     }
@@ -357,7 +376,7 @@ object CounterWidgetUpdater {
         )
         views.setOnClickPendingIntent(R.id.widget_btn_check, actionPendingIntent(context, WidgetActionReceiver.ACTION_CHECK_NOW, 401))
         views.setOnClickPendingIntent(R.id.widget_btn_open, openAppPendingIntent(context))
-        views.setOnClickPendingIntent(R.id.widget_btn_vip, openVipPendingIntent(context, vipPreset, vipTargetCount, 402))
+        bindVipButton(context, views, vipPreset, vipTargetCount, 402)
         return views
     }
 
@@ -453,7 +472,7 @@ object CounterWidgetUpdater {
         )
         views.setOnClickPendingIntent(R.id.widget_btn_check, actionPendingIntent(context, WidgetActionReceiver.ACTION_CHECK_NOW, 501))
         views.setOnClickPendingIntent(R.id.widget_btn_toggle, actionPendingIntent(context, WidgetActionReceiver.ACTION_TOGGLE_MONITORING, 502))
-        views.setOnClickPendingIntent(R.id.widget_btn_vip, openVipPendingIntent(context, vipPreset, vipTargetCount, 503))
+        bindVipButton(context, views, vipPreset, vipTargetCount, 503)
         views.setOnClickPendingIntent(R.id.widget_root, openAppPendingIntent(context))
         return views
     }
@@ -468,6 +487,7 @@ object CounterWidgetUpdater {
         val views = RemoteViews(context.packageName, R.layout.widget_counter_sniper_vip)
         bindCommonHeaderAndHero(context, views, prefs, isMonitoringActive, isChecking)
 
+        val (vipPreset, vipTargetCount) = resolveVipTarget(prefs, profiles)
         val activeProfile = profiles.firstOrNull { it.key == prefs.activeCounterKey }
         val sniperRule = activeProfile?.sniperRule
         val sniperActive = sniperRule != null && sniperRule.enabled && sniperRule.hasCondition
@@ -491,19 +511,18 @@ object CounterWidgetUpdater {
             views.setTextViewText(R.id.widget_sniper_badge, "قناص متوقف")
             views.setInt(R.id.widget_sniper_badge, "setBackgroundResource", R.drawable.widget_pill_neutral)
             views.setTextColor(R.id.widget_sniper_badge, 0xFFD0D5E2.toInt())
-            views.setTextViewText(R.id.widget_sniper_summary, "اضغط لفرز المميزة")
+            views.setTextViewText(
+                R.id.widget_sniper_summary,
+                if (vipPreset != null) "اضغط لفرز المميزة" else "مراقبة مخصصة",
+            )
             views.setTextColor(R.id.widget_sniper_summary, 0xFFFFD54F.toInt())
         }
 
-        val (vipPreset, vipTargetCount) = resolveVipTarget(prefs, profiles)
         views.setTextViewText(
             R.id.widget_btn_check,
             if (isChecking) "يفحص…" else "فحص الآن",
         )
-        views.setOnClickPendingIntent(
-            R.id.widget_btn_vip,
-            openVipPendingIntent(context, vipPreset, vipTargetCount, 601),
-        )
+        bindVipButton(context, views, vipPreset, vipTargetCount, 601)
         views.setOnClickPendingIntent(R.id.widget_btn_check, actionPendingIntent(context, WidgetActionReceiver.ACTION_CHECK_NOW, 602))
         return views
     }
@@ -646,6 +665,7 @@ object CounterWidgetUpdater {
     ): PendingIntent {
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            attachInternalToken()
             putExtra(MainActivity.EXTRA_OPEN_VIP_PRESET, preset.name)
             putExtra(MainActivity.EXTRA_AUTO_START_VIP, true)
             if (targetCount != null && targetCount > 0L) {

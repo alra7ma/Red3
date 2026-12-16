@@ -19,7 +19,6 @@ import com.example.MainActivity
 import com.example.R
 import com.example.model.MonitorPreset
 import com.example.model.MonitorTarget
-import com.example.service.RedMonitorService
 import com.example.service.SniperAlarmController
 import com.example.util.CountFormatter
 import com.example.util.InternalLaunchGuard.attachInternalToken
@@ -147,20 +146,20 @@ class NotificationHelper(private val context: Context) {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-        val checkNowIntent = PendingIntent.getService(
+        val checkNowIntent = PendingIntent.getBroadcast(
             context,
             11,
-            Intent(context, RedMonitorService::class.java).apply {
-                action = RedMonitorService.ACTION_CHECK_NOW
+            Intent(context, NotificationActionReceiver::class.java).apply {
+                action = NotificationActionReceiver.ACTION_CHECK_NOW
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-        val stopIntent = PendingIntent.getService(
+        val stopIntent = PendingIntent.getBroadcast(
             context,
             12,
-            Intent(context, RedMonitorService::class.java).apply {
-                action = RedMonitorService.ACTION_STOP
+            Intent(context, NotificationActionReceiver::class.java).apply {
+                action = NotificationActionReceiver.ACTION_STOP_MONITOR
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
@@ -260,14 +259,14 @@ class NotificationHelper(private val context: Context) {
 
         val resolvedPreset = resolveVipPreset(counterKey, targetUrl)
         val vipIntent = buildVipPendingIntent(
-            requestCode = 300 + (counterKey.hashCode() and 0xFF),
+            requestCode = stableRequestCode(300, counterKey),
             resolvedPreset = resolvedPreset,
             targetUrl = targetUrl,
             counterTitle = counterTitle,
             newCount = newCount,
         )
         val turboIntent = buildTurboPendingIntent(
-            requestCode = 400 + (counterKey.hashCode() and 0xFF),
+            requestCode = stableRequestCode(400, counterKey),
             targetUrl = targetUrl,
             counterTitle = counterTitle,
         )
@@ -277,7 +276,7 @@ class NotificationHelper(private val context: Context) {
             ((System.currentTimeMillis() % 100).toInt())
 
         val snoozeIntent = buildSnoozePendingIntent(
-            requestCode = 500 + (notifId and 0xFF),
+            requestCode = stableRequestCode(500, notifId.toString()),
             notifId = notifId,
         )
 
@@ -305,11 +304,13 @@ class NotificationHelper(private val context: Context) {
             .addAction(0, "🚀 حجز سريع", turboIntent)
             .addAction(0, "🔕 كتم ١٥ د", snoozeIntent)
 
-        if (vibrationEnabled) {
-            builder.setVibrate(longArrayOf(0, 350, 150, 450, 150, 450))
-        }
-        if (soundEnabled) {
-            builder.setSound(resolveToneUri(alertToneUriString))
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            if (vibrationEnabled) {
+                builder.setVibrate(longArrayOf(0, 350, 150, 450, 150, 450))
+            }
+            if (soundEnabled) {
+                builder.setSound(resolveToneUri(alertToneUriString))
+            }
         }
 
         NotificationManagerCompat.from(context).notify(notifId, builder.build())
@@ -342,7 +343,7 @@ class NotificationHelper(private val context: Context) {
 
         val vipIntent = PendingIntent.getActivity(
             context,
-            40 + (counterKey.hashCode() and 0xFF),
+            stableRequestCode(40, counterKey),
             Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or
                     Intent.FLAG_ACTIVITY_SINGLE_TOP or
@@ -362,7 +363,7 @@ class NotificationHelper(private val context: Context) {
 
         val openBrowserIntent = PendingIntent.getActivity(
             context,
-            60 + (counterKey.hashCode() and 0xFF),
+            stableRequestCode(60, counterKey),
             Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or
                     Intent.FLAG_ACTIVITY_SINGLE_TOP or
@@ -389,7 +390,7 @@ class NotificationHelper(private val context: Context) {
             ((System.currentTimeMillis() % 100).toInt())
 
         val snoozeIntent = buildSnoozePendingIntent(
-            requestCode = 600 + (notifId and 0xFF),
+            requestCode = stableRequestCode(600, notifId.toString()),
             notifId = notifId,
         )
 
@@ -411,11 +412,13 @@ class NotificationHelper(private val context: Context) {
             .addAction(0, "🚀 حجز سريع", openBrowserIntent)
             .addAction(0, "🔕 كتم ١٥ د", snoozeIntent)
 
-        if (vibrationEnabled) {
-            builder.setVibrate(longArrayOf(0, 400, 120, 400, 120, 500))
-        }
-        if (soundEnabled) {
-            builder.setSound(resolveToneUri(alertToneUriString))
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            if (vibrationEnabled) {
+                builder.setVibrate(longArrayOf(0, 400, 120, 400, 120, 500))
+            }
+            if (soundEnabled) {
+                builder.setSound(resolveToneUri(alertToneUriString))
+            }
         }
 
         NotificationManagerCompat.from(context).notify(notifId, builder.build())
@@ -451,7 +454,7 @@ class NotificationHelper(private val context: Context) {
 
         val openBrowserIntent = PendingIntent.getActivity(
             context,
-            23 + (counterKey.hashCode() and 0xFF),
+            stableRequestCode(23, counterKey),
             Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or
                     Intent.FLAG_ACTIVITY_SINGLE_TOP or
@@ -473,7 +476,7 @@ class NotificationHelper(private val context: Context) {
             ((counterKey.hashCode() and 0x3FF)) +
             ((System.currentTimeMillis() % 100).toInt())
         val snoozeIntent = buildSnoozePendingIntent(
-            requestCode = 700 + (notifId and 0xFF),
+            requestCode = stableRequestCode(700, notifId.toString()),
             notifId = notifId,
         )
 
@@ -490,11 +493,13 @@ class NotificationHelper(private val context: Context) {
             .addAction(0, "🚀 حجز سريع", openBrowserIntent)
             .addAction(0, "🔕 كتم ١٥ د", snoozeIntent)
 
-        if (vibrationEnabled) {
-            builder.setVibrate(longArrayOf(0, 250, 120, 250))
-        }
-        if (soundEnabled) {
-            builder.setSound(resolveToneUri(alertToneUriString))
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            if (vibrationEnabled) {
+                builder.setVibrate(longArrayOf(0, 250, 120, 250))
+            }
+            if (soundEnabled) {
+                builder.setSound(resolveToneUri(alertToneUriString))
+            }
         }
 
         NotificationManagerCompat.from(context).notify(notifId, builder.build())
@@ -601,13 +606,18 @@ class NotificationHelper(private val context: Context) {
             .setAutoCancel(true)
             .setContentIntent(openAppIntent)
 
-        if (vibrationEnabled) {
-            builder.setVibrate(longArrayOf(0, 250, 150, 300))
-        }
-        if (soundEnabled) {
-            builder.setSound(resolveToneUri(alertToneUriString))
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            if (vibrationEnabled) {
+                builder.setVibrate(longArrayOf(0, 250, 150, 300))
+            }
+            if (soundEnabled) {
+                builder.setSound(resolveToneUri(alertToneUriString))
+            }
         }
 
         NotificationManagerCompat.from(context).notify(3800, builder.build())
     }
+
+    private fun stableRequestCode(namespace: Int, key: String): Int =
+        ((namespace and 0xFFF) shl 20) or (key.hashCode() and 0xFFFFF)
 }

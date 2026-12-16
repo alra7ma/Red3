@@ -169,27 +169,33 @@ fun CounterConfigDialog(
                         Box(
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
-                                .size(34.dp)
                                 .clip(CircleShape)
-                                .background(chipColor)
-                                .then(
-                                    if (isSelected) {
-                                        Modifier.border(2.5.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
-                                    } else {
-                                        Modifier.border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape)
-                                    }
-                                )
                                 .clickable { selectedColorArgb = opt.argb }
                                 .testTag("config_color_${opt.argb}"),
                             contentAlignment = Alignment.Center,
                         ) {
-                            if (isSelected) {
-                                Icon(
-                                    imageVector = Icons.Filled.Check,
-                                    contentDescription = opt.name,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(18.dp),
-                                )
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(chipColor)
+                                    .then(
+                                        if (isSelected) {
+                                            Modifier.border(2.5.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                                        } else {
+                                            Modifier.border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape)
+                                        }
+                                    ),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (isSelected) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Check,
+                                        contentDescription = opt.name,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
                             }
                         }
                     }

@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -285,7 +286,7 @@ fun DashboardScreen(
                 onOpenTurboCheckout = onOpenTurboCheckout,
                 onOpenBrowser = {
                     val uri = runCatching { Uri.parse(prefs.effectiveTargetUrl) }.getOrNull()
-                    if (uri == null || (uri.scheme != "https" && uri.scheme != "http")) {
+                    if (uri?.scheme?.equals("https", ignoreCase = true) != true) {
                         Toast.makeText(context, "رابط الموقع غير صالح", Toast.LENGTH_SHORT).show()
                     } else {
                         runCatching {
@@ -534,19 +535,25 @@ private fun CounterSwitcherBar(
                         Box(
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
-                                .size(28.dp)
                                 .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.error.copy(alpha = 0.14f))
                                 .clickable { onDeleteCustomCounter(counter.key) }
                                 .testTag("dashboard_delete_custom_chip_${counter.key}"),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.Close,
-                                contentDescription = "حذف ${counter.shortTitle}",
-                                tint = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.size(15.dp),
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.error.copy(alpha = 0.14f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Close,
+                                    contentDescription = "حذف ${counter.shortTitle}",
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(15.dp),
+                                )
+                            }
                         }
                     }
                 } else null,
@@ -1401,6 +1408,7 @@ private fun IconButtonLikeTextButton(onClick: () -> Unit) {
     TextButton(
         onClick = onClick,
         modifier = Modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .height(48.dp)
             .testTag("open_external_browser_button"),
         colors = ButtonDefaults.textButtonColors(

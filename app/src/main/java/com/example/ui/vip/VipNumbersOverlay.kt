@@ -53,6 +53,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -96,6 +98,7 @@ fun VipNumbersOverlay(
     var inspectedNumber by remember { mutableStateOf<AnalyzedNumber?>(null) }
     var showReferenceSheet by remember { mutableStateOf(false) }
     var showSourceAuditSheet by remember { mutableStateOf(false) }
+    var webViewGeneration by remember { mutableIntStateOf(0) }
     val pageHost = remember(uiState.targetUrl) {
         runCatching { Uri.parse(uiState.targetUrl).host?.lowercase() }.getOrNull()
     }
@@ -115,7 +118,7 @@ fun VipNumbersOverlay(
         }
     }
 
-    val backgroundWebView = remember(context) {
+    val backgroundWebView = remember(context, webViewGeneration) {
         WebView(context).apply {
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -201,7 +204,7 @@ fun VipNumbersOverlay(
 
                 override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                     if (url != "about:blank") {
-                        vipViewModel.onWebPageStarted()
+                        vipViewModel.onWebPageStarted(url)
                     }
                 }
 
@@ -227,7 +230,11 @@ fun VipNumbersOverlay(
                     view: WebView?,
                     detail: RenderProcessGoneDetail?,
                 ): Boolean {
-                    vipViewModel.onWebPageError("توقف محرك الصفحة مؤقتًا، اضغط تحديث البيانات للمتابعة.")
+                    vipViewModel.detachWebView(view ?: return true)
+                    vipViewModel.onWebPageError("توقف محرك الصفحة مؤقتًا، تم تجهيز محرك جديد.")
+                    if (webViewGeneration < 3) {
+                        webViewGeneration += 1
+                    }
                     return true
                 }
             }
@@ -259,7 +266,7 @@ fun VipNumbersOverlay(
         vipViewModel.updateExpectedTargetCount(expectedTargetCount)
     }
 
-    LaunchedEffect(uiState.targetUrl, uiState.webReloadToken) {
+    LaunchedEffect(uiState.targetUrl, uiState.webReloadToken, webViewGeneration) {
         if (uiState.targetUrl.startsWith("https://")) {
             backgroundWebView.onResume()
             backgroundWebView.loadUrl(uiState.targetUrl)
@@ -437,12 +444,14 @@ fun VipNumbersOverlay(
 
                 Box(modifier = Modifier.weight(1f).fillMaxSize()) {
                     // Keep active WebView non-zero opacity behind opaque UI so Chromium runs IntersectionObserver & JS timers at full speed
-                    AndroidView(
-                        factory = { backgroundWebView },
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .alpha(0.01f),
-                    )
+                    key(webViewGeneration) {
+                        AndroidView(
+                            factory = { backgroundWebView },
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .alpha(0.01f),
+                        )
+                    }
 
                     Surface(
                         modifier = Modifier.fillMaxSize(),

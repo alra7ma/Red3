@@ -4,6 +4,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import java.security.KeyStore
+import java.security.Security
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -12,10 +13,17 @@ import javax.crypto.spec.GCMParameterSpec
 /**
  * Encrypts sensitive preferences (such as checkout autofill profiles containing national IDs
  * and phone numbers) using an Android Keystore AES-256-GCM key.
- * Falls back safely if AndroidKeyStore is unavailable (e.g., JVM / Robolectric unit tests)
- * and seamlessly reads legacy plaintext JSON for transparent migration on the next write.
+ * Falls back safely only when the AndroidKeyStore provider is absent (JVM / Robolectric tests)
+ * and exposes detailed decryption status so callers never overwrite locked profiles with defaults.
  */
 object SecurePrefsCrypto {
+
+    sealed class DecryptResult {
+        data object Empty : DecryptResult()
+        data class LegacyPlaintext(val text: String) : DecryptResult()
+        data class Success(val text: String) : DecryptResult()
+        data object Failure : DecryptResult()
+    }
 
     private const val ANDROID_KEYSTORE = "AndroidKeyStore"
     private const val KEY_ALIAS = "red3_checkout_profile_aes_key"
@@ -26,7 +34,10 @@ object SecurePrefsCrypto {
 
     fun encrypt(plaintext: String): String {
         if (plaintext.isBlank()) return ""
-        val secretKey = getOrCreateKey() ?: return plaintext
+        val hasKeyStoreProvider = Security.getProvider(ANDROID_KEYSTORE) != null
+        if (!hasKeyStoreProvider) return plaintext
+        val secretKey = getOrCreateKey()
+            ?: throw IllegalStateException("AndroidKeyStore key unavailable for sensitive data encryption")
         return runCatching {
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.ENCRYPT_MODE, secretKey)
@@ -36,26 +47,33 @@ object SecurePrefsCrypto {
             System.arraycopy(iv, 0, combined, 0, iv.size)
             System.arraycopy(cipherBytes, 0, combined, iv.size, cipherBytes.size)
             PREFIX_GCM_V1 + Base64.encodeToString(combined, Base64.NO_WRAP)
-        }.getOrElse { plaintext }
+        }.getOrElse { err ->
+            throw IllegalStateException("Failed to encrypt sensitive preference data", err)
+        }
     }
 
-    fun decrypt(stored: String): String {
-        if (stored.isBlank()) return ""
+    fun decryptDetailed(stored: String): DecryptResult {
+        if (stored.isBlank()) return DecryptResult.Empty
         if (!stored.startsWith(PREFIX_GCM_V1)) {
-            // Legacy plaintext JSON — caller can parse directly; next save encrypts it.
-            return stored
+            return DecryptResult.LegacyPlaintext(stored)
         }
-        val secretKey = getOrCreateKey() ?: return ""
+        val secretKey = getOrCreateKey() ?: return DecryptResult.Failure
         return runCatching {
             val payloadB64 = stored.removePrefix(PREFIX_GCM_V1)
             val combined = Base64.decode(payloadB64, Base64.NO_WRAP)
-            if (combined.size <= GCM_IV_LENGTH_BYTES) return ""
+            if (combined.size <= GCM_IV_LENGTH_BYTES) return DecryptResult.Failure
             val iv = combined.copyOfRange(0, GCM_IV_LENGTH_BYTES)
             val cipherBytes = combined.copyOfRange(GCM_IV_LENGTH_BYTES, combined.size)
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.DECRYPT_MODE, secretKey, GCMParameterSpec(GCM_TAG_LENGTH_BITS, iv))
-            String(cipher.doFinal(cipherBytes), Charsets.UTF_8)
-        }.getOrDefault("")
+            DecryptResult.Success(String(cipher.doFinal(cipherBytes), Charsets.UTF_8))
+        }.getOrDefault(DecryptResult.Failure)
+    }
+
+    fun decrypt(stored: String): String = when (val res = decryptDetailed(stored)) {
+        is DecryptResult.Success -> res.text
+        is DecryptResult.LegacyPlaintext -> res.text
+        DecryptResult.Empty, DecryptResult.Failure -> ""
     }
 
     private fun getOrCreateKey(): SecretKey? = runCatching {

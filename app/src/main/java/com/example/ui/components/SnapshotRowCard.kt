@@ -22,7 +22,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -218,10 +217,7 @@ fun SnapshotRowCard(
                 Spacer(modifier = Modifier.width(4.dp))
                 IconButton(
                     onClick = onDeleteClick,
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .size(40.dp)
-                        .testTag("delete_snapshot_${snapshot.id}"),
+                    modifier = Modifier.testTag("delete_snapshot_${snapshot.id}"),
                 ) {
                     Icon(
                         imageVector = AppIcons.Filled.DeleteOutline,

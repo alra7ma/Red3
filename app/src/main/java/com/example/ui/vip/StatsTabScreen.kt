@@ -1,6 +1,9 @@
 package com.example.ui.vip
 
 import com.example.ui.icons.AppIcons
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
@@ -50,11 +53,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
@@ -118,7 +119,10 @@ fun StatsTabScreen(
     }
 
     val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
+    fun copyPlainText(text: String) {
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        clipboard?.setPrimaryClip(ClipData.newPlainText("VIP", text))
+    }
     var subTab by remember { mutableStateOf(StatsSubTab.TABLE_20) }
     var familyStepFilter by remember { mutableStateOf(FamilyStepFilter.ALL) }
 
@@ -205,7 +209,7 @@ fun StatsTabScreen(
                             }
                             FilledTonalButton(
                                 onClick = {
-                                    clipboard.setText(AnnotatedString(statsSummaryText))
+                                    copyPlainText(statsSummaryText)
                                     onCopiedReport("تم نسخ ملخص الإحصاءات")
                                 },
                                 modifier = Modifier
@@ -399,11 +403,11 @@ fun StatsTabScreen(
                                     title = "سلسلة +١ (طول ${chain.length})",
                                     numbers = chain.numbers,
                                     onReserve = { num ->
-                                        clipboard.setText(AnnotatedString(num))
+                                        copyPlainText(num)
                                         onReserveNumber(num)
                                     },
                                     onCopy = { num ->
-                                        clipboard.setText(AnnotatedString(num))
+                                        copyPlainText(num)
                                         onCopiedReport("تم نسخ $num")
                                     },
                                 )
@@ -433,11 +437,11 @@ fun StatsTabScreen(
                                     title = "زوج +١",
                                     numbers = listOf(pair.first, pair.second),
                                     onReserve = { num ->
-                                        clipboard.setText(AnnotatedString(num))
+                                        copyPlainText(num)
                                         onReserveNumber(num)
                                     },
                                     onCopy = { num ->
-                                        clipboard.setText(AnnotatedString(num))
+                                        copyPlainText(num)
                                         onCopiedReport("تم نسخ $num")
                                     },
                                 )
@@ -471,11 +475,11 @@ fun StatsTabScreen(
                                     title = "قفز +١٠ (طول ${seq.length})",
                                     numbers = seq.numbers,
                                     onReserve = { num ->
-                                        clipboard.setText(AnnotatedString(num))
+                                        copyPlainText(num)
                                         onReserveNumber(num)
                                     },
                                     onCopy = { num ->
-                                        clipboard.setText(AnnotatedString(num))
+                                        copyPlainText(num)
                                         onCopiedReport("تم نسخ $num")
                                     },
                                 )
@@ -509,11 +513,11 @@ fun StatsTabScreen(
                                     title = "عائلة +١٠٠ (${seq.length} أرقام)",
                                     numbers = seq.numbers,
                                     onReserve = { num ->
-                                        clipboard.setText(AnnotatedString(num))
+                                        copyPlainText(num)
                                         onReserveNumber(num)
                                     },
                                     onCopy = { num ->
-                                        clipboard.setText(AnnotatedString(num))
+                                        copyPlainText(num)
                                         onCopiedReport("تم نسخ $num")
                                     },
                                 )
@@ -547,11 +551,11 @@ fun StatsTabScreen(
                                     title = "عائلة +١٠٠٠ (${seq.length} أرقام)",
                                     numbers = seq.numbers,
                                     onReserve = { num ->
-                                        clipboard.setText(AnnotatedString(num))
+                                        copyPlainText(num)
                                         onReserveNumber(num)
                                     },
                                     onCopy = { num ->
-                                        clipboard.setText(AnnotatedString(num))
+                                        copyPlainText(num)
                                         onCopiedReport("تم نسخ $num")
                                     },
                                 )
@@ -653,17 +657,21 @@ private fun Group4Card(
                                 Box(
                                     modifier = Modifier
                                         .minimumInteractiveComponentSize()
-                                        .size(34.dp)
                                         .clip(CircleShape)
                                         .clickable { onReserve(num) },
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    Icon(
-                                        imageVector = AppIcons.Filled.Bolt,
-                                        contentDescription = "حجز سريع $num",
-                                        tint = VipColors.GeminiSapphire,
-                                        modifier = Modifier.size(16.dp),
-                                    )
+                                    Box(
+                                        modifier = Modifier.size(34.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = AppIcons.Filled.Bolt,
+                                            contentDescription = "حجز سريع $num",
+                                            tint = VipColors.GeminiSapphire,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
                                 }
                             }
                         }

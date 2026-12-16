@@ -29,7 +29,9 @@ import com.example.util.LocalBackupHelper
 import com.example.util.PatternLockHelper
 import com.example.util.QuietHoursHelper
 import com.example.util.TimeFormatter
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -1008,7 +1010,9 @@ class MonitorRepository(
     suspend fun setCheckoutPattern(dots: List<Int>): Boolean {
         val normalized = PatternLockHelper.normalizeDots(dots)
         if (normalized.size < PatternLockHelper.MIN_PATTERN_DOTS) return false
-        val hash = PatternLockHelper.hashPattern(normalized)
+        val hash = withContext(Dispatchers.Default) {
+            PatternLockHelper.hashPattern(normalized)
+        }
         settingsStore.setCheckoutPatternHash(hash)
         return true
     }
@@ -1022,7 +1026,9 @@ class MonitorRepository(
         }
         val storedHash = settingsStore.readCheckoutPatternHash(rawPrefs)
         if (storedHash.isBlank()) return true
-        val valid = PatternLockHelper.verifyPattern(dots, storedHash)
+        val valid = withContext(Dispatchers.Default) {
+            PatternLockHelper.verifyPattern(dots, storedHash)
+        }
         settingsStore.recordPatternVerificationAttempt(success = valid, nowMs = now)
         return valid
     }

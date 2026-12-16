@@ -238,7 +238,7 @@
         <TextView
             android:id="@+id/widget_btn_check"
             android:layout_width="0dp"
-            android:layout_height="40dp"
+            android:layout_height="48dp"
             android:layout_marginEnd="5dp"
             android:layout_weight="1"
             android:background="@drawable/widget_btn_crimson"
@@ -258,7 +258,7 @@
         <TextView
             android:id="@+id/widget_btn_vip"
             android:layout_width="0dp"
-            android:layout_height="40dp"
+            android:layout_height="48dp"
             android:layout_marginEnd="5dp"
             android:layout_weight="1"
             android:background="@drawable/widget_btn_sapphire"
@@ -278,7 +278,7 @@
         <TextView
             android:id="@+id/widget_btn_toggle"
             android:layout_width="0dp"
-            android:layout_height="40dp"
+            android:layout_height="48dp"
             android:layout_weight="1"
             android:background="@drawable/widget_btn_tonal"
             android:clickable="true"

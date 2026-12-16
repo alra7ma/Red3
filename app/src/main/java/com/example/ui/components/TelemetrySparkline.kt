@@ -1111,10 +1111,7 @@ private fun PointInspectorBanner(
                     IconButton(
                         onClick = onPrevious,
                         enabled = pointIndex > 0,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .size(36.dp)
-                            .testTag("chart_inspect_prev"),
+                        modifier = Modifier.testTag("chart_inspect_prev"),
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
@@ -1132,10 +1129,7 @@ private fun PointInspectorBanner(
                     IconButton(
                         onClick = onNext,
                         enabled = pointIndex < totalPoints - 1,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .size(36.dp)
-                            .testTag("chart_inspect_next"),
+                        modifier = Modifier.testTag("chart_inspect_next"),
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
@@ -1143,12 +1137,7 @@ private fun PointInspectorBanner(
                             modifier = Modifier.size(20.dp),
                         )
                     }
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .size(36.dp),
-                    ) {
+                    IconButton(onClick = onDismiss) {
                         Icon(
                             imageVector = Icons.Filled.Close,
                             contentDescription = "إغلاق المعاينة",

@@ -168,7 +168,8 @@ class VipRunArchiveStore(context: Context) {
     private val dataStore = context.applicationContext.vipRunArchiveDataStore
 
     val runsFlow: Flow<List<VipArchivedRun>> = dataStore.data.map { prefs ->
-        VipRunArchiveSerializer.decodeList(prefs[Keys.RUNS_JSON])
+        val decrypted = com.example.util.SecurePrefsCrypto.decrypt(prefs[Keys.RUNS_JSON].orEmpty())
+        VipRunArchiveSerializer.decodeList(decrypted)
     }
 
     suspend fun saveRun(
@@ -184,18 +185,23 @@ class VipRunArchiveStore(context: Context) {
             isAutoSnapshot = isAutoSnapshot,
         )
         dataStore.edit { prefs ->
-            val current = VipRunArchiveSerializer.decodeList(prefs[Keys.RUNS_JSON])
+            val decrypted = com.example.util.SecurePrefsCrypto.decrypt(prefs[Keys.RUNS_JSON].orEmpty())
+            val current = VipRunArchiveSerializer.decodeList(decrypted)
             val updated = listOf(newRun) + current
-            prefs[Keys.RUNS_JSON] = VipRunArchiveSerializer.encodeList(updated)
+            prefs[Keys.RUNS_JSON] =
+                com.example.util.SecurePrefsCrypto.encrypt(VipRunArchiveSerializer.encodeList(updated))
         }
         return newRun
     }
 
     suspend fun deleteRun(runId: String) {
         dataStore.edit { prefs ->
-            val current = VipRunArchiveSerializer.decodeList(prefs[Keys.RUNS_JSON])
-            prefs[Keys.RUNS_JSON] = VipRunArchiveSerializer.encodeList(
-                current.filterNot { it.id == runId }
+            val decrypted = com.example.util.SecurePrefsCrypto.decrypt(prefs[Keys.RUNS_JSON].orEmpty())
+            val current = VipRunArchiveSerializer.decodeList(decrypted)
+            prefs[Keys.RUNS_JSON] = com.example.util.SecurePrefsCrypto.encrypt(
+                VipRunArchiveSerializer.encodeList(
+                    current.filterNot { it.id == runId }
+                )
             )
         }
     }

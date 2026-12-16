@@ -571,9 +571,6 @@ private fun ComparisonInspectBanner(
                     IconButton(
                         onClick = onStepPrev,
                         enabled = canStepPrev,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .size(34.dp),
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
@@ -584,9 +581,6 @@ private fun ComparisonInspectBanner(
                     IconButton(
                         onClick = onStepNext,
                         enabled = canStepNext,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .size(34.dp),
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
@@ -594,12 +588,7 @@ private fun ComparisonInspectBanner(
                             modifier = Modifier.size(18.dp),
                         )
                     }
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .size(34.dp),
-                    ) {
+                    IconButton(onClick = onDismiss) {
                         Icon(
                             imageVector = Icons.Filled.Close,
                             contentDescription = "إغلاق المعاينة",
