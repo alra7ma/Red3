@@ -46,7 +46,6 @@ import com.example.model.ChangeDirection
 import com.example.model.CounterProfile
 import com.example.model.MonitorPreset
 import com.example.model.MonitorTarget
-import com.example.ui.components.DropHeatmapCard
 import com.example.ui.components.SnapshotRowCard
 import com.example.ui.icons.AppIcons
 import com.example.ui.theme.JetBrainsMonoFamily
@@ -449,10 +448,6 @@ fun HistoryScreen(
                         }
                     }
                 }
-            }
-
-            item(key = "drop_heatmap_header") {
-                DropHeatmapCard(snapshots = counterSnapshots)
             }
 
             if (filtered.isEmpty()) {

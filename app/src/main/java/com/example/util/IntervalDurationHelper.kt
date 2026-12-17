@@ -103,6 +103,45 @@ object IntervalDurationHelper {
         return parts.joinToString(" ")
     }
 
+    fun formatEveryArabic(seconds: Int): String {
+        val safe = seconds.coerceAtLeast(1)
+        val days = safe / 86_400
+        val remAfterDays = safe % 86_400
+        val hours = remAfterDays / 3_600
+        val remAfterHours = remAfterDays % 3_600
+        val minutes = remAfterHours / 60
+        val secs = remAfterHours % 60
+
+        val durationText = when {
+            days > 0 && remAfterDays == 0 -> when (days) {
+                1 -> "يوم"
+                2 -> "يومين"
+                in 3..10 -> "$days أيام"
+                else -> "$days يوماً"
+            }
+            days == 0 && hours > 0 && remAfterHours == 0 -> when (hours) {
+                1 -> "ساعة"
+                2 -> "ساعتين"
+                in 3..10 -> "$hours ساعات"
+                else -> "$hours ساعة"
+            }
+            days == 0 && hours == 0 && minutes > 0 && secs == 0 -> when (minutes) {
+                1 -> "دقيقة"
+                2 -> "دقيقتين"
+                in 3..10 -> "$minutes دقائق"
+                else -> "$minutes دقيقة"
+            }
+            days == 0 && hours == 0 && minutes == 0 -> when (secs) {
+                1 -> "ثانية"
+                2 -> "ثانيتين"
+                in 3..10 -> "$secs ثوانٍ"
+                else -> "$secs ثانية"
+            }
+            else -> formatArabic(safe)
+        }
+        return "يفحص كل $durationText"
+    }
+
     fun formatCompactShort(seconds: Int): String {
         val safe = seconds.coerceAtLeast(1)
         return when {

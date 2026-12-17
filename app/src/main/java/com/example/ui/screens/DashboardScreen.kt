@@ -40,7 +40,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -54,7 +53,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -85,7 +83,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.local.MonitorSnapshotEntity
-import com.example.model.ChangeDirection
 import com.example.model.CounterAccentPalette
 import com.example.model.CounterCategory
 import com.example.model.CounterProfile
@@ -95,7 +92,7 @@ import com.example.ui.MonitorUiState
 import com.example.ui.components.ChartTimeWindow
 import com.example.ui.components.CustomChartFilter
 import com.example.ui.components.CustomChartFilterUnit
-import com.example.ui.components.SnapshotRowCard
+import com.example.ui.components.DropHeatmapCard
 import com.example.ui.components.TelemetrySparklineCard
 import com.example.ui.components.computeTelemetryChartPointsCount
 import com.example.ui.screens.settings.iconVector
@@ -107,6 +104,7 @@ import com.example.ui.theme.SignalAmber
 import com.example.ui.theme.SignalEmerald
 import com.example.util.CountFormatter
 import com.example.util.DropCadenceAnalyzer
+import com.example.util.IntervalDurationHelper
 import com.example.util.QuietHoursHelper
 import com.example.util.TimeFormatter
 import kotlinx.coroutines.delay
@@ -117,7 +115,6 @@ fun DashboardScreen(
     hasNotificationPermission: Boolean,
     isIgnoringBatteryOptimizations: Boolean,
     isBackgroundDataUnrestricted: Boolean,
-    hasOverlayPermission: Boolean,
     onRequestNotificationPermission: () -> Unit,
     onRequestIgnoreBatteryOptimizations: () -> Unit,
     onRequestUnrestrictedData: () -> Unit,
@@ -126,18 +123,14 @@ fun DashboardScreen(
     onCheckNow: () -> Unit,
     onSelectCounter: (String) -> Unit,
     onDeleteCustomCounter: (String) -> Unit,
-    onToggleFloatingOverlay: (Boolean) -> Unit,
     onOpenVipNumbers: (MonitorPreset) -> Unit,
     onOpenSettingsTab: () -> Unit,
     onOpenLivePickerTab: () -> Unit,
-    onOpenHistoryTab: () -> Unit,
-    onDeleteSnapshot: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val prefs = state.prefs
     val runtime = state.runtime
     val isActive = runtime.isServiceRunning || prefs.isMonitoringEnabled
-    var pendingDeleteSnapshot by remember { mutableStateOf<MonitorSnapshotEntity?>(null) }
 
     val needSecondTicker = isActive ||
         prefs.lastChangedTimestampMs != null ||
@@ -163,13 +156,15 @@ fun DashboardScreen(
     val activeAccentColor = Color(
         activeProfile?.effectiveAccentColorArgb ?: CounterAccentPalette.CRIMSON_ARGB
     )
+    val activeIntervalSeconds = activeProfile?.effectiveIntervalSeconds(prefs.intervalSeconds)
+        ?: prefs.intervalSeconds
+    val monitoringIntervalLabel = remember(activeIntervalSeconds) {
+        IntervalDurationHelper.formatEveryArabic(activeIntervalSeconds)
+    }
     val minAlertDelta = if (activeProfile?.preset == MonitorPreset.CUSTOM) {
         activeProfile.effectiveMinAlertDelta
     } else {
         MonitorTarget.INCREASE_ALERT_MIN_DELTA.toLong()
-    }
-    val ratePerMinute = remember(state.chartPoints) {
-        computeRatePerMinute(state.chartPoints)
     }
     var selectedChartWindowName by rememberSaveable { mutableStateOf(ChartTimeWindow.ALL.name) }
     val selectedChartWindow = remember(selectedChartWindowName) {
@@ -201,37 +196,12 @@ fun DashboardScreen(
         )
     }
 
-    pendingDeleteSnapshot?.let { target ->
-        val summaryLabel = if (target.direction == ChangeDirection.ERROR) {
-            target.errorMessage ?: "خطأ قراءة"
+    val activeHeatmapSnapshots = remember(state.chartPoints, state.history) {
+        if (state.chartPoints.isEmpty()) {
+            state.history
         } else {
-            target.currentCount?.let { CountFormatter.formatCount(it) } ?: "—"
+            (state.chartPoints + state.history).distinctBy { it.id }
         }
-        val timeLabel = TimeFormatter.formatArabicDayMonthTime12hSec(target.timestampMs)
-        AlertDialog(
-            onDismissRequest = { pendingDeleteSnapshot = null },
-            title = { Text(stringResource(R.string.snapshot_delete_confirm_title)) },
-            text = { Text(stringResource(R.string.snapshot_delete_confirm_body, summaryLabel, timeLabel)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        pendingDeleteSnapshot = null
-                        onDeleteSnapshot(target.id)
-                    },
-                    colors = ButtonDefaults.textButtonColors(
-                        contentColor = MaterialTheme.colorScheme.error,
-                    ),
-                    modifier = Modifier.testTag("dashboard_confirm_delete_snapshot_button"),
-                ) {
-                    Text(stringResource(R.string.btn_delete_forever))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingDeleteSnapshot = null }) {
-                    Text("إلغاء")
-                }
-            },
-        )
     }
 
     LazyColumn(
@@ -270,7 +240,6 @@ fun DashboardScreen(
                 startMinutes = prefs.quietStartMinutes,
                 endMinutes = prefs.quietEndMinutes,
             )
-            val isFloatingActive = prefs.floatingOverlayEnabled && hasOverlayPermission
             HeroCounterCard(
                 counterLabel = if (prefs.monitorPreset == MonitorPreset.CUSTOM) {
                     prefs.activeCounterName
@@ -281,9 +250,9 @@ fun DashboardScreen(
                 accentColor = activeAccentColor,
                 totalCount = prefs.lastKnownCount,
                 lastDelta = prefs.lastDelta,
-                ratePerMinute = ratePerMinute,
                 lastError = prefs.lastErrorMessage,
                 isMonitoringActive = isActive,
+                monitoringIntervalLabel = monitoringIntervalLabel,
                 isCheckingNow = runtime.isCheckingNow,
                 isPausedNoInternet = runtime.isPausedNoInternet,
                 remainingSeconds = remainingSeconds,
@@ -294,8 +263,6 @@ fun DashboardScreen(
                 } else {
                     null
                 },
-                isFloatingActive = isFloatingActive,
-                onToggleFloatingOverlay = { onToggleFloatingOverlay(!isFloatingActive) },
                 onStartMonitoring = onStartMonitoring,
                 onStopMonitoring = onStopMonitoring,
                 onCheckNow = onCheckNow,
@@ -344,84 +311,10 @@ fun DashboardScreen(
             )
         }
 
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(R.string.recent_changes_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-                if (state.history.isNotEmpty()) {
-                    TextButton(
-                        onClick = onOpenHistoryTab,
-                        modifier = Modifier.testTag("view_all_history_button"),
-                    ) {
-                        Text(text = stringResource(R.string.view_all_history))
-                    }
-                }
-            }
-        }
-
-        if (state.history.isEmpty()) {
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.large,
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                    ),
-                    border = BorderStroke(
-                        1.dp,
-                        MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
-                    ),
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.empty_history_title),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = stringResource(R.string.empty_history_tip),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-        } else {
-            items(state.history.take(3), key = { it.id }) { snapshot ->
-                SnapshotRowCard(
-                    snapshot = snapshot,
-                    minAlertDelta = minAlertDelta,
-                    onDeleteClick = { pendingDeleteSnapshot = snapshot },
-                )
-            }
+        item(key = "dashboard_golden_hours_heatmap") {
+            DropHeatmapCard(snapshots = activeHeatmapSnapshots)
         }
     }
-}
-
-private fun computeRatePerMinute(points: List<MonitorSnapshotEntity>): Double? {
-    val valid = points.filter { (it.currentCount ?: 0L) > 0L }.sortedBy { it.timestampMs }
-    if (valid.size < 2) return null
-    val recent = valid.takeLast(8)
-    val first = recent.first()
-    val last = recent.last()
-    val elapsedMs = last.timestampMs - first.timestampMs
-    if (elapsedMs < 5_000L) return null
-    val diff = (last.currentCount ?: return null) - (first.currentCount ?: return null)
-    val minutes = elapsedMs.toDouble() / 60_000.0
-    return if (minutes > 0.0) diff.toDouble() / minutes else null
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -611,17 +504,15 @@ private fun HeroCounterCard(
     accentColor: Color,
     totalCount: Long?,
     lastDelta: Long,
-    ratePerMinute: Double?,
     lastError: String?,
     isMonitoringActive: Boolean,
+    monitoringIntervalLabel: String,
     isCheckingNow: Boolean,
     isPausedNoInternet: Boolean,
     remainingSeconds: Long?,
     isCustomMode: Boolean,
     isQuietMutedNow: Boolean,
     morningTimeLabel: String?,
-    isFloatingActive: Boolean,
-    onToggleFloatingOverlay: () -> Unit,
     onStartMonitoring: () -> Unit,
     onStopMonitoring: () -> Unit,
     onCheckNow: () -> Unit,
@@ -774,7 +665,7 @@ private fun HeroCounterCard(
                                 text = when {
                                     isPausedNoInternet -> stringResource(R.string.status_paused_no_internet)
                                     isCheckingNow -> stringResource(R.string.status_scanning_now)
-                                    isMonitoringActive -> stringResource(R.string.status_monitoring_active)
+                                    isMonitoringActive -> monitoringIntervalLabel
                                     else -> stringResource(R.string.status_monitoring_idle)
                                 },
                                 style = MaterialTheme.typography.labelMedium,
@@ -927,72 +818,6 @@ private fun HeroCounterCard(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
-
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (ratePerMinute != null) {
-                        Surface(
-                            shape = MaterialTheme.shapes.small,
-                            color = accentColor.copy(alpha = 0.16f),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Icon(
-                                    imageVector = AppIcons.Filled.Speed,
-                                    contentDescription = stringResource(R.string.hero_rate_label),
-                                    tint = accentColor,
-                                    modifier = Modifier.size(14.dp),
-                                )
-                                Text(
-                                    text = CountFormatter.formatRatePerMinute(ratePerMinute),
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontFamily = JetBrainsMonoFamily,
-                                    ),
-                                    color = Color.White,
-                                )
-                            }
-                        }
-                    }
-
-                    Surface(
-                        shape = MaterialTheme.shapes.small,
-                        color = if (isFloatingActive) SignalEmerald.copy(alpha = 0.22f)
-                        else Color.White.copy(alpha = 0.08f),
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .clickable(onClick = onToggleFloatingOverlay)
-                            .testTag("hero_floating_chip"),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        ) {
-                            Icon(
-                                imageVector = AppIcons.Filled.PictureInPictureAlt,
-                                contentDescription = null,
-                                tint = if (isFloatingActive) SignalEmerald else Color(0xFFD0D5E0),
-                                modifier = Modifier.size(14.dp),
-                            )
-                            Text(
-                                text = if (isFloatingActive) {
-                                    stringResource(R.string.hero_floating_active_chip)
-                                } else {
-                                    stringResource(R.string.hero_floating_chip)
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (isFloatingActive) SignalEmerald else Color(0xFFD0D5E0),
-                            )
-                        }
-                    }
-                }
-
                 if (totalCount == null) {
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
@@ -1020,51 +845,54 @@ private fun HeroCounterCard(
                 Spacer(modifier = Modifier.height(16.dp))
 
                 val haptic = LocalHapticFeedback.current
-                Button(
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        if (isMonitoringActive) onStopMonitoring() else onStartMonitoring()
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp)
-                        .testTag("toggle_monitoring_button"),
-                    shape = MaterialTheme.shapes.medium,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isMonitoringActive) Color(0xFF2D313D) else accentColor,
-                        contentColor = Color.White,
-                    ),
-                ) {
-                    Icon(
-                        imageVector = if (isMonitoringActive) AppIcons.Filled.Stop else Icons.Filled.PlayArrow,
-                        contentDescription = null,
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = if (isMonitoringActive) {
-                            stringResource(R.string.btn_stop_monitoring)
-                        } else {
-                            stringResource(R.string.btn_start_monitoring)
-                        },
-                        style = MaterialTheme.typography.labelLarge,
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    Button(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            if (isMonitoringActive) onStopMonitoring() else onStartMonitoring()
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(50.dp)
+                            .testTag("toggle_monitoring_button"),
+                        shape = MaterialTheme.shapes.medium,
+                        contentPadding = PaddingValues(horizontal = 10.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (isMonitoringActive) Color(0xFF2D313D) else accentColor,
+                            contentColor = Color.White,
+                        ),
+                    ) {
+                        Icon(
+                            imageVector = if (isMonitoringActive) AppIcons.Filled.Stop else Icons.Filled.PlayArrow,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (isMonitoringActive) {
+                                stringResource(R.string.btn_stop_monitoring)
+                            } else {
+                                stringResource(R.string.btn_start_monitoring)
+                            },
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+
                     FilledTonalButton(
                         onClick = onCheckNow,
                         enabled = !isCheckingNow,
                         modifier = Modifier
                             .weight(1f)
-                            .height(48.dp)
+                            .height(50.dp)
                             .testTag("check_now_button"),
                         shape = MaterialTheme.shapes.medium,
+                        contentPadding = PaddingValues(horizontal = 10.dp),
                     ) {
                         if (isCheckingNow) {
                             CircularProgressIndicator(
@@ -1081,36 +909,38 @@ private fun HeroCounterCard(
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = stringResource(R.string.btn_check_now),
+                            style = MaterialTheme.typography.labelLarge,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
+                }
 
-                    if (isCustomMode) {
-                        OutlinedButton(
-                            onClick = onOpenLivePickerTab,
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .testTag("open_picker_button"),
-                            shape = MaterialTheme.shapes.medium,
-                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                contentColor = Color.White,
-                            ),
-                        ) {
-                            Icon(
-                                imageVector = AppIcons.Filled.TouchApp,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "تحديد يدوي",
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
+                if (isCustomMode) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    OutlinedButton(
+                        onClick = onOpenLivePickerTab,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("open_picker_button"),
+                        shape = MaterialTheme.shapes.medium,
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = Color.White,
+                        ),
+                    ) {
+                        Icon(
+                            imageVector = AppIcons.Filled.TouchApp,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "تحديد يدوي",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
 

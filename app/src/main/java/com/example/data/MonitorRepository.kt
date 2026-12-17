@@ -1097,6 +1097,260 @@ class MonitorRepository(
         payload.summarize()
     }
 
+    suspend fun importMultipleBackupPayloads(
+        payloads: List<LocalBackupPayload>,
+        selection: BackupImportSelection,
+    ): BackupSummary = stateWriteMutex.withLock {
+        if (payloads.isEmpty()) {
+            return@withLock BackupSummary(0, 0, 0, 0, 0)
+        }
+        val sorted = payloads.sortedBy { p ->
+            p.exportedAtMs.takeIf { it > 0L }
+                ?: p.snapshots.maxOfOrNull { it.timestampMs }
+                ?: 0L
+        }
+        val latest = sorted.last()
+        val isMerge = selection.mode == BackupImportMode.MERGE
+        val dao = customCounterDao
+
+        val mergedCustomByKey = LinkedHashMap<String, BackupCustomCounter>()
+        sorted.forEach { p ->
+            p.customCounters.forEach { c ->
+                mergedCustomByKey[c.counterKey] = c
+            }
+        }
+
+        if (selection.includeCustomCounters && dao != null) {
+            if (!isMerge && sorted.any { it.isFullBackup }) {
+                dao.replaceAll(
+                    mergedCustomByKey.values.map { backup ->
+                        CustomCounterEntity(
+                            counterKey = backup.counterKey,
+                            name = backup.name,
+                            url = backup.url,
+                            cssSelector = backup.cssSelector,
+                            includeInParallel = backup.includeInParallel,
+                            createdAtMs = backup.createdAtMs,
+                        )
+                    }
+                )
+            } else {
+                mergedCustomByKey.values.forEach { backup ->
+                    val existing = dao.getByKey(backup.counterKey)
+                    val entity = CustomCounterEntity(
+                        counterKey = backup.counterKey,
+                        name = backup.name,
+                        url = backup.url,
+                        cssSelector = backup.cssSelector,
+                        includeInParallel = backup.includeInParallel,
+                        createdAtMs = backup.createdAtMs,
+                    )
+                    if (existing == null) {
+                        dao.insert(entity)
+                    } else if (!isMerge) {
+                        dao.update(entity)
+                    }
+                }
+            }
+        }
+
+        val batchUniqueSnapshots = ArrayList<BackupSnapshot>()
+        val batchSnapshotKeys = HashSet<String>()
+        sorted.forEach { p ->
+            p.snapshots.forEach { snap ->
+                val dedupeKey = "${snap.counterKey}|${snap.timestampMs}|${snap.currentCount}|${snap.direction.name}"
+                if (batchSnapshotKeys.add(dedupeKey)) {
+                    batchUniqueSnapshots += snap
+                }
+            }
+        }
+        batchUniqueSnapshots.sortBy { it.timestampMs }
+
+        val mergedCounterConfigs = LinkedHashMap<String, CounterConfig>()
+        sorted.forEach { p ->
+            p.counterConfigs.forEach { (k, cfg) ->
+                mergedCounterConfigs[k] = cfg
+            }
+        }
+        val latestWithMergedConfigs = latest.copy(counterConfigs = mergedCounterConfigs)
+
+        val anyFullBackup = sorted.any { it.isFullBackup }
+        if (selection.includeSnapshotsAndStats && anyFullBackup) {
+            val touchedCounterKeys = LinkedHashSet<String>()
+            if (!isMerge) {
+                val entities = batchUniqueSnapshots.map { snap ->
+                    touchedCounterKeys += snap.counterKey
+                    MonitorSnapshotEntity(
+                        monitorPreset = snap.monitorPreset,
+                        counterKey = snap.counterKey,
+                        timestampMs = snap.timestampMs,
+                        previousCount = snap.previousCount,
+                        currentCount = snap.currentCount,
+                        delta = snap.delta,
+                        direction = snap.direction,
+                        rawCounterText = snap.rawCounterText,
+                        extractionSource = snap.extractionSource,
+                        errorMessage = snap.errorMessage,
+                    )
+                }
+                snapshotDao.replaceAllSnapshots(entities)
+                settingsStore.applyRestoredSettings(
+                    payload = latestWithMergedConfigs,
+                    restoreSettings = selection.includeSettings,
+                    restoreStats = true,
+                    mergeMode = false,
+                )
+            } else {
+                val existingAll = snapshotDao.getAllSnapshotsAscOnce()
+                val existingKeys = existingAll.mapTo(HashSet()) { snap ->
+                    "${snap.counterKey}|${snap.timestampMs}|${snap.currentCount}|${snap.direction.name}"
+                }
+                val toInsert = ArrayList<MonitorSnapshotEntity>()
+                for (snap in batchUniqueSnapshots) {
+                    val dedupeKey = "${snap.counterKey}|${snap.timestampMs}|${snap.currentCount}|${snap.direction.name}"
+                    if (existingKeys.add(dedupeKey)) {
+                        toInsert += MonitorSnapshotEntity(
+                            monitorPreset = snap.monitorPreset,
+                            counterKey = snap.counterKey,
+                            timestampMs = snap.timestampMs,
+                            previousCount = snap.previousCount,
+                            currentCount = snap.currentCount,
+                            delta = snap.delta,
+                            direction = snap.direction,
+                            rawCounterText = snap.rawCounterText,
+                            extractionSource = snap.extractionSource,
+                            errorMessage = snap.errorMessage,
+                        )
+                        touchedCounterKeys += snap.counterKey
+                    }
+                }
+                if (toInsert.isNotEmpty()) {
+                    toInsert.chunked(500).forEach { chunk ->
+                        snapshotDao.insertSnapshots(chunk)
+                    }
+                }
+                sorted.forEach { p ->
+                    settingsStore.applyRestoredSettings(
+                        payload = p,
+                        restoreSettings = false,
+                        restoreStats = true,
+                        mergeMode = true,
+                    )
+                }
+                if (selection.includeSettings) {
+                    settingsStore.applyRestoredSettings(
+                        payload = latestWithMergedConfigs,
+                        restoreSettings = true,
+                        restoreStats = false,
+                        mergeMode = true,
+                    )
+                }
+            }
+
+            val rawAfter = settingsStore.rawDataFlow.first()
+            touchedCounterKeys.forEach { key ->
+                val stats = settingsStore.readCounterStats(rawAfter, key)
+                recalculateCounterChainAndStatsLocked(
+                    counterKey = key,
+                    currentStats = stats,
+                    deletedTimestampMs = null,
+                )
+            }
+        } else {
+            if (isMerge && selection.includeSnapshotsAndStats) {
+                sorted.forEach { p ->
+                    settingsStore.applyRestoredSettings(
+                        payload = p,
+                        restoreSettings = false,
+                        restoreStats = true,
+                        mergeMode = true,
+                    )
+                }
+            }
+            if (selection.includeSettings || (!isMerge && selection.includeSnapshotsAndStats)) {
+                settingsStore.applyRestoredSettings(
+                    payload = latestWithMergedConfigs,
+                    restoreSettings = selection.includeSettings,
+                    restoreStats = selection.includeSnapshotsAndStats && !isMerge,
+                    mergeMode = isMerge,
+                )
+            }
+        }
+
+        if (selection.includeSettings && !latest.isFullBackup) {
+            val target = countersFlow.first().firstOrNull { it.key == latest.activeCounterKey }
+            if (target != null) {
+                settingsStore.setActiveCounter(
+                    preset = target.preset,
+                    counterKey = target.key,
+                    targetUrl = if (target.preset == MonitorPreset.CUSTOM) target.url else null,
+                    customSelector = if (target.preset == MonitorPreset.CUSTOM) target.cssSelector else null,
+                )
+            }
+        }
+
+        val combinedVault = sorted
+            .flatMap { it.vipVaultEntries.orEmpty() }
+            .distinctBy { it.number }
+            .sortedByDescending { it.savedAtMs }
+        val combinedRuns = sorted
+            .flatMap { it.vipArchivedRuns.orEmpty() }
+            .distinctBy { it.id }
+            .sortedByDescending { it.timestampMs }
+
+        if (selection.includeVipData) {
+            val vaultStore = vipVaultStore
+            if (vaultStore != null && (combinedVault.isNotEmpty() || (!isMerge && sorted.any { it.vipVaultEntries != null }))) {
+                if (isMerge) {
+                    val merged = (vaultStore.getAllOnce() + combinedVault)
+                        .distinctBy { it.number }
+                        .sortedByDescending { it.savedAtMs }
+                    vaultStore.replaceAll(merged)
+                } else {
+                    vaultStore.replaceAll(combinedVault)
+                }
+            }
+            val runStore = vipRunArchiveStore
+            if (runStore != null && (combinedRuns.isNotEmpty() || (!isMerge && sorted.any { it.vipArchivedRuns != null }))) {
+                if (isMerge) {
+                    val merged = (runStore.getAllOnce() + combinedRuns)
+                        .distinctBy { it.id }
+                        .sortedByDescending { it.timestampMs }
+                    runStore.replaceAll(merged)
+                } else {
+                    runStore.replaceAll(combinedRuns)
+                }
+            }
+            sorted.lastNotNullOfOrNull { it.vipSpecPreferences }?.let { sp ->
+                vipSpecPrefsStore?.replaceAll(
+                    com.example.vip.VipSpecPreferences(
+                        targetUrl = sp.targetUrl,
+                        extractionMode = sp.extractionMode,
+                        liteExtractionMode = sp.liteExtractionMode,
+                    )
+                )
+            }
+        }
+
+        if (selection.includeSettings) {
+            notificationHelper.createChannels(latest.alertToneUri)
+        }
+        onStateChanged()
+
+        val allStatsKeys = sorted.flatMapTo(LinkedHashSet()) { p ->
+            p.counterStats.entries
+                .filter { (_, s) -> s.lastKnownCount != null || s.totalChecksCount > 0 || s.lastCheckTimestampMs != null }
+                .map { it.key }
+        }
+        BackupSummary(
+            customCountersCount = mergedCustomByKey.size,
+            snapshotsCount = batchUniqueSnapshots.size,
+            statsCountersCount = allStatsKeys.size,
+            vipVaultCount = combinedVault.size,
+            vipArchivedRunsCount = combinedRuns.size,
+        )
+    }
+
     suspend fun setMonitoringEnabled(enabled: Boolean) {
         settingsStore.setMonitoringEnabled(enabled)
         onStateChanged()

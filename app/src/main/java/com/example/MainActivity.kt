@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
+import android.provider.OpenableColumns
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -21,26 +22,20 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -53,9 +48,7 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CenterAlignedTopAppBar
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -70,7 +63,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -107,8 +99,9 @@ import com.example.model.MonitorPreset
 import com.example.model.MonitorTarget
 import com.example.service.FloatingCounterOverlayService
 import com.example.ui.MonitorViewModel
-import com.example.ui.PendingBackupPreview
+import com.example.ui.components.BatchBackupImportDialog
 import com.example.ui.components.OnboardingDialog
+import com.example.ui.components.SelectiveBackupImportDialog
 import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.HistoryScreen
 import com.example.ui.screens.LiveWebViewScreen
@@ -117,9 +110,6 @@ import com.example.ui.theme.RedCounterTheme
 import com.example.ui.theme.SignalAmber
 import com.example.ui.theme.SignalEmerald
 import com.example.ui.vip.VipNumbersOverlay
-import com.example.util.BackupImportMode
-import com.example.util.BackupImportSelection
-import com.example.util.CountFormatter
 import com.example.util.InternalLaunchGuard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -440,22 +430,66 @@ fun RedCounterMonitorRoot(
         }
     }
 
-    val importBackupLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument(),
-    ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
+    val importMultipleBackupsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenMultipleDocuments(),
+    ) { uris ->
+        if (uris.isEmpty()) return@rememberLauncherForActivityResult
         coroutineScope.launch {
-            val jsonText = runCatching {
-                withContext(Dispatchers.IO) {
-                    context.contentResolver.openInputStream(uri)?.use { stream ->
-                        stream.bufferedReader(Charsets.UTF_8).readText()
+            val loaded = withContext(Dispatchers.IO) {
+                uris.mapIndexedNotNull { idx, uri ->
+                    val name = readUriDisplayName(context, uri) ?: "backup_${idx + 1}.json"
+                    val json = runCatching {
+                        context.contentResolver.openInputStream(uri)?.use { stream ->
+                            stream.bufferedReader(Charsets.UTF_8).readText()
+                        }
+                    }.getOrNull()
+                    if (json != null) name to json else null
+                }
+            }
+            if (loaded.isNotEmpty()) {
+                viewModel.prepareMultipleBackupImports(loaded)
+            } else {
+                snackbarHostState.showSnackbar("تعذر قراءة الملفات المختارة")
+            }
+        }
+    }
+
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenMultipleDocuments(),
+    ) { uris ->
+        if (uris.isEmpty()) return@rememberLauncherForActivityResult
+        coroutineScope.launch {
+            if (uris.size == 1) {
+                val uri = uris.first()
+                val jsonText = runCatching {
+                    withContext(Dispatchers.IO) {
+                        context.contentResolver.openInputStream(uri)?.use { stream ->
+                            stream.bufferedReader(Charsets.UTF_8).readText()
+                        }
+                    }
+                }.getOrNull()
+                if (jsonText != null) {
+                    viewModel.prepareBackupImport(jsonText)
+                } else {
+                    snackbarHostState.showSnackbar("تعذر قراءة الملف المختار")
+                }
+            } else {
+                val loaded = withContext(Dispatchers.IO) {
+                    uris.mapIndexedNotNull { idx, uri ->
+                        val name = readUriDisplayName(context, uri) ?: "backup_${idx + 1}.json"
+                        val json = runCatching {
+                            context.contentResolver.openInputStream(uri)?.use { stream ->
+                                stream.bufferedReader(Charsets.UTF_8).readText()
+                            }
+                        }.getOrNull()
+                        if (json != null) name to json else null
                     }
                 }
-            }.getOrNull()
-            if (jsonText != null) {
-                viewModel.prepareBackupImport(jsonText)
-            } else {
-                snackbarHostState.showSnackbar("تعذر قراءة الملف المختار")
+                if (loaded.isNotEmpty()) {
+                    viewModel.prepareMultipleBackupImports(loaded)
+                } else {
+                    snackbarHostState.showSnackbar("تعذر قراءة الملفات المختارة")
+                }
             }
         }
     }
@@ -561,7 +595,10 @@ fun RedCounterMonitorRoot(
     }
 
     // Detailed First-Launch Onboarding
-    if (!state.prefs.hasCompletedOnboarding && state.pendingBackupPreview == null) {
+    if (!state.prefs.hasCompletedOnboarding &&
+        state.pendingBackupPreview == null &&
+        state.pendingBatchBackupPreview == null
+    ) {
         OnboardingDialog(
             onFinish = viewModel::completeOnboarding,
             onImportBackupClick = {
@@ -706,7 +743,6 @@ fun RedCounterMonitorRoot(
                                 hasNotificationPermission = hasNotificationPermission,
                                 isIgnoringBatteryOptimizations = isIgnoringBatteryOptimizations,
                                 isBackgroundDataUnrestricted = isBackgroundDataUnrestricted,
-                                hasOverlayPermission = hasOverlayPermission,
                                 onRequestNotificationPermission = {
                                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                                         notificationPermissionLauncher.launch(
@@ -742,18 +778,9 @@ fun RedCounterMonitorRoot(
                                 onCheckNow = viewModel::checkNow,
                                 onSelectCounter = viewModel::selectCounter,
                                 onDeleteCustomCounter = viewModel::deleteCustomCounter,
-                                onToggleFloatingOverlay = { wantEnabled ->
-                                    if (wantEnabled && !hasOverlayPermission) {
-                                        requestOverlayPermission()
-                                    } else {
-                                        viewModel.setFloatingOverlayEnabled(wantEnabled)
-                                    }
-                                },
                                 onOpenVipNumbers = ::openVipNumbersFor,
                                 onOpenSettingsTab = { currentTab = AppTab.SETTINGS },
                                 onOpenLivePickerTab = { currentTab = AppTab.LIVE_PAGE },
-                                onOpenHistoryTab = { currentTab = AppTab.HISTORY },
-                                onDeleteSnapshot = viewModel::deleteSnapshot,
                             )
 
                             AppTab.LIVE_PAGE -> LiveWebViewScreen(
@@ -828,6 +855,9 @@ fun RedCounterMonitorRoot(
                                 onImportLocalBackup = {
                                     importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
                                 },
+                                onImportMultipleLocalBackups = {
+                                    importMultipleBackupsLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                                },
                                 totalSnapshotsCount = state.allHistory.size,
                             )
                         }
@@ -885,7 +915,32 @@ fun RedCounterMonitorRoot(
                 onDismiss = viewModel::dismissBackupImport,
             )
         }
+
+        state.pendingBatchBackupPreview?.let { batchPreview ->
+            BatchBackupImportDialog(
+                preview = batchPreview,
+                onConfirm = viewModel::confirmBatchBackupImport,
+                onDismiss = viewModel::dismissBatchBackupImport,
+            )
+        }
     }
+}
+
+private fun readUriDisplayName(context: Context, uri: Uri): String? {
+    return runCatching {
+        context.contentResolver.query(
+            uri,
+            arrayOf(OpenableColumns.DISPLAY_NAME),
+            null,
+            null,
+            null,
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (idx >= 0) cursor.getString(idx) else null
+            } else null
+        }
+    }.getOrNull() ?: uri.lastPathSegment
 }
 
 @Composable
@@ -1019,185 +1074,6 @@ private fun SurvivalActionRow(
                     .testTag(testTag),
             ) {
                 Text(actionLabel, style = MaterialTheme.typography.labelSmall)
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun SelectiveBackupImportDialog(
-    preview: PendingBackupPreview,
-    onConfirm: (BackupImportSelection) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var includeSettings by remember(preview) { mutableStateOf(true) }
-    var includeCustomCounters by remember(preview) { mutableStateOf(true) }
-    var includeSnapshotsAndStats by remember(preview) { mutableStateOf(true) }
-    var includeVipData by remember(preview) { mutableStateOf(true) }
-    var importMode by remember(preview) {
-        mutableStateOf(
-            if (preview.hasExistingData) BackupImportMode.MERGE else BackupImportMode.REPLACE
-        )
-    }
-    val selection = BackupImportSelection(
-        includeSettings = includeSettings,
-        includeCustomCounters = includeCustomCounters,
-        includeSnapshotsAndStats = includeSnapshotsAndStats,
-        includeVipData = includeVipData,
-        mode = if (preview.hasExistingData) importMode else BackupImportMode.REPLACE,
-    )
-    val summary = preview.summary
-    val vipTotal = summary.vipVaultCount + summary.vipArchivedRunsCount
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                text = "استيراد النسخة الاحتياطية",
-                fontWeight = FontWeight.Bold,
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    text = "حدد العناصر التي تريد استعادتها من الملف:",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                BackupCategoryCheckRow(
-                    title = "الإعدادات والتنبيهات والمظهر",
-                    subtitle = "حالة المراقبة، النغمات، الساعات الهادئة، والمظهر",
-                    checked = includeSettings,
-                    onCheckedChange = { includeSettings = it },
-                    testTag = "backup_cat_settings",
-                )
-                BackupCategoryCheckRow(
-                    title = "العدادات المخصصة (${CountFormatter.formatCount(summary.customCountersCount)})",
-                    subtitle = "روابط وأدوات التحديد اليدوي للعدادات المضافة",
-                    checked = includeCustomCounters,
-                    onCheckedChange = { includeCustomCounters = it },
-                    testTag = "backup_cat_counters",
-                )
-                BackupCategoryCheckRow(
-                    title = "القراءات والإحصائيات (${CountFormatter.formatCount(summary.snapshotsCount)})",
-                    subtitle = "سجل التغيرات والمخطط البياني وإحصائيات ${CountFormatter.formatCount(summary.statsCountersCount)} عداد",
-                    checked = includeSnapshotsAndStats,
-                    onCheckedChange = { includeSnapshotsAndStats = it },
-                    testTag = "backup_cat_snapshots",
-                )
-                BackupCategoryCheckRow(
-                    title = "الأرقام المميزة VIP (${CountFormatter.formatCount(vipTotal)})",
-                    subtitle = "خزنة المميز (${CountFormatter.formatCount(summary.vipVaultCount)}) وأرشيف الجولات (${CountFormatter.formatCount(summary.vipArchivedRunsCount)})",
-                    checked = includeVipData,
-                    onCheckedChange = { includeVipData = it },
-                    testTag = "backup_cat_vip",
-                )
-
-                if (preview.hasExistingData) {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "طريقة الاستيراد (توجد بيانات حالية):",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        FilterChip(
-                            selected = importMode == BackupImportMode.MERGE,
-                            onClick = { importMode = BackupImportMode.MERGE },
-                            label = { Text("دمج مع الموجود") },
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .testTag("backup_mode_merge"),
-                        )
-                        FilterChip(
-                            selected = importMode == BackupImportMode.REPLACE,
-                            onClick = { importMode = BackupImportMode.REPLACE },
-                            label = { Text("حذف الموجود والاستبدال") },
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .testTag("backup_mode_replace"),
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = { onConfirm(selection) },
-                enabled = selection.hasAnySelected,
-                modifier = Modifier.testTag("backup_confirm_import_btn"),
-            ) {
-                Text("استيراد المحدد")
-            }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = onDismiss,
-                modifier = Modifier.testTag("backup_cancel_import_btn"),
-            ) {
-                Text("إلغاء")
-            }
-        },
-    )
-}
-
-@Composable
-private fun BackupCategoryCheckRow(
-    title: String,
-    subtitle: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-    testTag: String,
-) {
-    Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = if (checked) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
-        } else {
-            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
-        },
-        border = BorderStroke(
-            1.dp,
-            if (checked) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-            else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f),
-        ),
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .clickable { onCheckedChange(!checked) }
-            .testTag(testTag),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Checkbox(
-                checked = checked,
-                onCheckedChange = onCheckedChange,
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
         }
     }

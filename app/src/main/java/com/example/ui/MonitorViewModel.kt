@@ -47,6 +47,22 @@ data class PendingBackupPreview(
     val hasExistingData: Boolean,
 )
 
+data class PendingBatchBackupItem(
+    val fileName: String,
+    val payload: LocalBackupPayload,
+    val summary: BackupSummary,
+)
+
+data class PendingBatchBackupPreview(
+    val items: List<PendingBatchBackupItem>,
+    val invalidFileNames: List<String>,
+    val uniqueSnapshotsCount: Int,
+    val uniqueCustomCountersCount: Int,
+    val uniqueVipVaultCount: Int,
+    val uniqueVipRunsCount: Int,
+    val hasExistingData: Boolean,
+)
+
 data class MonitorUiState(
     val prefs: MonitorPreferences = MonitorPreferences(),
     val runtime: LiveMonitorRuntimeState = LiveMonitorRuntimeState(),
@@ -56,6 +72,7 @@ data class MonitorUiState(
     val chartPoints: List<MonitorSnapshotEntity> = emptyList(),
     val cadenceReport: DropCadenceReport? = null,
     val pendingBackupPreview: PendingBackupPreview? = null,
+    val pendingBatchBackupPreview: PendingBatchBackupPreview? = null,
 )
 
 class MonitorViewModel(application: Application) : AndroidViewModel(application) {
@@ -73,13 +90,15 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
     private var lastOpenCheckTriggerMs: Long = 0L
 
     private val _pendingBackupPreview = MutableStateFlow<PendingBackupPreview?>(null)
+    private val _pendingBatchBackupPreview = MutableStateFlow<PendingBatchBackupPreview?>(null)
 
     private val baseFlow = combine(
         repository.prefsAndCountersFlow,
         repository.runtimeState,
         _pendingBackupPreview,
-    ) { (prefs, counters), runtime, pendingBackup ->
-        BaseStateBundle(prefs, runtime, counters, pendingBackup)
+        _pendingBatchBackupPreview,
+    ) { (prefs, counters), runtime, pendingBackup, pendingBatchBackup ->
+        BaseStateBundle(prefs, runtime, counters, pendingBackup, pendingBatchBackup)
     }
 
     private data class BaseStateBundle(
@@ -87,6 +106,7 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
         val runtime: LiveMonitorRuntimeState,
         val counters: List<CounterProfile>,
         val pendingBackupPreview: PendingBackupPreview?,
+        val pendingBatchBackupPreview: PendingBatchBackupPreview?,
     )
 
     private val cadenceReportFlow = repository.snapshotsFlow
@@ -110,6 +130,7 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
             chartPoints = chart,
             cadenceReport = cadence,
             pendingBackupPreview = base.pendingBackupPreview,
+            pendingBatchBackupPreview = base.pendingBatchBackupPreview,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -365,29 +386,7 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
         _pendingBackupPreview.value = null
         viewModelScope.launch {
             val summary = repository.importLocalBackupPayload(preview.payload, selection)
-            val prefs = repository.preferencesFlow.first()
-            QuietHoursHelper.syncMorningAlarm(
-                context = app,
-                enabled = prefs.quietHoursEnabled && prefs.morningSummaryEnabled,
-                targetMinutes = prefs.quietEndMinutes,
-            )
-            if (prefs.floatingOverlayEnabled && FloatingCounterOverlayService.canDrawOverlays(app)) {
-                FloatingCounterOverlayService.startIfPermitted(app)
-            } else if (!prefs.floatingOverlayEnabled) {
-                FloatingCounterOverlayService.stop(app)
-            }
-            if (prefs.isMonitoringEnabled) {
-                if (!repository.runtimeState.value.isServiceRunning) {
-                    RedMonitorService.start(app, prefs.showPersistentNotification)
-                } else {
-                    RedMonitorService.syncNotificationMode(app, prefs.showPersistentNotification)
-                }
-            } else if (repository.runtimeState.value.isServiceRunning) {
-                repository.setServiceRunning(false)
-                RedMonitorService.cancelWatchdog(app)
-                RedMonitorService.stop(app)
-                app.container.notificationHelper.cancelServiceStatusNotification()
-            }
+            syncPostBackupImportServices()
             val parts = buildList {
                 if (selection.includeSettings) {
                     add("الإعدادات")
@@ -404,6 +403,129 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
             }
             val detailText = if (parts.isNotEmpty()) " (${parts.joinToString(" • ")})" else ""
             _messages.tryEmit("تمت استعادة النسخة الاحتياطية بنجاح$detailText")
+        }
+    }
+
+    fun prepareMultipleBackupImports(files: List<Pair<String, String>>) {
+        if (files.isEmpty()) return
+        viewModelScope.launch {
+            val validItems = ArrayList<PendingBatchBackupItem>()
+            val invalidNames = ArrayList<String>()
+            files.forEachIndexed { index, (fileName, jsonText) ->
+                val cleanName = fileName.ifBlank { "ملف ${index + 1}" }
+                val payload = repository.parseBackupPreview(jsonText)
+                if (payload == null) {
+                    invalidNames += cleanName
+                } else {
+                    validItems += PendingBatchBackupItem(
+                        fileName = cleanName,
+                        payload = payload,
+                        summary = payload.summarize(),
+                    )
+                }
+            }
+            if (validItems.isEmpty()) {
+                _messages.tryEmit("تعذر قراءة الملفات المختارة أو أنها ليست نسخاً احتياطية صالحة")
+                return@launch
+            }
+            val hasExisting = repository.hasExistingUserData()
+            if (validItems.size == 1 && invalidNames.isEmpty()) {
+                val single = validItems.first()
+                _pendingBackupPreview.value = PendingBackupPreview(
+                    payload = single.payload,
+                    summary = single.summary,
+                    hasExistingData = hasExisting,
+                )
+                return@launch
+            }
+            val sortedItems = validItems.sortedBy { item ->
+                item.payload.exportedAtMs.takeIf { it > 0L }
+                    ?: item.payload.snapshots.maxOfOrNull { it.timestampMs }
+                    ?: 0L
+            }
+            val uniqueSnapshotKeys = HashSet<String>()
+            val uniqueCounterKeys = HashSet<String>()
+            val uniqueVaultNumbers = HashSet<String>()
+            val uniqueRunIds = HashSet<String>()
+            sortedItems.forEach { item ->
+                val p = item.payload
+                p.snapshots.forEach { s ->
+                    uniqueSnapshotKeys += "${s.counterKey}|${s.timestampMs}|${s.currentCount}|${s.direction.name}"
+                }
+                p.customCounters.forEach { c -> uniqueCounterKeys += c.counterKey }
+                p.vipVaultEntries?.forEach { v -> uniqueVaultNumbers += v.number }
+                p.vipArchivedRuns?.forEach { r -> uniqueRunIds += r.id }
+            }
+            _pendingBatchBackupPreview.value = PendingBatchBackupPreview(
+                items = sortedItems,
+                invalidFileNames = invalidNames,
+                uniqueSnapshotsCount = uniqueSnapshotKeys.size,
+                uniqueCustomCountersCount = uniqueCounterKeys.size,
+                uniqueVipVaultCount = uniqueVaultNumbers.size,
+                uniqueVipRunsCount = uniqueRunIds.size,
+                hasExistingData = hasExisting,
+            )
+        }
+    }
+
+    fun dismissBatchBackupImport() {
+        _pendingBatchBackupPreview.value = null
+    }
+
+    fun confirmBatchBackupImport(selection: BackupImportSelection) {
+        val batch = _pendingBatchBackupPreview.value ?: return
+        if (!selection.hasAnySelected || batch.items.isEmpty()) return
+        _pendingBatchBackupPreview.value = null
+        viewModelScope.launch {
+            val summary = repository.importMultipleBackupPayloads(
+                payloads = batch.items.map { it.payload },
+                selection = selection,
+            )
+            syncPostBackupImportServices()
+            val parts = buildList {
+                if (selection.includeSettings) {
+                    add("الإعدادات")
+                }
+                if (selection.includeSnapshotsAndStats && summary.snapshotsCount > 0) {
+                    add("${CountFormatter.formatCount(summary.snapshotsCount)} سجل قراءة")
+                }
+                if (selection.includeCustomCounters && summary.customCountersCount > 0) {
+                    add("${CountFormatter.formatCount(summary.customCountersCount)} عداد مخصص")
+                }
+                if (selection.includeVipData && summary.vipVaultCount > 0) {
+                    add("${CountFormatter.formatCount(summary.vipVaultCount)} رقم VIP")
+                }
+            }
+            val detailText = if (parts.isNotEmpty()) " (${parts.joinToString(" • ")})" else ""
+            _messages.tryEmit(
+                "تم استيراد ${CountFormatter.formatCount(batch.items.size)} نسخ احتياطية بنجاح$detailText"
+            )
+        }
+    }
+
+    private suspend fun syncPostBackupImportServices() {
+        val prefs = repository.preferencesFlow.first()
+        QuietHoursHelper.syncMorningAlarm(
+            context = app,
+            enabled = prefs.quietHoursEnabled && prefs.morningSummaryEnabled,
+            targetMinutes = prefs.quietEndMinutes,
+        )
+        if (prefs.floatingOverlayEnabled && FloatingCounterOverlayService.canDrawOverlays(app)) {
+            FloatingCounterOverlayService.startIfPermitted(app)
+        } else if (!prefs.floatingOverlayEnabled) {
+            FloatingCounterOverlayService.stop(app)
+        }
+        if (prefs.isMonitoringEnabled) {
+            if (!repository.runtimeState.value.isServiceRunning) {
+                RedMonitorService.start(app, prefs.showPersistentNotification)
+            } else {
+                RedMonitorService.syncNotificationMode(app, prefs.showPersistentNotification)
+            }
+        } else if (repository.runtimeState.value.isServiceRunning) {
+            repository.setServiceRunning(false)
+            RedMonitorService.cancelWatchdog(app)
+            RedMonitorService.stop(app)
+            app.container.notificationHelper.cancelServiceStatusNotification()
         }
     }
 

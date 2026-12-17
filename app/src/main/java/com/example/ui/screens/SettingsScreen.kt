@@ -86,6 +86,7 @@ fun SettingsScreen(
     onReplayOnboarding: () -> Unit,
     onExportLocalBackup: () -> Unit,
     onImportLocalBackup: () -> Unit,
+    onImportMultipleLocalBackups: () -> Unit = {},
     totalSnapshotsCount: Int = 0,
     modifier: Modifier = Modifier,
 ) {
@@ -346,6 +347,7 @@ fun SettingsScreen(
                     onReplayOnboarding = onReplayOnboarding,
                     onExportLocalBackup = onExportLocalBackup,
                     onImportLocalBackup = onImportLocalBackup,
+                    onImportMultipleLocalBackups = onImportMultipleLocalBackups,
                 )
             }
         }

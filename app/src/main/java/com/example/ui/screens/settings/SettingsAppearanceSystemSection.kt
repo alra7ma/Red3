@@ -61,6 +61,7 @@ fun SettingsAppearanceSystemContent(
     onReplayOnboarding: () -> Unit,
     onExportLocalBackup: () -> Unit,
     onImportLocalBackup: () -> Unit,
+    onImportMultipleLocalBackups: () -> Unit = {},
 ) {
     // Theme Selector
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -417,7 +418,23 @@ fun SettingsAppearanceSystemContent(
         ) {
             Icon(imageVector = AppIcons.Filled.FileDownload, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(6.dp))
-            Text(text = "استيراد الكل", maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(text = "استيراد نسخة", maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+    }
+
+    FilledTonalButton(
+        onClick = onImportMultipleLocalBackups,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .testTag("import_multiple_backups_button"),
+    ) {
+        Icon(imageVector = AppIcons.Filled.Layers, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = "استيراد عدة نسخ دفعة واحدة",
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
