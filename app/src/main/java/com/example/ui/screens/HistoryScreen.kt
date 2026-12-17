@@ -38,11 +38,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.MonitorRepository
 import com.example.data.local.MonitorSnapshotEntity
 import com.example.model.ChangeDirection
 import com.example.model.CounterProfile
 import com.example.model.MonitorPreset
 import com.example.model.MonitorTarget
+import com.example.ui.components.SnapshotCleanupCard
 import com.example.ui.components.SnapshotRowCard
 import com.example.ui.icons.AppIcons
 import com.example.util.CountFormatter
@@ -60,8 +62,14 @@ fun HistoryScreen(
     allSnapshots: List<MonitorSnapshotEntity>,
     counters: List<CounterProfile>,
     activeCounterKey: String,
+    activeUnchangedCount: Int = 0,
+    activeErrorCount: Int = 0,
+    activeSmallIncreasesCount: Int = 0,
     onClearHistory: (counterKey: String, label: String) -> Unit,
     onDeleteSnapshot: (snapshotId: Long) -> Unit,
+    onDeleteUnchangedSnapshots: (counterKey: String, label: String) -> Unit = { _, _ -> },
+    onDeleteErrorSnapshots: (counterKey: String, label: String) -> Unit = { _, _ -> },
+    onDeleteSmallIncreases: (counterKey: String, label: String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     var selectedCounterKey by remember { mutableStateOf(activeCounterKey) }
@@ -89,6 +97,22 @@ fun HistoryScreen(
 
     val counterSnapshots = remember(allSnapshots, selectedCounterKey) {
         allSnapshots.filter { it.counterKey == selectedCounterKey }
+    }
+
+    val (unchangedCount, errorCount, smallIncreasesCount) = remember(
+        selectedCounterKey,
+        activeCounterKey,
+        activeUnchangedCount,
+        activeErrorCount,
+        activeSmallIncreasesCount,
+        counterSnapshots,
+    ) {
+        if (selectedCounterKey == activeCounterKey) {
+            Triple(activeUnchangedCount, activeErrorCount, activeSmallIncreasesCount)
+        } else {
+            val metrics = MonitorRepository.computeActiveCounterMetrics(counterSnapshots)
+            Triple(metrics.unchangedCount, metrics.errorCount, metrics.smallIncreasesCount)
+        }
     }
 
     val filtered = remember(counterSnapshots, selectedFilter) {
@@ -268,6 +292,20 @@ fun HistoryScreen(
                         }
                     }
                 }
+            }
+
+            item(key = "history_snapshot_cleanup") {
+                SnapshotCleanupCard(
+                    counterKey = selectedCounterKey,
+                    counterLabel = selectedCounterLabel,
+                    unchangedCount = unchangedCount,
+                    errorCount = errorCount,
+                    smallIncreasesCount = smallIncreasesCount,
+                    onDeleteUnchanged = onDeleteUnchangedSnapshots,
+                    onDeleteErrors = onDeleteErrorSnapshots,
+                    onDeleteSmallIncreases = onDeleteSmallIncreases,
+                    testTagPrefix = "history",
+                )
             }
 
             if (filtered.isEmpty()) {

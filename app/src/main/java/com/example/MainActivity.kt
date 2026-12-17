@@ -852,8 +852,14 @@ fun RedCounterMonitorRoot(
                                 allSnapshots = state.allHistory,
                                 counters = state.counters,
                                 activeCounterKey = state.prefs.activeCounterKey,
+                                activeUnchangedCount = state.unchangedCount,
+                                activeErrorCount = state.errorCount,
+                                activeSmallIncreasesCount = state.smallIncreasesCount,
                                 onClearHistory = viewModel::clearHistoryByCounterKey,
                                 onDeleteSnapshot = viewModel::deleteSnapshot,
+                                onDeleteUnchangedSnapshots = viewModel::deleteUnchangedSnapshots,
+                                onDeleteErrorSnapshots = viewModel::deleteErrorSnapshots,
+                                onDeleteSmallIncreases = viewModel::deleteSmallIncreases,
                             )
 
                             AppTab.SETTINGS -> SettingsScreen(
