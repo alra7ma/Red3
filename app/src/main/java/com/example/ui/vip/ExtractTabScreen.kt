@@ -79,7 +79,7 @@ fun ExtractTabScreen(
             onDismissRequest = { pendingDeleteRun = null },
             title = { Text("حذف الجولة نهائياً", fontWeight = FontWeight.Bold) },
             text = {
-                Text("هل تريد حذف جولة «${targetRun.sourceTitle}» (${TimeFormatter.formatDateTime12h(targetRun.timestampMs)}) من الأرشيف نهائياً؟")
+                Text("هل تريد الحذف نهائياً؟ سيتم حذف جولة «${targetRun.sourceTitle}» (${TimeFormatter.formatDateTime12h(targetRun.timestampMs)}) من الأرشيف.")
             },
             confirmButton = {
                 Button(
@@ -104,7 +104,7 @@ fun ExtractTabScreen(
         AlertDialog(
             onDismissRequest = { showConfirmClearArchive = false },
             title = { Text("مسح الأرشيف نهائياً", fontWeight = FontWeight.Bold) },
-            text = { Text("هل تريد حذف جميع جولات الأرشيف (${uiState.archivedRuns.size}) نهائياً؟") },
+            text = { Text("هل تريد الحذف نهائياً؟ سيتم حذف جميع جولات الأرشيف (${uiState.archivedRuns.size}).") },
             confirmButton = {
                 Button(
                     onClick = {
@@ -385,7 +385,7 @@ fun ExtractTabScreen(
                                 text = if (uiState.progress.isRunning) {
                                     "إيقاف الاستخراج"
                                 } else {
-                                    "بدء الفرز والعد التلقائي"
+                                    "بدء الفرز الفوري"
                                 },
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,

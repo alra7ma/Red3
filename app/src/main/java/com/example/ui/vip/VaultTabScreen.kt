@@ -153,7 +153,7 @@ fun VaultTabScreen(
                 )
             },
             text = {
-                Text("هل تريد حذف الرقم ${target.number} من الخزنة نهائياً؟")
+                Text("هل تريد الحذف نهائياً؟ سيتم حذف الرقم ${target.number} من الخزنة.")
             },
             confirmButton = {
                 Button(

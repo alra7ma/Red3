@@ -158,10 +158,10 @@ class NotificationHelper(private val context: Context) {
 
         val effectiveInterval = counter?.effectiveIntervalSeconds(globalIntervalSeconds)
             ?: globalIntervalSeconds.coerceAtLeast(1)
-        val intervalShort = TimeFormatter.toArabicDigits(
-            IntervalDurationHelper.formatCompactShort(effectiveInterval)
+        val intervalReadable = TimeFormatter.toArabicDigits(
+            IntervalDurationHelper.formatArabic(effectiveInterval)
         )
-        val intervalLabel = if (isPausedNoInternet) "متوقف مؤقتاً" else "كل $intervalShort"
+        val intervalLabel = if (isPausedNoInternet) "متوقف مؤقتاً" else "كل $intervalReadable"
 
         val countLabel = counter?.stats?.lastKnownCount?.let {
             CountFormatter.formatCount(it)
