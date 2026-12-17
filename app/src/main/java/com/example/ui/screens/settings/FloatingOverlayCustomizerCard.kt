@@ -210,7 +210,6 @@ fun FloatingOverlayCustomizerCard(
                             !config.showVipButton &&
                             !config.showRefreshButton &&
                             !config.showMonitorToggleButton &&
-                            !config.showTurboCheckoutButton &&
                             !config.showCloseButton
                         ) {
                             Text(
@@ -245,21 +244,6 @@ fun FloatingOverlayCustomizerCard(
                             ) {
                                 Text(
                                     text = "⚡ فرز",
-                                    color = Color.White,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                )
-                            }
-                        }
-
-                        if (config.showTurboCheckoutButton) {
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = Color(0xFF7C3AED),
-                            ) {
-                                Text(
-                                    text = "حجز",
                                     color = Color.White,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
@@ -438,16 +422,6 @@ fun FloatingOverlayCustomizerCard(
                         )
                     },
                     testTag = "floating_toggle_monitor_button",
-                )
-                FloatingToggleChip(
-                    label = "حجز سريع",
-                    selected = config.showTurboCheckoutButton,
-                    onToggle = {
-                        onConfigChange(
-                            config.copy(showTurboCheckoutButton = !config.showTurboCheckoutButton)
-                        )
-                    },
-                    testTag = "floating_toggle_turbo_button",
                 )
                 FloatingToggleChip(
                     label = "✕ زر الإغلاق",

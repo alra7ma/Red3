@@ -2,19 +2,19 @@ package com.example.model
 
 object MonitorTarget {
     const val RED_URL =
-        "https://eshop.vodafone.com.eg/en/lines/red/numbers?channelId=REDPlanAR&c_id=DACS0335&c_medium=PPC&c_name=REDPlanAR&c_source=Search&c_term=REDPlanAR&c_type=Anonymous"
+        "https://eshop.vodafone.com.eg/ar/lines/red/numbers?channelId=REDPlanAR&c_id=DACS0335&c_medium=PPC&c_name=REDPlanAR&c_source=Search&c_term=REDPlanAR&c_type=Anonymous"
 
     const val RED_COUNTER_SELECTOR =
         "#red-panel > vf-lines-pool > div.lines-count-footer:nth-of-type(3) > div.lines-count-footer > span.lines-numbers"
 
     const val FLEX_URL =
-        "https://eshop.vodafone.com.eg/en/lines/flex/numbers?channelId=REDPlanAR&c_id=DACS0335&c_medium=PPC&c_name=REDPlanAR&c_source=Search&c_term=REDPlanAR&c_type=Anonymous"
+        "https://eshop.vodafone.com.eg/ar/lines/flex/numbers?channelId=REDPlanAR&c_id=DACS0335&c_medium=PPC&c_name=REDPlanAR&c_source=Search&c_term=REDPlanAR&c_type=Anonymous"
 
     const val DEFAULT_URL = RED_URL
 
     val AVAILABLE_INTERVALS_SECONDS = listOf(15, 30, 60, 180, 300, 900)
     val AVAILABLE_COOLDOWN_SECONDS = listOf(0, 30, 60, 180, 300, 900)
-    const val INCREASE_ALERT_MIN_DELTA = 4 // strictly more than 3 (> 3)
+    const val INCREASE_ALERT_MIN_DELTA = 10
 
     const val KEY_RED = "VODAFONE_RED"
     const val KEY_FLEX = "VODAFONE_FLEX"
@@ -116,6 +116,7 @@ data class CounterStats(
     val lastExtractionSource: String = "",
     val lastCheckTimestampMs: Long? = null,
     val lastChangedTimestampMs: Long? = null,
+    val lastSuddenIncreaseTimestampMs: Long? = null,
     val lastAlertTimestampMs: Long? = null,
     val lastErrorMessage: String? = null,
     val totalChecksCount: Int = 0,
@@ -185,29 +186,12 @@ data class QuietAlertEvent(
     val timestampMs: Long,
 )
 
-data class CheckoutAutofillProfile(
-    val id: String = "default",
-    val profileLabel: String = "الملف الرئيسي",
-    val fullName: String = "",
-    val nationalId: String = "",
-    val phoneNumber: String = "",
-    val email: String = "",
-    val notes: String = "",
-) {
-    val configuredFieldCount: Int
-        get() = listOf(fullName, nationalId, phoneNumber, email, notes).count { it.isNotBlank() }
-
-    val hasAnyField: Boolean
-        get() = configuredFieldCount > 0
-}
-
 enum class FloatingTapAction(val arabicTitle: String) {
     OPEN_APP("فتح التطبيق"),
     CHECK_NOW("فحص فوري"),
     TOGGLE_MONITORING("تشغيل / إيقاف"),
     OPEN_VIP("فرز المميز"),
     OPEN_LIVE_PAGE("الصفحة الحية"),
-    OPEN_TURBO_CHECKOUT("الحجز السريع"),
 }
 
 data class FloatingOverlayConfig(
@@ -219,7 +203,6 @@ data class FloatingOverlayConfig(
     val showVipButton: Boolean = true,
     val showRefreshButton: Boolean = true,
     val showMonitorToggleButton: Boolean = false,
-    val showTurboCheckoutButton: Boolean = false,
     val showCloseButton: Boolean = true,
     val primaryTapAction: FloatingTapAction = FloatingTapAction.OPEN_APP,
 )
@@ -237,20 +220,13 @@ data class MonitorPreferences(
     val notifyOnIncrease: Boolean = true,
     val notifyOnDecrease: Boolean = false,
     val flashDropAlertEnabled: Boolean = true,
-    val flashDropMinDelta: Long = 15L,
+    val flashDropMinDelta: Long = 10L,
     val quietHoursEnabled: Boolean = false,
     val quietStartMinutes: Int = 23 * 60,
     val quietEndMinutes: Int = 8 * 60,
     val morningSummaryEnabled: Boolean = true,
     val floatingOverlayEnabled: Boolean = false,
     val floatingOverlayConfig: FloatingOverlayConfig = FloatingOverlayConfig(),
-    val checkoutProfile: CheckoutAutofillProfile = CheckoutAutofillProfile(),
-    val checkoutProfiles: List<CheckoutAutofillProfile> = listOf(CheckoutAutofillProfile()),
-    val activeCheckoutProfileId: String = "default",
-    val isCheckoutPatternEnabled: Boolean = false,
-    val patternFailedAttempts: Int = 0,
-    val patternLockoutUntilMs: Long = 0L,
-    val autoLockCheckoutOnBackground: Boolean = true,
     val hasCompletedOnboarding: Boolean = true,
     val soundEnabled: Boolean = true,
     val vibrationEnabled: Boolean = true,
@@ -259,7 +235,6 @@ data class MonitorPreferences(
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
     val themePalette: AppThemePalette = AppThemePalette.GEMINI_SAPPHIRE,
     val autoVipSnapshotOnDropEnabled: Boolean = false,
-    val alertsSnoozedUntilMs: Long = 0L,
     val showPersistentNotification: Boolean = true,
     val isMonitoringEnabled: Boolean = false,
     val lastKnownCount: Long? = null,
@@ -270,6 +245,7 @@ data class MonitorPreferences(
     val lastExtractionSource: String = "",
     val lastCheckTimestampMs: Long? = null,
     val lastChangedTimestampMs: Long? = null,
+    val lastSuddenIncreaseTimestampMs: Long? = null,
     val lastErrorMessage: String? = null,
     val totalChecksCount: Int = 0,
     val increaseAlertsCount: Int = 0,

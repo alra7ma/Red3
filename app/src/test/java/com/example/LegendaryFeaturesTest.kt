@@ -144,7 +144,7 @@ class LegendaryFeaturesTest {
             )
         }
 
-        val smallOnly = listOf(1L, 2L, 3L, 4L, 5L, 50L).mapIndexed { idx, d ->
+        val smallOnly = listOf(1L, 2L, 3L, 4L, 5L, 9L).mapIndexed { idx, d ->
             MonitorSnapshotEntity(
                 id = 100L + idx,
                 monitorPreset = MonitorPreset.VODAFONE_RED,
@@ -159,6 +159,22 @@ class LegendaryFeaturesTest {
             )
         }
         assertEquals(0, DropCadenceAnalyzer.analyze(smallOnly, nowMs = t5 + 60_000L).totalIncreaseDrops)
+
+        val thresholdIncluded = listOf(
+            MonitorSnapshotEntity(
+                id = 200L,
+                monitorPreset = MonitorPreset.VODAFONE_RED,
+                counterKey = "VODAFONE_RED",
+                timestampMs = t1,
+                previousCount = 100L,
+                currentCount = 110L,
+                delta = 10L,
+                direction = ChangeDirection.INCREASED,
+                rawCounterText = "110",
+                extractionSource = "JS",
+            )
+        )
+        assertEquals(1, DropCadenceAnalyzer.analyze(thresholdIncluded, nowMs = t5 + 60_000L).totalIncreaseDrops)
 
         val report = DropCadenceAnalyzer.analyze(snapshots, nowMs = t5 + 60_000L)
         assertTrue(report.hasPrediction)
@@ -188,7 +204,7 @@ class LegendaryFeaturesTest {
     }
 
     @Test
-    fun `lite pool script, live highlighter js, snooze gate, and backup palette round-trip work`() {
+    fun `lite pool script, live highlighter js, and backup palette round-trip work`() {
         val liteJs = VipBatchScrollScript.buildBatch28ScrollJs(targetCount = 100L, liteMode = true)
         assertTrue(liteJs.contains("var isLiteMode = true"))
         assertTrue(liteJs.contains("__vip_fast_scroll_style"))
@@ -196,9 +212,6 @@ class LegendaryFeaturesTest {
 
         val collectJs = VodafoneCounterScript.buildCollectParagraphsForVipJs()
         assertTrue(collectJs.contains("querySelectorAll('p')"))
-
-        assertTrue(MonitorRepository.isAlertSnoozed(snoozedUntilMs = 200_000L, nowMs = 150_000L))
-        assertFalse(MonitorRepository.isAlertSnoozed(snoozedUntilMs = 100_000L, nowMs = 150_000L))
 
         val prefs = MonitorPreferences(
             themePalette = AppThemePalette.ROYAL_GOLD,

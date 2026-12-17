@@ -3,7 +3,6 @@ package com.example
 import com.example.data.MonitorRepository
 import com.example.model.AppThemeMode
 import com.example.model.ChangeDirection
-import com.example.model.CheckoutAutofillProfile
 import com.example.model.CounterConfig
 import com.example.model.CounterProfile
 import com.example.model.CounterStats
@@ -111,10 +110,6 @@ class SniperAndBackupTest {
                     extractionSource = "DOM",
                 )
             ),
-            checkoutProfiles = listOf(
-                CheckoutAutofillProfile(id = "a", phoneNumber = "01012345678"),
-                CheckoutAutofillProfile(id = "empty"),
-            ),
             vipVaultEntries = listOf(VipVaultEntry(number = "01099998888")),
             vipArchivedRuns = listOf(
                 VipArchivedRun(
@@ -145,6 +140,5 @@ class SniperAndBackupTest {
         assertEquals(1, summary.statsCountersCount)
         assertEquals(1, summary.vipVaultCount)
         assertEquals(1, summary.vipArchivedRunsCount)
-        assertEquals(1, summary.checkoutProfilesCount)
     }
 }

@@ -16,6 +16,7 @@ import android.os.PowerManager
 import android.os.SystemClock
 import com.example.RedCounterApp
 import com.example.data.MonitorRepository
+import com.example.model.CounterProfile
 import com.example.notifications.NotificationHelper
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -206,15 +207,16 @@ class RedMonitorService : Service() {
                 }
                 if (!online) releaseLocks()
                 serviceScope.launch {
-                    val prefs = repository.preferencesFlow.first()
-                    val effectiveInterval = repository.getEffectiveActiveIntervalSeconds()
-                    if (prefs.showPersistentNotification) {
-                        ensureForegroundStarted(isPausedNoInternet = isPausedForNoInternet)
-                        notificationHelper.updateServiceStatusNotification(
-                            currentCount = prefs.lastKnownCount,
-                            lastCheckMs = prefs.lastCheckTimestampMs,
-                            intervalSeconds = effectiveInterval,
-                            isCheckingNow = !isPausedForNoInternet && repository.runtimeState.value.isCheckingNow,
+                    val (prefs, counters) = repository.prefsAndCountersFlow.first()
+                    if (prefs.showPersistentNotification && keepRunning) {
+                        ensureForegroundStarted(
+                            isPausedNoInternet = isPausedForNoInternet,
+                            counters = counters,
+                            globalIntervalSeconds = prefs.intervalSeconds,
+                        )
+                        notificationHelper.updatePerCounterStatusNotifications(
+                            counters = counters,
+                            globalIntervalSeconds = prefs.intervalSeconds,
                             isPausedNoInternet = isPausedForNoInternet,
                         )
                     } else {
@@ -259,7 +261,6 @@ class RedMonitorService : Service() {
                 }
             }
             else -> {
-                // Covers ACTION_START and null intent when OS restarts START_STICKY service
                 intentionalStopRequested = false
                 keepRunning = true
                 val online = hasActiveNetwork(this)
@@ -283,9 +284,6 @@ class RedMonitorService : Service() {
     }
 
     override fun onTimeout(startId: Int, fgsType: Int) {
-        // Android 15+ enforces a rolling runtime limit on dataSync foreground services.
-        // Do not aggressively loop FGS restarts every 2s; schedule a deferred fallback watchdog
-        // and stop cleanly so the OS never raises a ForegroundServiceDidNotStopInTimeException.
         val shouldScheduleFallback = keepRunning
         keepRunning = false
         monitorLoopJob?.cancel()
@@ -296,6 +294,7 @@ class RedMonitorService : Service() {
             scheduleWatchdog(applicationContext, 60_000L)
         }
         stopForeground(STOP_FOREGROUND_REMOVE)
+        notificationHelper.cancelServiceStatusNotification()
         stopSelf(startId)
     }
 
@@ -336,7 +335,6 @@ class RedMonitorService : Service() {
             } else if (isPausedForNoInternet) {
                 isPausedForNoInternet = false
                 repository.setPausedNoInternet(false)
-                // Restart loop so monitoring resumes immediately without waiting for any leftover sleep
                 monitorLoopJob?.cancel()
                 monitorLoopJob = null
                 startMonitoringLoop()
@@ -349,15 +347,16 @@ class RedMonitorService : Service() {
         networkAvailableFlow.value = false
         repository.setPausedNoInternet(true)
         releaseLocks()
-        val prefs = repository.preferencesFlow.first()
-        val interval = repository.getEffectiveActiveIntervalSeconds()
-        if (prefs.showPersistentNotification) {
-            ensureForegroundStarted(isPausedNoInternet = true)
-            notificationHelper.updateServiceStatusNotification(
-                currentCount = prefs.lastKnownCount,
-                lastCheckMs = prefs.lastCheckTimestampMs,
-                intervalSeconds = interval,
-                isCheckingNow = false,
+        val (prefs, counters) = repository.prefsAndCountersFlow.first()
+        if (prefs.showPersistentNotification && keepRunning) {
+            ensureForegroundStarted(
+                isPausedNoInternet = true,
+                counters = counters,
+                globalIntervalSeconds = prefs.intervalSeconds,
+            )
+            notificationHelper.updatePerCounterStatusNotifications(
+                counters = counters,
+                globalIntervalSeconds = prefs.intervalSeconds,
                 isPausedNoInternet = true,
             )
         } else {
@@ -413,22 +412,25 @@ class RedMonitorService : Service() {
         }
     }
 
-    private fun ensureForegroundStarted(isPausedNoInternet: Boolean = false) {
-        val notification = notificationHelper.buildServiceStatusNotification(
-            currentCount = null,
-            lastCheckMs = null,
-            intervalSeconds = 60,
-            isCheckingNow = !isPausedNoInternet,
+    private fun ensureForegroundStarted(
+        isPausedNoInternet: Boolean = false,
+        counters: List<CounterProfile> = emptyList(),
+        globalIntervalSeconds: Int = 60,
+    ) {
+        val notification = notificationHelper.buildCounterStatusNotification(
+            counter = counters.firstOrNull(),
+            globalIntervalSeconds = globalIntervalSeconds,
             isPausedNoInternet = isPausedNoInternet,
+            requestCodeOffset = 0,
         )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(
-                NotificationHelper.STATUS_NOTIFICATION_ID,
+                NotificationHelper.STATUS_COUNTER_BASE_ID,
                 notification,
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
             )
         } else {
-            startForeground(NotificationHelper.STATUS_NOTIFICATION_ID, notification)
+            startForeground(NotificationHelper.STATUS_COUNTER_BASE_ID, notification)
         }
     }
 
@@ -458,7 +460,6 @@ class RedMonitorService : Service() {
                 val delayMs = repository.computeNextLoopDelayMs()
                 val nextCheckAt = System.currentTimeMillis() + delayMs
                 repository.updateNextCheckTimestamp(nextCheckAt)
-                // Keep a rolling self-healing watchdog alarm in case OS kills/suspends the service
                 scheduleWatchdog(applicationContext, delayMs + 45_000L)
                 delay(delayMs)
             }
@@ -473,15 +474,16 @@ class RedMonitorService : Service() {
                 return
             }
 
-            val prePrefs = repository.preferencesFlow.first()
-            val preInterval = repository.getEffectiveActiveIntervalSeconds()
-            if (prePrefs.showPersistentNotification) {
-                ensureForegroundStarted(isPausedNoInternet = false)
-                notificationHelper.updateServiceStatusNotification(
-                    currentCount = prePrefs.lastKnownCount,
-                    lastCheckMs = prePrefs.lastCheckTimestampMs,
-                    intervalSeconds = preInterval,
-                    isCheckingNow = true,
+            val (prePrefs, preCounters) = repository.prefsAndCountersFlow.first()
+            if (prePrefs.showPersistentNotification && keepRunning) {
+                ensureForegroundStarted(
+                    isPausedNoInternet = false,
+                    counters = preCounters,
+                    globalIntervalSeconds = prePrefs.intervalSeconds,
+                )
+                notificationHelper.updatePerCounterStatusNotifications(
+                    counters = preCounters,
+                    globalIntervalSeconds = prePrefs.intervalSeconds,
                     isPausedNoInternet = false,
                 )
             } else {
@@ -496,14 +498,16 @@ class RedMonitorService : Service() {
                 return
             }
 
-            val postPrefs = repository.preferencesFlow.first()
-            val postInterval = repository.getEffectiveActiveIntervalSeconds()
-            if (postPrefs.showPersistentNotification) {
-                notificationHelper.updateServiceStatusNotification(
-                    currentCount = postPrefs.lastKnownCount,
-                    lastCheckMs = postPrefs.lastCheckTimestampMs,
-                    intervalSeconds = postInterval,
-                    isCheckingNow = false,
+            val (postPrefs, postCounters) = repository.prefsAndCountersFlow.first()
+            if (postPrefs.showPersistentNotification && keepRunning) {
+                ensureForegroundStarted(
+                    isPausedNoInternet = false,
+                    counters = postCounters,
+                    globalIntervalSeconds = postPrefs.intervalSeconds,
+                )
+                notificationHelper.updatePerCounterStatusNotifications(
+                    counters = postCounters,
+                    globalIntervalSeconds = postPrefs.intervalSeconds,
                     isPausedNoInternet = false,
                 )
             } else {

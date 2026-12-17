@@ -86,9 +86,7 @@ import com.example.ui.theme.SignalEmerald
 import com.example.ui.theme.VodafoneCrimson
 import com.example.util.CountFormatter
 import com.example.util.TimeFormatter
-import java.util.Locale
 import kotlin.math.abs
-import kotlin.math.roundToLong
 
 enum class ChartTimeWindow(val label: String) {
     ALL("الكل"),
@@ -496,7 +494,7 @@ fun TelemetrySparklineCard(
                 val maxTimeMs = chartPoints.last().timestampMs
                 val timeSpanMs = (maxTimeMs - minTimeMs).coerceAtLeast(0L)
 
-                val (visibleScaleValues, visibleStats) = remember(
+                val (visibleScaleValues, _) = remember(
                     chartPoints,
                     zoomViewport,
                     plotStyle,
@@ -605,7 +603,6 @@ fun TelemetrySparklineCard(
                     PrecisionTelemetryCanvas(
                         points = chartPoints,
                         bounds = bounds,
-                        avg = visibleStats.avg,
                         plotStyle = plotStyle,
                         hideDots = activeHideDots,
                         accentColor = accentColor,
@@ -630,9 +627,8 @@ fun TelemetrySparklineCard(
                     LegendDot(color = SignalAmber, label = "تناقص")
                     LegendDot(
                         color = accentColor,
-                        label = "تنبيه (≥${CountFormatter.formatCount(minAlertDelta)})",
+                        label = stringResource(R.string.chart_sudden_increase),
                     )
-                    LegendDot(color = MaterialTheme.colorScheme.primary, label = stringResource(R.string.chart_average))
                 }
             }
         }
@@ -660,7 +656,6 @@ private fun ensureIndexVisible(
 private fun PrecisionTelemetryCanvas(
     points: List<ChartPoint>,
     bounds: ChartAxisBounds,
-    avg: Double,
     plotStyle: ChartPlotStyle,
     hideDots: Boolean,
     accentColor: Color,
@@ -677,7 +672,6 @@ private fun PrecisionTelemetryCanvas(
     val axisSpineColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
     val majorGridColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.34f)
     val minorGridColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f)
-    val avgLineColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.72f)
     val surfaceColor = MaterialTheme.colorScheme.surface
     val onPrimaryColor = MaterialTheme.colorScheme.onPrimary
     val crosshairColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.52f)
@@ -701,12 +695,6 @@ private fun PrecisionTelemetryCanvas(
         fontSize = 7.5.sp,
         fontWeight = FontWeight.Medium,
         color = axisLabelColor.copy(alpha = 0.85f),
-    )
-    val avgBadgeStyle = TextStyle(
-        fontFamily = JetBrainsMonoFamily,
-        fontSize = 9.sp,
-        fontWeight = FontWeight.Bold,
-        color = avgLineColor,
     )
     val yPillTextStyle = TextStyle(
         fontFamily = JetBrainsMonoFamily,
@@ -737,14 +725,6 @@ private fun PrecisionTelemetryCanvas(
     val visEndMs = minTimeMs + (timeSpanMs * viewport.endFraction).toLong()
     val visSpanMs = (visEndMs - visStartMs).coerceAtLeast(0L)
 
-    val avgLabel = remember(avg) {
-        if (avg % 1.0 == 0.0) CountFormatter.formatCount(avg.roundToLong())
-        else String.format(Locale.US, "%,.1f", avg)
-    }
-    val avgLayout = remember(avgLabel, avgBadgeStyle) {
-        textMeasurer.measure("μ $avgLabel", avgBadgeStyle)
-    }
-
     val xTickFractions = remember {
         listOf(0f, 0.2f, 0.4f, 0.6f, 0.8f, 1f)
     }
@@ -772,7 +752,6 @@ private fun PrecisionTelemetryCanvas(
     }
 
     val gridDashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(7f, 6f), 0f) }
-    val avgDashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(12f, 7f), 0f) }
     val crosshairDashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(5f, 5f), 0f) }
     val fillPath = remember { Path() }
     val segPath = remember { Path() }
@@ -921,26 +900,7 @@ private fun PrecisionTelemetryCanvas(
             strokeWidth = 1.1.dp.toPx(),
         )
 
-        // 2. Average horizontal reference line
-        if (avg in bounds.minTick.toDouble()..bounds.maxTick.toDouble()) {
-            val avgY = yForValue(avg)
-            drawLine(
-                color = avgLineColor,
-                start = Offset(leftPad, avgY),
-                end = Offset(leftPad + usableW, avgY),
-                strokeWidth = 1.25.dp.toPx(),
-                pathEffect = avgDashEffect,
-            )
-            drawText(
-                textLayoutResult = avgLayout,
-                topLeft = Offset(
-                    x = (leftPad + usableW - avgLayout.size.width - 3.dp.toPx()).coerceAtLeast(leftPad),
-                    y = (avgY - avgLayout.size.height - 2.dp.toPx()).coerceAtLeast(0f),
-                ),
-            )
-        }
-
-        // 3. Time-proportional coordinates mapped to zoomed viewport (unclamped Y inside clipRect)
+        // 2. Time-proportional coordinates mapped to zoomed viewport (unclamped Y inside clipRect)
         val visStart = viewport.startFraction
         val visSpan = viewport.visibleSpanFraction.coerceAtLeast(0.001f)
         val coords = points.mapIndexed { idx, pt ->

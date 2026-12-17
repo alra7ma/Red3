@@ -23,8 +23,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -66,7 +64,6 @@ fun NumberInspectorBottomSheet(
     isStarred: Boolean = false,
     onToggleStar: (AnalyzedNumber) -> Unit = {},
     onDismiss: () -> Unit,
-    onReserveNumber: (String) -> Unit = {},
     onCopied: (String) -> Unit,
 ) {
     val context = LocalContext.current
@@ -147,25 +144,6 @@ fun NumberInspectorBottomSheet(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("نسخ")
-                        }
-                        Button(
-                            onClick = {
-                                copyPlainText(item.number)
-                                onDismiss()
-                                onReserveNumber(item.number)
-                            },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = VipColors.GeminiSapphire,
-                                contentColor = Color.White,
-                            ),
-                        ) {
-                            Icon(
-                                imageVector = AppIcons.Filled.Bolt,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("حجز")
                         }
                     }
                 }

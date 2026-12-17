@@ -3,9 +3,7 @@ package com.example
 import android.content.Context
 import android.content.Intent
 import android.database.sqlite.SQLiteConstraintException
-import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
-import androidx.datastore.preferences.core.preferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.room.Room
 import androidx.sqlite.db.SupportSQLiteDatabase
@@ -16,7 +14,6 @@ import com.example.data.local.AppDatabase
 import com.example.data.local.SettingsDataStore
 import com.example.data.local.monitorDataStore
 import com.example.model.ChangeDirection
-import com.example.model.CheckoutAutofillProfile
 import com.example.model.MonitorTarget
 import com.example.util.InternalLaunchGuard
 import com.example.util.InternalLaunchGuard.attachInternalToken
@@ -66,38 +63,6 @@ class SecurityAndHardeningTest {
         assertTrue(InternalLaunchGuard.hasValidInternalToken(internalIntent))
         assertNotNull(InternalLaunchGuard.sanitizeExternalNavigationUrl(internalIntent, "https://custom.domain/counter"))
         assertNull(InternalLaunchGuard.sanitizeExternalNavigationUrl(internalIntent, "javascript:alert(1)"))
-    }
-
-    @Test
-    fun `settings data store refuses to overwrite profiles when decryption fails`() = runTest {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val settings = SettingsDataStore(context)
-        val corruptedPayload = "enc_gcm_v1:corrupted_ciphertext_payload"
-        val profilesKey = stringPreferencesKey("checkout_profiles_json")
-
-        assertFalse(settings.isCheckoutProfilesDecryptionFailed(preferencesOf()))
-        assertFalse(settings.isCheckoutProfilesDecryptionFailed(preferencesOf(profilesKey to "[]")))
-        assertTrue(settings.isCheckoutProfilesDecryptionFailed(preferencesOf(profilesKey to corruptedPayload)))
-
-        context.monitorDataStore.edit { it[profilesKey] = corruptedPayload }
-
-        val saveError = runCatching {
-            settings.saveCheckoutProfileItem(
-                CheckoutAutofillProfile(id = "p_new", fullName = "New User"),
-            )
-        }.exceptionOrNull()
-        assertTrue(saveError is IllegalStateException)
-
-        val deleteError = runCatching {
-            settings.deleteCheckoutProfileItem("default")
-        }.exceptionOrNull()
-        assertTrue(deleteError is IllegalStateException)
-
-        val storedAfter = context.monitorDataStore.data.first()[profilesKey]
-        assertEquals(corruptedPayload, storedAfter)
-
-        // Clean up DataStore key
-        context.monitorDataStore.edit { it.remove(profilesKey) }
     }
 
     @Test

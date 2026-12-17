@@ -9,6 +9,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.model.MonitorTarget
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -61,6 +63,10 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
         get() = activeWebViewRef?.get()
     private var pendingAutoStartAfterPageLoad: Boolean = false
     private var lastAutoStartedLaunchUrl: String? = null
+    private var autoStartDelayJob: Job? = null
+    private var batch2WatchdogJob: Job? = null
+    @Volatile
+    private var watchdogRetryCount: Int = 0
 
     private var hasPreparedLaunch: Boolean = false
     private var expectedTargetCount: Long? = null
@@ -126,6 +132,9 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
         autoStartOnOpen: Boolean,
         targetCount: Long? = null,
     ) {
+        autoStartDelayJob?.cancel()
+        batch2WatchdogJob?.cancel()
+        watchdogRetryCount = 0
         hasPreparedLaunch = true
         userStoppedManually = false
         activePageTrusted = false
@@ -196,6 +205,8 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     override fun onCleared() {
+        autoStartDelayJob?.cancel()
+        batch2WatchdogJob?.cancel()
         activePageTrusted = false
         activeWebViewRef?.clear()
         activeWebViewRef = null
@@ -279,7 +290,27 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
             currentUrl.startsWith("https://")
         ) {
             pendingAutoStartAfterPageLoad = false
-            startBatchScrollExtraction(allowEarlyDomStart = true)
+            scheduleDelayedAutoStart()
+        }
+    }
+
+    private fun scheduleDelayedAutoStart() {
+        if (userStoppedManually) return
+        autoStartDelayJob?.cancel()
+        _uiState.update { state ->
+            state.copy(
+                progress = state.progress.copy(
+                    isRunning = true,
+                    statusText = "سيبدأ الفرز تلقائياً بعد ثانية…",
+                    errorText = null,
+                )
+            )
+        }
+        autoStartDelayJob = viewModelScope.launch {
+            delay(1_000L)
+            if (!userStoppedManually && activeWebView != null) {
+                startBatchScrollExtraction(allowEarlyDomStart = true, isAutoTrigger = true)
+            }
         }
     }
 
@@ -294,7 +325,12 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
         return configuredHost != null && host == configuredHost
     }
 
-    fun reloadAndStartExtraction() {
+    fun reloadAndStartExtraction(resetWatchdogRetries: Boolean = true) {
+        autoStartDelayJob?.cancel()
+        batch2WatchdogJob?.cancel()
+        if (resetWatchdogRetries) {
+            watchdogRetryCount = 0
+        }
         userStoppedManually = false
         activePageTrusted = false
         pendingAutoStartAfterPageLoad = true
@@ -324,6 +360,8 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun onWebPageError(message: String) {
+        autoStartDelayJob?.cancel()
+        batch2WatchdogJob?.cancel()
         activePageTrusted = false
         pendingAutoStartAfterPageLoad = false
         _uiState.update { state ->
@@ -347,7 +385,7 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
         inspectParagraphCounts()
         if (pendingAutoStartAfterPageLoad) {
             pendingAutoStartAfterPageLoad = false
-            startBatchScrollExtraction(allowEarlyDomStart = true)
+            scheduleDelayedAutoStart()
         }
     }
 
@@ -374,7 +412,14 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
-    fun startBatchScrollExtraction(allowEarlyDomStart: Boolean = true) {
+    fun startBatchScrollExtraction(
+        allowEarlyDomStart: Boolean = true,
+        isAutoTrigger: Boolean = false,
+    ) {
+        if (!isAutoTrigger) {
+            autoStartDelayJob?.cancel()
+            watchdogRetryCount = 0
+        }
         val wv = activeWebView
         if (wv == null) {
             _uiState.update {
@@ -432,9 +477,25 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
                 null,
             )
         }
+        batch2WatchdogJob?.cancel()
+        batch2WatchdogJob = viewModelScope.launch {
+            delay(6_000L)
+            val snap = _uiState.value
+            if (snap.progress.isRunning &&
+                !snap.isAnalyzing &&
+                snap.progress.batchNumber < 2 &&
+                !userStoppedManually &&
+                watchdogRetryCount < 10
+            ) {
+                watchdogRetryCount += 1
+                reloadAndStartExtraction(resetWatchdogRetries = false)
+            }
+        }
     }
 
     fun stopBatchScrollExtraction() {
+        autoStartDelayJob?.cancel()
+        batch2WatchdogJob?.cancel()
         pendingAutoStartAfterPageLoad = false
         userStoppedManually = true
         _uiState.update {
@@ -605,6 +666,10 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
             message: String,
         ) {
             if (!activePageTrusted || userStoppedManually) return
+            if (batch >= 2) {
+                batch2WatchdogJob?.cancel()
+                watchdogRetryCount = 0
+            }
             _uiState.update { state ->
                 state.copy(
                     pageParagraphCount = maxOf(state.pageParagraphCount, paragraphCount),
@@ -627,6 +692,7 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
         @JavascriptInterface
         fun onFinished(htmlChunks: String, detectedCount: Int, reason: String) {
             if (!activePageTrusted) return
+            batch2WatchdogJob?.cancel()
             val wasManualStop = userStoppedManually
             _uiState.update { state ->
                 state.copy(
@@ -647,6 +713,7 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
         @JavascriptInterface
         fun onError(errorMessage: String) {
             if (!activePageTrusted) return
+            batch2WatchdogJob?.cancel()
             _uiState.update { state ->
                 state.copy(
                     progress = state.progress.copy(

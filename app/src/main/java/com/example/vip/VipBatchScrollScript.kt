@@ -6,7 +6,7 @@ enum class ExtractionMode(
 ) {
     BATCH28_UPWARD_SCROLL(
         arabicTitle = "بدء الفرز الفوري",
-        badge = "دفعات ٢٨",
+        badge = "فرز فوري",
     ),
 }
 

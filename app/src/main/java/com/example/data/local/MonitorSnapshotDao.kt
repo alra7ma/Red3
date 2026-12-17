@@ -62,6 +62,12 @@ interface MonitorSnapshotDao {
     @Query("DELETE FROM monitor_snapshots WHERE id = :snapshotId")
     suspend fun deleteSnapshotById(snapshotId: Long)
 
+    @Query("DELETE FROM monitor_snapshots WHERE counterKey = :counterKey AND direction = 'UNCHANGED'")
+    suspend fun deleteUnchangedByCounterKey(counterKey: String): Int
+
+    @Query("DELETE FROM monitor_snapshots WHERE counterKey = :counterKey AND direction = 'ERROR'")
+    suspend fun deleteErrorsByCounterKey(counterKey: String): Int
+
     @Query("DELETE FROM monitor_snapshots WHERE counterKey = :counterKey")
     suspend fun clearByCounterKey(counterKey: String)
 

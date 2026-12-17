@@ -26,13 +26,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -42,6 +41,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,7 +60,7 @@ import com.example.ui.theme.SignalAmber
 import com.example.ui.theme.SignalEmerald
 import com.example.util.TimeFormatter
 import com.example.vip.AcceptanceStatus
-import com.example.vip.VipBatchScrollScript
+import com.example.vip.VipArchivedRun
 import com.example.vip.VipNumbersUiState
 import com.example.vip.VipNumbersViewModel
 
@@ -68,6 +71,59 @@ fun ExtractTabScreen(
     viewModel: VipNumbersViewModel,
     onOpenRegistry: () -> Unit,
 ) {
+    var pendingDeleteRun by remember { mutableStateOf<VipArchivedRun?>(null) }
+    var showConfirmClearArchive by remember { mutableStateOf(false) }
+
+    pendingDeleteRun?.let { targetRun ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteRun = null },
+            title = { Text("حذف الجولة نهائياً", fontWeight = FontWeight.Bold) },
+            text = {
+                Text("هل تريد حذف جولة «${targetRun.sourceTitle}» (${TimeFormatter.formatDateTime12h(targetRun.timestampMs)}) من الأرشيف نهائياً؟")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.deleteArchivedRun(targetRun.id)
+                        pendingDeleteRun = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                ) {
+                    Text("حذف نهائي")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteRun = null }) {
+                    Text("إلغاء")
+                }
+            },
+        )
+    }
+
+    if (showConfirmClearArchive) {
+        AlertDialog(
+            onDismissRequest = { showConfirmClearArchive = false },
+            title = { Text("مسح الأرشيف نهائياً", fontWeight = FontWeight.Bold) },
+            text = { Text("هل تريد حذف جميع جولات الأرشيف (${uiState.archivedRuns.size}) نهائياً؟") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.clearArchivedRuns()
+                        showConfirmClearArchive = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                ) {
+                    Text("مسح الكل")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showConfirmClearArchive = false }) {
+                    Text("إلغاء")
+                }
+            },
+        )
+    }
+
     Box(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter,
@@ -142,17 +198,6 @@ fun ExtractTabScreen(
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = Color.White,
-                                )
-                            }
-                            Surface(
-                                color = Color.White.copy(alpha = 0.12f),
-                                shape = RoundedCornerShape(8.dp),
-                            ) {
-                                Text(
-                                    text = uiState.extractionMode.badge,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Color.White,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                 )
                             }
                         }
@@ -249,47 +294,57 @@ fun ExtractTabScreen(
                                 value = detectedLabel,
                                 modifier = Modifier.weight(1f),
                             )
-                            val activeGoal = uiState.progress.targetCount?.takeIf { it > 0L }
-                            CockpitMetricTile(
-                                label = if (activeGoal != null) "الهدف" else "الثبات",
-                                value = activeGoal?.toString()
-                                    ?: "${uiState.progress.stagnantCount}/${VipBatchScrollScript.STAGNANT_SCROLL_LIMIT}",
-                                modifier = Modifier.weight(1f),
-                            )
+                            Surface(
+                                onClick = { viewModel.setLiteExtractionMode(!uiState.liteExtractionMode) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 64.dp)
+                                    .testTag("vip_lite_mode_chip"),
+                                shape = MaterialTheme.shapes.medium,
+                                color = if (uiState.liteExtractionMode) {
+                                    SignalEmerald.copy(alpha = 0.2f)
+                                } else {
+                                    Color.White.copy(alpha = 0.08f)
+                                },
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (uiState.liteExtractionMode) SignalEmerald.copy(alpha = 0.65f)
+                                    else Color.White.copy(alpha = 0.12f),
+                                ),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = AppIcons.Filled.Speed,
+                                            contentDescription = null,
+                                            tint = if (uiState.liteExtractionMode) SignalEmerald else Color.White,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Text(
+                                            text = if (uiState.liteExtractionMode) "مفعّل" else "إيقاف",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (uiState.liteExtractionMode) SignalEmerald else Color.White,
+                                            maxLines = 1,
+                                        )
+                                    }
+                                    Text(
+                                        text = "تفعيل السحب الخفيف",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (uiState.liteExtractionMode) SignalEmerald else Color(0xFFB8C0D4),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
                         }
-
-                        // #6: Lite Pool Prefetch toggle
-                        FilterChip(
-                            selected = uiState.liteExtractionMode,
-                            onClick = { viewModel.setLiteExtractionMode(!uiState.liteExtractionMode) },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = AppIcons.Filled.Speed,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            },
-                            label = {
-                                Text(
-                                    text = if (uiState.liteExtractionMode) {
-                                        "السحب الخفيف مفعّل (أسرع + توفير البطارية)"
-                                    } else {
-                                        "تفعيل السحب الخفيف (أسرع ×٢)"
-                                    },
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            },
-                            colors = FilterChipDefaults.filterChipColors(
-                                containerColor = Color.White.copy(alpha = 0.08f),
-                                labelColor = Color(0xFFD0D5E0),
-                                iconColor = Color(0xFFD0D5E0),
-                                selectedContainerColor = SignalEmerald.copy(alpha = 0.24f),
-                                selectedLabelColor = SignalEmerald,
-                                selectedLeadingIconColor = SignalEmerald,
-                            ),
-                            modifier = Modifier.testTag("vip_lite_mode_chip"),
-                        )
 
                         Button(
                             onClick = {
@@ -330,7 +385,7 @@ fun ExtractTabScreen(
                                 text = if (uiState.progress.isRunning) {
                                     "إيقاف الاستخراج"
                                 } else {
-                                    uiState.extractionMode.arabicTitle
+                                    "بدء الفرز والعد التلقائي"
                                 },
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
@@ -451,7 +506,7 @@ fun ExtractTabScreen(
                             )
                         }
                         TextButton(
-                            onClick = viewModel::clearArchivedRuns,
+                            onClick = { showConfirmClearArchive = true },
                             modifier = Modifier.testTag("vip_clear_archive_button"),
                         ) {
                             Text("مسح الأرشيف")
@@ -536,7 +591,7 @@ fun ExtractTabScreen(
                                         Text("استعادة", style = MaterialTheme.typography.labelSmall)
                                     }
                                     IconButton(
-                                        onClick = { viewModel.deleteArchivedRun(run.id) },
+                                        onClick = { pendingDeleteRun = run },
                                     ) {
                                         Icon(
                                             imageVector = AppIcons.Filled.DeleteOutline,

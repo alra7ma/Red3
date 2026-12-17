@@ -1,7 +1,8 @@
 package com.example
 
-import android.app.Notification
 import android.content.Context
+import android.widget.FrameLayout
+import android.widget.TextView
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -16,7 +17,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performTextReplacement
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.MonitorRepository
@@ -26,6 +26,7 @@ import com.example.data.web.CounterFetcher
 import com.example.model.ChangeDirection
 import com.example.model.CounterProfile
 import com.example.model.CounterReading
+import com.example.model.CounterStats
 import com.example.model.FetchCounterResult
 import com.example.model.FloatingOverlayConfig
 import com.example.model.FloatingTapAction
@@ -254,17 +255,34 @@ class ChartAndLifecycleFeaturesTest {
         assertTrue(repo.runtimeState.value.isServiceRunning)
         assertTrue(repo.runtimeState.value.isPausedNoInternet)
 
-        val notif = notifHelper.buildServiceStatusNotification(
-            currentCount = 240L,
-            lastCheckMs = 1_700_000_000_000L,
-            intervalSeconds = 10,
-            isCheckingNow = false,
+        val sampleCounter = CounterProfile(
+            key = MonitorTarget.KEY_RED,
+            preset = MonitorPreset.VODAFONE_RED,
+            title = "فودافون ريد",
+            shortTitle = "ريد",
+            url = MonitorTarget.RED_URL,
+            cssSelector = "",
+            isBuiltIn = true,
+            includeInParallel = true,
+            stats = CounterStats(
+                lastKnownCount = 240L,
+                lastCheckTimestampMs = 1_700_000_000_000L,
+            ),
+        )
+        val notif = notifHelper.buildCounterStatusNotification(
+            counter = sampleCounter,
+            globalIntervalSeconds = 10,
             isPausedNoInternet = true,
         )
-        val title = notif.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
-        val text = notif.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
-        assertTrue("Expected offline pause title, got: $title", title.contains("المراقبة متوقفة (لا يوجد إنترنت)"))
-        assertTrue("Expected offline pause body, got: $text", text.contains("المراقبة متوقفة لحين فتح بيانات الهاتف أو الواي فاي"))
+        @Suppress("DEPRECATION")
+        val remoteView = notif.contentView ?: error("Expected custom RemoteViews on counter status notification")
+        val appliedView = remoteView.apply(context, FrameLayout(context))
+        val countText = appliedView.findViewById<TextView>(R.id.notif_count_text).text?.toString().orEmpty()
+        val intervalText = appliedView.findViewById<TextView>(R.id.notif_interval_text).text?.toString().orEmpty()
+        val subtitleText = appliedView.findViewById<TextView>(R.id.notif_subtitle_text).text?.toString().orEmpty()
+        assertEquals("٢٤٠", countText)
+        assertTrue("Expected paused label, got: $intervalText", intervalText.contains("متوقف مؤقتاً"))
+        assertTrue("Expected offline subtitle, got: $subtitleText", subtitleText.contains("بانتظار الإنترنت"))
 
         repo.setPausedNoInternet(false)
         assertFalse(repo.runtimeState.value.isPausedNoInternet)
@@ -276,9 +294,9 @@ class ChartAndLifecycleFeaturesTest {
     }
 
     @Test
-    fun `DropHeatmapCalculator excludes small jumps 1 to 50 and only counts deltas above 50`() {
+    fun `DropHeatmapCalculator excludes small jumps 1 to 9 and counts deltas 10 or more`() {
         val now = 1_700_000_000_000L
-        val snapshots = listOf(1L, 2L, 3L, 4L, 5L, 50L).mapIndexed { idx, delta ->
+        val snapshots = listOf(1L, 2L, 3L, 4L, 5L, 9L).mapIndexed { idx, delta ->
             com.example.data.local.MonitorSnapshotEntity(
                 id = idx.toLong() + 1L,
                 monitorPreset = MonitorPreset.VODAFONE_RED,
@@ -303,15 +321,15 @@ class ChartAndLifecycleFeaturesTest {
             counterKey = "VODAFONE_RED",
             timestampMs = now + 10_000L,
             previousCount = 150L,
-            currentCount = 201L,
-            delta = 51L,
+            currentCount = 160L,
+            delta = 10L,
             direction = ChangeDirection.INCREASED,
-            rawCounterText = "201",
+            rawCounterText = "160",
             extractionSource = "JS",
         )
         val includedSummary = com.example.ui.components.DropHeatmapCalculator.compute(snapshots + bulkSnap)
         assertEquals(1, includedSummary.totalJumps)
-        assertEquals(51L, includedSummary.totalAdded)
+        assertEquals(10L, includedSummary.totalAdded)
     }
 
     @Test
@@ -352,22 +370,41 @@ class ChartAndLifecycleFeaturesTest {
     }
 
     @Test
-    fun `custom interval box and unit options submit exact seconds when applied`() {
-        var appliedSeconds: Int? = null
+    fun `settings monitoring section lets user select counters and open counter config`() {
+        var selectedCounterKey: String? = null
+        var configuredCounterKey: String? = null
+        val sampleCounters = listOf(
+            CounterProfile(
+                key = MonitorTarget.KEY_RED,
+                preset = MonitorPreset.VODAFONE_RED,
+                title = "فودافون ريد",
+                shortTitle = "ريد",
+                url = MonitorTarget.RED_URL,
+                cssSelector = "",
+                isBuiltIn = true,
+                includeInParallel = true,
+            ),
+            CounterProfile(
+                key = MonitorTarget.KEY_FLEX,
+                preset = MonitorPreset.VODAFONE_FLEX,
+                title = "فودافون فليكس",
+                shortTitle = "فليكس",
+                url = MonitorTarget.FLEX_URL,
+                cssSelector = "",
+                isBuiltIn = true,
+                includeInParallel = true,
+            ),
+        )
         composeRule.setContent {
             RedCounterTheme {
                 Column {
                     SettingsMonitoringContent(
                         prefs = MonitorPreferences(intervalSeconds = 60),
-                        counters = emptyList(),
+                        counters = sampleCounters,
                         customCounters = emptyList(),
                         formatInterval = IntervalDurationHelper::formatArabic,
-                        onSelectInterval = { appliedSeconds = it },
-                        onParallelMonitoringChange = {},
-                        onCounterParallelChange = { _, _ -> },
-                        onSelectCounter = {},
-                        onOpenCounterConfig = {},
-                        onOpenVipNumbers = {},
+                        onSelectCounter = { selectedCounterKey = it },
+                        onOpenCounterConfig = { configuredCounterKey = it.key },
                         onOpenLivePickerForCounter = {},
                         onEditCustomCounter = {},
                         onDeleteCustomCounter = {},
@@ -379,16 +416,16 @@ class ChartAndLifecycleFeaturesTest {
         }
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithTag("custom_interval_input").performTextReplacement("2")
-        composeRule.onNodeWithTag("custom_interval_unit_days").performClick()
-        composeRule.onNodeWithTag("custom_interval_apply_button").performClick()
+        composeRule.onNodeWithTag("preset_flex_option").performClick()
+        composeRule.onNodeWithTag("counter_config_button_${MonitorTarget.KEY_RED}").performClick()
         composeRule.waitForIdle()
 
-        assertEquals(172_800, appliedSeconds)
+        assertEquals(MonitorTarget.KEY_FLEX, selectedCounterKey)
+        assertEquals(MonitorTarget.KEY_RED, configuredCounterKey)
     }
 
     @Test
-    fun `detailed onboarding tour navigates all 6 steps supports back and dots and finishes cleanly`() {
+    fun `detailed onboarding tour navigates all 5 steps supports back and dots and finishes cleanly`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         var finished = false
         composeRule.setContent {
@@ -400,7 +437,7 @@ class ChartAndLifecycleFeaturesTest {
 
         // Step 1 shows badge, detailed feature titles, tip, and no Previous button
         composeRule.onNodeWithTag("onboarding_step_counter")
-            .assertTextEquals(context.getString(R.string.onboarding_step_badge, 1, 6))
+            .assertTextEquals(context.getString(R.string.onboarding_step_badge, 1, 5))
         composeRule.onNodeWithText(context.getString(R.string.onboarding_step1_title))
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.onboarding_step1_p1_title))
@@ -411,27 +448,27 @@ class ChartAndLifecycleFeaturesTest {
         composeRule.onNodeWithTag("onboarding_next_button").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("onboarding_step_counter")
-            .assertTextEquals(context.getString(R.string.onboarding_step_badge, 2, 6))
+            .assertTextEquals(context.getString(R.string.onboarding_step_badge, 2, 5))
         composeRule.onNodeWithText(context.getString(R.string.onboarding_step2_title))
             .assertIsDisplayed()
         composeRule.onNodeWithTag("onboarding_previous_button").assertIsDisplayed()
 
-        // Jump via step dot to Step 5, then go back to Step 4
-        composeRule.onNodeWithTag("onboarding_step_dot_4").performClick()
+        // Jump via step dot to Step 4, then go back to Step 3
+        composeRule.onNodeWithTag("onboarding_step_dot_3").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("onboarding_step_counter")
-            .assertTextEquals(context.getString(R.string.onboarding_step_badge, 5, 6))
+            .assertTextEquals(context.getString(R.string.onboarding_step_badge, 4, 5))
         composeRule.onNodeWithTag("onboarding_previous_button").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("onboarding_step_counter")
-            .assertTextEquals(context.getString(R.string.onboarding_step_badge, 4, 6))
+            .assertTextEquals(context.getString(R.string.onboarding_step_badge, 3, 5))
 
-        // Jump to final Step 6 and complete tour
-        composeRule.onNodeWithTag("onboarding_step_dot_5").performClick()
+        // Jump to final Step 5 and complete tour
+        composeRule.onNodeWithTag("onboarding_step_dot_4").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("onboarding_step_counter")
-            .assertTextEquals(context.getString(R.string.onboarding_step_badge, 6, 6))
-        composeRule.onNodeWithText(context.getString(R.string.onboarding_step6_title))
+            .assertTextEquals(context.getString(R.string.onboarding_step_badge, 5, 5))
+        composeRule.onNodeWithText(context.getString(R.string.onboarding_step5_title))
             .assertIsDisplayed()
         assertFalse(finished)
 
@@ -469,9 +506,8 @@ class ChartAndLifecycleFeaturesTest {
             showVipButton = false,
             showRefreshButton = true,
             showMonitorToggleButton = true,
-            showTurboCheckoutButton = true,
             showCloseButton = false,
-            primaryTapAction = FloatingTapAction.OPEN_TURBO_CHECKOUT,
+            primaryTapAction = FloatingTapAction.OPEN_VIP,
         )
         settings.setFloatingOverlayConfig(customConfig)
 
@@ -544,12 +580,6 @@ class ChartAndLifecycleFeaturesTest {
             .performClick()
         composeRule.waitForIdle()
         assertTrue(currentConfig.showMonitorToggleButton)
-
-        composeRule.onNodeWithTag("floating_toggle_turbo_button")
-            .performScrollTo()
-            .performClick()
-        composeRule.waitForIdle()
-        assertTrue(currentConfig.showTurboCheckoutButton)
 
         composeRule.onNodeWithTag("floating_tap_action_open_vip")
             .performScrollTo()

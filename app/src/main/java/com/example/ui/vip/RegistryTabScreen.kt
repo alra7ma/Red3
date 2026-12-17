@@ -31,7 +31,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -105,7 +104,6 @@ fun RegistryTabScreen(
     starredNumbers: Set<String> = emptySet(),
     onInspectNumber: (AnalyzedNumber) -> Unit,
     onToggleStar: (AnalyzedNumber) -> Unit = {},
-    onReserveNumber: (String) -> Unit = {},
     onCopied: (String) -> Unit = {},
 ) {
     if (analysisResult == null || analysisResult.analyzedNumbers.isEmpty()) {
@@ -419,10 +417,6 @@ fun RegistryTabScreen(
                             isStarred = item.number in starredNumbers,
                             onClick = { onInspectNumber(item) },
                             onToggleStar = { onToggleStar(item) },
-                            onReserve = {
-                                copyPlainText(item.number)
-                                onReserveNumber(item.number)
-                            },
                             onCopy = {
                                 copyPlainText(item.number)
                                 onCopied("تم نسخ ${item.number}")
@@ -462,10 +456,6 @@ fun RegistryTabScreen(
                                         isStarred = item.number in starredNumbers,
                                         onClick = { onInspectNumber(item) },
                                         onToggleStar = { onToggleStar(item) },
-                                        onReserve = {
-                                            copyPlainText(item.number)
-                                            onReserveNumber(item.number)
-                                        },
                                         onCopy = {
                                             copyPlainText(item.number)
                                             onCopied("تم نسخ ${item.number}")
@@ -619,7 +609,6 @@ private fun AnalyzedNumberCard(
     isStarred: Boolean,
     onClick: () -> Unit,
     onToggleStar: () -> Unit,
-    onReserve: () -> Unit,
     onCopy: () -> Unit,
 ) {
     val palette = VipColors.statusPalette(item.acceptanceStatus)
@@ -793,27 +782,6 @@ private fun AnalyzedNumberCard(
                                 contentDescription = "نسخ ${item.number}",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(17.dp),
-                            )
-                        }
-                        FilledTonalButton(
-                            onClick = onReserve,
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                            modifier = Modifier
-                                .height(48.dp)
-                                .testTag("registry_reserve_${item.number}"),
-                        ) {
-                            Icon(
-                                imageVector = AppIcons.Filled.Bolt,
-                                contentDescription = null,
-                                tint = VipColors.GeminiSapphire,
-                                modifier = Modifier.size(15.dp),
-                            )
-                            Spacer(modifier = Modifier.width(3.dp))
-                            Text(
-                                text = "حجز",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = VipColors.GeminiSapphire,
                             )
                         }
                     }

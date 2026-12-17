@@ -379,12 +379,12 @@ fun SettingsAppearanceSystemContent(
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text(
-                text = "يشمل تصدير واستيراد كل القراءات وسجلات التاريخ، العدادات المخصصة، أرقام الخزنة وجولات VIP، ملفات الحجز السريع، وكافة الإعدادات للاستكمال فوراً بعد إعادة التثبيت.",
+                text = "يشمل تصدير واستيراد كل القراءات وسجلات التاريخ، العدادات المخصصة، أرقام الخزنة وجولات VIP، وكافة الإعدادات للاستكمال فوراً بعد إعادة التثبيت.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-                text = "المتاح حالياً: ${counters.size} عداد • $totalSnapshotsCount سجل قراءة • ${prefs.checkoutProfiles.size} ملف حجز",
+                text = "المتاح حالياً: ${counters.size} عداد • $totalSnapshotsCount سجل قراءة",
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.primary,

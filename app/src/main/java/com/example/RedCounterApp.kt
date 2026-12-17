@@ -1,7 +1,9 @@
 package com.example
 
+import android.app.Activity
 import android.app.Application
 import android.content.Context
+import android.os.Bundle
 import android.os.PowerManager
 import com.example.data.MonitorRepository
 import com.example.data.local.AppDatabase
@@ -16,6 +18,9 @@ import com.example.widget.CounterWidgetUpdater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -67,10 +72,16 @@ class AppContainer(context: Context) {
 }
 
 class RedCounterApp : Application() {
+    companion object {
+        private val _isAppInForegroundFlow = MutableStateFlow(false)
+        val isAppInForegroundFlow: StateFlow<Boolean> = _isAppInForegroundFlow.asStateFlow()
+    }
+
     lateinit var container: AppContainer
         private set
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var startedActivityCount = 0
 
     fun runBackgroundWork(
         tag: String = "RedCounter::BackgroundWork",
@@ -108,6 +119,27 @@ class RedCounterApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {}
+            override fun onActivityStarted(activity: Activity) {
+                startedActivityCount += 1
+                if (startedActivityCount > 0) {
+                    _isAppInForegroundFlow.value = true
+                }
+            }
+
+            override fun onActivityResumed(activity: Activity) {}
+            override fun onActivityPaused(activity: Activity) {}
+            override fun onActivityStopped(activity: Activity) {
+                startedActivityCount = (startedActivityCount - 1).coerceAtLeast(0)
+                if (startedActivityCount == 0) {
+                    _isAppInForegroundFlow.value = false
+                }
+            }
+
+            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
+            override fun onActivityDestroyed(activity: Activity) {}
+        })
         container = AppContainer(this)
 
         appScope.launch {

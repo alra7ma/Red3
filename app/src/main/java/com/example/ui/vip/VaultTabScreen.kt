@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -69,7 +70,6 @@ fun VaultTabScreen(
     onInspectNumber: (AnalyzedNumber) -> Unit,
     onUpdateNote: (number: String, note: String) -> Unit,
     onRemoveEntry: (String) -> Unit,
-    onReserveNumber: (String) -> Unit,
     onCopied: (String) -> Unit,
 ) {
     val context = LocalContext.current
@@ -81,6 +81,7 @@ fun VaultTabScreen(
     var availableOnly by remember { mutableStateOf(false) }
     var editingNoteEntry by remember { mutableStateOf<VipVaultEntry?>(null) }
     var noteDraft by remember { mutableStateOf("") }
+    var pendingRemoveEntry by remember { mutableStateOf<VipVaultEntry?>(null) }
 
     val analyzedMap = remember(analysisResult) {
         analysisResult?.analyzedNumbers?.associateBy { it.number }.orEmpty()
@@ -114,8 +115,8 @@ fun VaultTabScreen(
                 OutlinedTextField(
                     value = noteDraft,
                     onValueChange = { noteDraft = it.take(80) },
-                    label = { Text("اسم العميل أو ملاحظة الحجز") },
-                    placeholder = { Text("مثلاً: عميل VIP - 5000") },
+                    label = { Text("ملاحظة للرقم") },
+                    placeholder = { Text("مثلاً: رقم مميز") },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -136,6 +137,41 @@ fun VaultTabScreen(
             },
             dismissButton = {
                 TextButton(onClick = { editingNoteEntry = null }) {
+                    Text("إلغاء")
+                }
+            },
+        )
+    }
+
+    pendingRemoveEntry?.let { target ->
+        AlertDialog(
+            onDismissRequest = { pendingRemoveEntry = null },
+            title = {
+                Text(
+                    text = "حذف من الخزنة نهائياً",
+                    fontWeight = FontWeight.Bold,
+                )
+            },
+            text = {
+                Text("هل تريد حذف الرقم ${target.number} من الخزنة نهائياً؟")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onRemoveEntry(target.number)
+                        onCopied("تمت إزالة ${target.number} من الخزنة")
+                        pendingRemoveEntry = null
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                    ),
+                    modifier = Modifier.testTag("vault_confirm_delete_btn"),
+                ) {
+                    Text("حذف")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingRemoveEntry = null }) {
                     Text("إلغاء")
                 }
             },
@@ -186,7 +222,7 @@ fun VaultTabScreen(
                                     text = if (hasLivePool) {
                                         "متاح الآن في الفرز الحالي: $liveAvailableCount رقم"
                                     } else {
-                                        "محفوظة بشكل دائم لمتابعة توافرها وحجزها فوراً"
+                                        "محفوظة بشكل دائم لمتابعة توافرها بسهولة"
                                     },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = if (hasLivePool && liveAvailableCount > 0) SignalEmerald
@@ -385,19 +421,6 @@ fun VaultTabScreen(
                                 IconButton(
                                     onClick = {
                                         copyPlainText(entry.number)
-                                        onReserveNumber(entry.number)
-                                    },
-                                    modifier = Modifier.testTag("vault_reserve_btn_${entry.number}"),
-                                ) {
-                                    Icon(
-                                        imageVector = AppIcons.Filled.Bolt,
-                                        contentDescription = "حجز سريع ${entry.number}",
-                                        tint = VipColors.GeminiSapphire,
-                                    )
-                                }
-                                IconButton(
-                                    onClick = {
-                                        copyPlainText(entry.number)
                                         onCopied("تم نسخ ${entry.number}")
                                     },
                                     modifier = Modifier.testTag("vault_copy_btn_${entry.number}"),
@@ -409,10 +432,7 @@ fun VaultTabScreen(
                                     )
                                 }
                                 IconButton(
-                                    onClick = {
-                                        onRemoveEntry(entry.number)
-                                        onCopied("تمت إزالة ${entry.number} من الخزنة")
-                                    },
+                                    onClick = { pendingRemoveEntry = entry },
                                     modifier = Modifier.testTag("vault_delete_btn_${entry.number}"),
                                 ) {
                                     Icon(

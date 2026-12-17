@@ -12,7 +12,6 @@ import com.example.data.parser.CounterTextParser
 import com.example.model.AppThemeMode
 import com.example.model.AppThemePalette
 import com.example.model.ChangeDirection
-import com.example.model.CheckoutAutofillProfile
 import com.example.model.CounterConfig
 import com.example.model.CounterProfile
 import com.example.model.LiveMonitorRuntimeState
@@ -21,9 +20,12 @@ import com.example.model.MonitorPreset
 import com.example.model.MonitorTarget
 import com.example.service.FloatingCounterOverlayService
 import com.example.service.RedMonitorService
+import com.example.util.BackupImportSelection
+import com.example.util.BackupSummary
 import com.example.util.CountFormatter
 import com.example.util.DropCadenceAnalyzer
 import com.example.util.DropCadenceReport
+import com.example.util.LocalBackupPayload
 import com.example.util.QuietHoursHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -39,6 +41,12 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+data class PendingBackupPreview(
+    val payload: LocalBackupPayload,
+    val summary: BackupSummary,
+    val hasExistingData: Boolean,
+)
+
 data class MonitorUiState(
     val prefs: MonitorPreferences = MonitorPreferences(),
     val runtime: LiveMonitorRuntimeState = LiveMonitorRuntimeState(),
@@ -46,8 +54,8 @@ data class MonitorUiState(
     val history: List<MonitorSnapshotEntity> = emptyList(),
     val allHistory: List<MonitorSnapshotEntity> = emptyList(),
     val chartPoints: List<MonitorSnapshotEntity> = emptyList(),
-    val isCheckoutUnlocked: Boolean = true,
     val cadenceReport: DropCadenceReport? = null,
+    val pendingBackupPreview: PendingBackupPreview? = null,
 )
 
 class MonitorViewModel(application: Application) : AndroidViewModel(application) {
@@ -64,21 +72,21 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
     @Volatile
     private var lastOpenCheckTriggerMs: Long = 0L
 
-    private val _sessionCheckoutUnlocked = MutableStateFlow(false)
+    private val _pendingBackupPreview = MutableStateFlow<PendingBackupPreview?>(null)
 
     private val baseFlow = combine(
         repository.prefsAndCountersFlow,
         repository.runtimeState,
-        _sessionCheckoutUnlocked,
-    ) { (prefs, counters), runtime, sessionUnlocked ->
-        BaseStateBundle(prefs, runtime, counters, sessionUnlocked)
+        _pendingBackupPreview,
+    ) { (prefs, counters), runtime, pendingBackup ->
+        BaseStateBundle(prefs, runtime, counters, pendingBackup)
     }
 
     private data class BaseStateBundle(
         val prefs: MonitorPreferences,
         val runtime: LiveMonitorRuntimeState,
         val counters: List<CounterProfile>,
-        val sessionUnlocked: Boolean,
+        val pendingBackupPreview: PendingBackupPreview?,
     )
 
     private val cadenceReportFlow = repository.snapshotsFlow
@@ -93,7 +101,6 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
         repository.chartSeriesFlow,
         cadenceReportFlow,
     ) { base, history, allHistory, chart, cadence ->
-        val unlocked = !base.prefs.isCheckoutPatternEnabled || base.sessionUnlocked
         MonitorUiState(
             prefs = base.prefs,
             runtime = base.runtime,
@@ -101,8 +108,8 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
             history = history,
             allHistory = allHistory,
             chartPoints = chart,
-            isCheckoutUnlocked = unlocked,
             cadenceReport = cadence,
+            pendingBackupPreview = base.pendingBackupPreview,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -139,10 +146,7 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
         val state = uiState.value
         if (state.runtime.isServiceRunning) {
             RedMonitorService.triggerImmediateCheck(app, state.prefs.showPersistentNotification)
-            _messages.tryEmit(
-                if (state.prefs.parallelMonitoringEnabled) "جاري فحص العدادات المفعّلة الآن…"
-                else "جاري فحص العداد الآن…"
-            )
+            _messages.tryEmit("جاري فحص العداد الآن…")
         } else {
             viewModelScope.launch {
                 val outcome = repository.performCounterCheck()
@@ -182,7 +186,7 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
                 if (outcome.delta >= outcome.minAlertDelta) {
                     "تنبيه! ارتفع $label من $prevText إلى $curText ($deltaText)"
                 } else {
-                    "زاد $label بمقدار $deltaText (أقل من ${CountFormatter.formatCount(outcome.minAlertDelta)}، بدون إشعار)"
+                    "زاد $label بمقدار $deltaText"
                 }
             ChangeDirection.DECREASED ->
                 "تناقص $label من $prevText إلى $curText ($deltaText)"
@@ -298,22 +302,6 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun setParallelMonitoringEnabled(enabled: Boolean) {
-        viewModelScope.launch {
-            repository.setParallelMonitoringEnabled(enabled)
-            _messages.tryEmit(
-                if (enabled) "تم تفعيل مراقبة عدة عدادات بالتوازي"
-                else "تم التبديل إلى مراقبة العداد النشط فقط"
-            )
-        }
-    }
-
-    fun setCounterParallelEnabled(counterKey: String, enabled: Boolean) {
-        viewModelScope.launch {
-            repository.setCounterParallelEnabled(counterKey, enabled)
-        }
-    }
-
     fun setFloatingOverlayEnabled(enabled: Boolean) {
         viewModelScope.launch {
             if (enabled && !FloatingCounterOverlayService.canDrawOverlays(app)) {
@@ -337,71 +325,6 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun setCheckoutProfile(profile: CheckoutAutofillProfile) {
-        viewModelScope.launch {
-            repository.saveCheckoutProfile(profile, selectAsActive = true)
-            _messages.tryEmit(
-                if (profile.hasAnyField) "تم حفظ «${profile.profileLabel.ifBlank { "الملف" }}» محلياً"
-                else "تم تحديث الملف"
-            )
-        }
-    }
-
-    fun selectCheckoutProfile(profileId: String) {
-        viewModelScope.launch {
-            repository.selectCheckoutProfile(profileId)
-        }
-    }
-
-    fun deleteCheckoutProfile(profileId: String) {
-        viewModelScope.launch {
-            repository.deleteCheckoutProfile(profileId)
-            _messages.tryEmit("تم حذف ملف البيانات")
-        }
-    }
-
-    suspend fun saveCheckoutPattern(dots: List<Int>): Boolean {
-        val ok = repository.setCheckoutPattern(dots)
-        if (ok) {
-            _sessionCheckoutUnlocked.value = true
-            _messages.tryEmit("تم تفعيل قفل النقش لحماية ملفات الحجز")
-        }
-        return ok
-    }
-
-    suspend fun unlockCheckoutWithPattern(dots: List<Int>): Boolean {
-        val ok = repository.verifyCheckoutPattern(dots)
-        if (ok) {
-            _sessionCheckoutUnlocked.value = true
-        }
-        return ok
-    }
-
-    suspend fun verifyCurrentCheckoutPattern(dots: List<Int>): Boolean {
-        return repository.verifyCheckoutPattern(dots)
-    }
-
-    fun disableCheckoutPattern() {
-        viewModelScope.launch {
-            repository.clearCheckoutPattern()
-            _sessionCheckoutUnlocked.value = false
-            _messages.tryEmit("تم إلغاء قفل النقش")
-        }
-    }
-
-    fun lockCheckoutSession(silent: Boolean = false) {
-        _sessionCheckoutUnlocked.value = false
-        if (!silent) {
-            _messages.tryEmit("تم قفل ملفات البيانات الشخصية")
-        }
-    }
-
-    fun setAutoLockCheckoutOnBackground(enabled: Boolean) {
-        viewModelScope.launch {
-            repository.setAutoLockCheckoutOnBackground(enabled)
-        }
-    }
-
     fun completeOnboarding() {
         viewModelScope.launch {
             repository.setHasCompletedOnboarding(true)
@@ -416,85 +339,81 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
 
     suspend fun exportLocalBackupJson(): String = repository.exportLocalBackupJson()
 
-    fun importLocalBackupJson(jsonText: String) {
+    fun prepareBackupImport(jsonText: String) {
         viewModelScope.launch {
-            val summary = repository.importLocalBackupJsonDetailed(jsonText)
-            if (summary != null) {
-                val prefs = repository.preferencesFlow.first()
-                _sessionCheckoutUnlocked.value = false
-                QuietHoursHelper.syncMorningAlarm(
-                    context = app,
-                    enabled = prefs.quietHoursEnabled && prefs.morningSummaryEnabled,
-                    targetMinutes = prefs.quietEndMinutes,
-                )
-                if (prefs.floatingOverlayEnabled && FloatingCounterOverlayService.canDrawOverlays(app)) {
-                    FloatingCounterOverlayService.startIfPermitted(app)
-                } else if (!prefs.floatingOverlayEnabled) {
-                    FloatingCounterOverlayService.stop(app)
-                }
-                if (prefs.isMonitoringEnabled) {
-                    if (!repository.runtimeState.value.isServiceRunning) {
-                        RedMonitorService.start(app, prefs.showPersistentNotification)
-                    } else {
-                        RedMonitorService.syncNotificationMode(app, prefs.showPersistentNotification)
-                    }
-                } else if (repository.runtimeState.value.isServiceRunning) {
-                    repository.setServiceRunning(false)
-                    RedMonitorService.cancelWatchdog(app)
-                    RedMonitorService.stop(app)
-                    app.container.notificationHelper.cancelServiceStatusNotification()
-                }
-                val parts = buildList {
-                    if (summary.snapshotsCount > 0) {
-                        add("${CountFormatter.formatCount(summary.snapshotsCount)} سجل قراءة")
-                    }
-                    if (summary.customCountersCount > 0) {
-                        add("${CountFormatter.formatCount(summary.customCountersCount)} عداد مخصص")
-                    }
-                    if (summary.vipVaultCount > 0) {
-                        add("${CountFormatter.formatCount(summary.vipVaultCount)} رقم VIP")
-                    }
-                    if (summary.checkoutProfilesCount > 0) {
-                        add("${CountFormatter.formatCount(summary.checkoutProfilesCount)} ملف حجز")
-                    }
-                }
-                val detailText = if (parts.isNotEmpty()) " (${parts.joinToString(" • ")})" else ""
-                _messages.tryEmit("تمت استعادة النسخة الاحتياطية بنجاح$detailText")
-            } else {
+            val payload = repository.parseBackupPreview(jsonText)
+            if (payload == null) {
                 _messages.tryEmit("تعذر قراءة ملف النسخة الاحتياطية أو أنه غير صالح")
+                return@launch
             }
+            val hasExisting = repository.hasExistingUserData()
+            _pendingBackupPreview.value = PendingBackupPreview(
+                payload = payload,
+                summary = payload.summarize(),
+                hasExistingData = hasExisting,
+            )
         }
     }
 
-    fun updateIntervalSeconds(seconds: Int) {
+    fun dismissBackupImport() {
+        _pendingBackupPreview.value = null
+    }
+
+    fun confirmBackupImport(selection: BackupImportSelection) {
+        val preview = _pendingBackupPreview.value ?: return
+        if (!selection.hasAnySelected) return
+        _pendingBackupPreview.value = null
         viewModelScope.launch {
-            repository.updateIntervalSeconds(seconds)
-            _messages.tryEmit("تم ضبط الفحص كل ${formatIntervalArabic(seconds)}")
+            val summary = repository.importLocalBackupPayload(preview.payload, selection)
+            val prefs = repository.preferencesFlow.first()
+            QuietHoursHelper.syncMorningAlarm(
+                context = app,
+                enabled = prefs.quietHoursEnabled && prefs.morningSummaryEnabled,
+                targetMinutes = prefs.quietEndMinutes,
+            )
+            if (prefs.floatingOverlayEnabled && FloatingCounterOverlayService.canDrawOverlays(app)) {
+                FloatingCounterOverlayService.startIfPermitted(app)
+            } else if (!prefs.floatingOverlayEnabled) {
+                FloatingCounterOverlayService.stop(app)
+            }
+            if (prefs.isMonitoringEnabled) {
+                if (!repository.runtimeState.value.isServiceRunning) {
+                    RedMonitorService.start(app, prefs.showPersistentNotification)
+                } else {
+                    RedMonitorService.syncNotificationMode(app, prefs.showPersistentNotification)
+                }
+            } else if (repository.runtimeState.value.isServiceRunning) {
+                repository.setServiceRunning(false)
+                RedMonitorService.cancelWatchdog(app)
+                RedMonitorService.stop(app)
+                app.container.notificationHelper.cancelServiceStatusNotification()
+            }
+            val parts = buildList {
+                if (selection.includeSettings) {
+                    add("الإعدادات")
+                }
+                if (selection.includeSnapshotsAndStats && summary.snapshotsCount > 0) {
+                    add("${CountFormatter.formatCount(summary.snapshotsCount)} سجل قراءة")
+                }
+                if (selection.includeCustomCounters && summary.customCountersCount > 0) {
+                    add("${CountFormatter.formatCount(summary.customCountersCount)} عداد مخصص")
+                }
+                if (selection.includeVipData && summary.vipVaultCount > 0) {
+                    add("${CountFormatter.formatCount(summary.vipVaultCount)} رقم VIP")
+                }
+            }
+            val detailText = if (parts.isNotEmpty()) " (${parts.joinToString(" • ")})" else ""
+            _messages.tryEmit("تمت استعادة النسخة الاحتياطية بنجاح$detailText")
         }
-    }
-
-    fun setNotifyOnIncrease(enabled: Boolean) {
-        viewModelScope.launch { repository.setNotifyOnIncrease(enabled) }
-    }
-
-    fun setNotifyOnDecrease(enabled: Boolean) {
-        viewModelScope.launch { repository.setNotifyOnDecrease(enabled) }
     }
 
     fun setFlashDropAlertEnabled(enabled: Boolean) {
         viewModelScope.launch {
             repository.setFlashDropAlertEnabled(enabled)
             _messages.tryEmit(
-                if (enabled) "تم تفعيل إنذار الضخ المفاجئ"
-                else "تم إيقاف إنذار الضخ المفاجئ"
+                if (enabled) "تم تفعيل إنذار عند الزيادة"
+                else "تم إيقاف إنذار عند الزيادة"
             )
-        }
-    }
-
-    fun setFlashDropMinDelta(minDelta: Long) {
-        viewModelScope.launch {
-            repository.setFlashDropMinDelta(minDelta)
-            _messages.tryEmit("حد الضخ المفاجئ: +$minDelta رقم")
         }
     }
 
@@ -549,10 +468,6 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun setSoundEnabled(enabled: Boolean) {
-        viewModelScope.launch { repository.setSoundEnabled(enabled) }
-    }
-
     fun setVibrationEnabled(enabled: Boolean) {
         viewModelScope.launch { repository.setVibrationEnabled(enabled) }
     }
@@ -585,20 +500,6 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun snoozeAlertsForMinutes(minutes: Int = 15) {
-        viewModelScope.launch {
-            repository.snoozeAlertsForMinutes(minutes)
-            _messages.tryEmit("تم كتم التنبيهات مؤقتاً لمدة $minutes دقيقة")
-        }
-    }
-
-    fun clearAlertSnooze() {
-        viewModelScope.launch {
-            repository.clearAlertSnooze()
-            _messages.tryEmit("تم إنهاء الكتم واستعادة التنبيهات")
-        }
-    }
-
     fun setShowPersistentNotification(enabled: Boolean) {
         viewModelScope.launch {
             repository.setShowPersistentNotification(enabled)
@@ -619,7 +520,7 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
     fun triggerTestAlert() {
         viewModelScope.launch {
             repository.triggerTestIncreaseAlert()
-            _messages.tryEmit("تم إرسال إشعار تجريبي للزيادة الفورية (+5)")
+            _messages.tryEmit("تم إرسال إشعار تجريبي للزيادة المفاجئة")
         }
     }
 
@@ -636,6 +537,28 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
                 else -> "العداد المخصص"
             }
             _messages.tryEmit("تم مسح سجل $label")
+        }
+    }
+
+    fun deleteUnchangedSnapshots(counterKey: String, counterLabel: String? = null) {
+        viewModelScope.launch {
+            val deletedCount = repository.deleteUnchangedSnapshotsByCounterKey(counterKey)
+            val label = counterLabel ?: "العداد"
+            _messages.tryEmit(
+                if (deletedCount > 0) "تم حذف $deletedCount قراءة ثابتة من سجل $label"
+                else "لا توجد قراءات ثابتة لحذفها في سجل $label"
+            )
+        }
+    }
+
+    fun deleteErrorSnapshots(counterKey: String, counterLabel: String? = null) {
+        viewModelScope.launch {
+            val deletedCount = repository.deleteErrorSnapshotsByCounterKey(counterKey)
+            val label = counterLabel ?: "العداد"
+            _messages.tryEmit(
+                if (deletedCount > 0) "تم حذف $deletedCount قراءة خطأ من سجل $label"
+                else "لا توجد قراءات خطأ لحذفها في سجل $label"
+            )
         }
     }
 

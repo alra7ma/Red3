@@ -215,36 +215,11 @@ fun OnboardingDialog(
                     OnboardingFeaturePoint(
                         titleRes = R.string.onboarding_step5_p2_title,
                         descriptionRes = R.string.onboarding_step5_p2_desc,
-                        icon = AppIcons.Filled.NotificationsActive,
+                        icon = AppIcons.Filled.Bedtime,
                     ),
                     OnboardingFeaturePoint(
                         titleRes = R.string.onboarding_step5_p3_title,
                         descriptionRes = R.string.onboarding_step5_p3_desc,
-                        icon = AppIcons.Filled.Bedtime,
-                    ),
-                ),
-            ),
-            OnboardingStep(
-                tagRes = R.string.onboarding_step6_tag,
-                titleRes = R.string.onboarding_step6_title,
-                summaryRes = R.string.onboarding_step6_summary,
-                tipRes = R.string.onboarding_step6_tip,
-                heroIcon = Icons.Filled.Lock,
-                accent = SignalEmerald,
-                points = listOf(
-                    OnboardingFeaturePoint(
-                        titleRes = R.string.onboarding_step6_p1_title,
-                        descriptionRes = R.string.onboarding_step6_p1_desc,
-                        icon = AppIcons.Filled.PersonSearch,
-                    ),
-                    OnboardingFeaturePoint(
-                        titleRes = R.string.onboarding_step6_p2_title,
-                        descriptionRes = R.string.onboarding_step6_p2_desc,
-                        icon = AppIcons.Filled.VerifiedUser,
-                    ),
-                    OnboardingFeaturePoint(
-                        titleRes = R.string.onboarding_step6_p3_title,
-                        descriptionRes = R.string.onboarding_step6_p3_desc,
                         icon = AppIcons.Filled.Backup,
                     ),
                 ),

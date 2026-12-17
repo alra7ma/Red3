@@ -1,58 +1,24 @@
 package com.example
 
-import com.example.data.web.TurboCheckoutJsHelper
-import com.example.util.PatternLockHelper
+import com.example.data.local.MonitorSnapshotEntity
+import com.example.model.ChangeDirection
+import com.example.model.MonitorPreset
+import com.example.model.MonitorTarget
+import com.example.ui.components.ChartTimeWindow
+import com.example.ui.components.ChartZoomViewport
+import com.example.ui.components.CustomChartFilter
+import com.example.ui.components.CustomChartFilterUnit
+import com.example.ui.components.computeTelemetryChartPointsCount
+import com.example.util.BackupImportMode
+import com.example.util.BackupImportSelection
 import com.example.util.SecurePrefsCrypto
+import com.example.util.TimeFormatter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.security.MessageDigest
 
 class SecurityHardeningJvmTest {
-
-    @Test
-    fun `pattern lock uses pbkdf2_v1 and maintains legacy sha256 verification compatibility`() {
-        val dots = listOf(0, 1, 2, 5, 8)
-        val newHash = PatternLockHelper.hashPattern(dots)
-        assertTrue(newHash.startsWith("pbkdf2_v1:"))
-        assertEquals(3, newHash.split(':').size)
-        assertTrue(PatternLockHelper.verifyPattern(dots, newHash))
-        assertFalse(PatternLockHelper.verifyPattern(listOf(0, 1, 4, 7), newHash))
-
-        val salt = ByteArray(16) { (it + 1).toByte() }
-        val patternKey = "0-1-2-5-8"
-        val md = MessageDigest.getInstance("SHA-256")
-        var current = salt + patternKey.toByteArray(Charsets.UTF_8)
-        repeat(10_000) {
-            md.reset()
-            md.update(salt)
-            md.update(current)
-            current = md.digest()
-        }
-        val legacyHash = "${salt.joinToString("") { "%02x".format(it) }}:${current.joinToString("") { "%02x".format(it) }}"
-        assertTrue(PatternLockHelper.verifyPattern(dots, legacyHash))
-        assertFalse(PatternLockHelper.verifyPattern(listOf(0, 3, 6, 7), legacyHash))
-    }
-
-    @Test
-    fun `escapeJsString neutralizes backticks dollar signs line separators and control characters`() {
-        val malicious = "a`b\${alert(1)}\u2028\u2029\b\u000C\u0007'\"\\"
-        val escaped = TurboCheckoutJsHelper.escapeJsString(malicious)
-
-        assertFalse(escaped.contains('`'))
-        assertFalse(escaped.contains('$'))
-        assertFalse(escaped.contains('\u2028'))
-        assertFalse(escaped.contains('\u2029'))
-        assertFalse(escaped.contains('\u0007'))
-        assertTrue(escaped.contains("\\u0060"))
-        assertTrue(escaped.contains("\\u0024"))
-        assertTrue(escaped.contains("\\u2028"))
-        assertTrue(escaped.contains("\\u2029"))
-        assertTrue(escaped.contains("\\b"))
-        assertTrue(escaped.contains("\\f"))
-        assertTrue(escaped.contains("\\u0007"))
-    }
 
     @Test
     fun `secure prefs crypto safely handles blanks legacy json and corrupted ciphertext`() {
@@ -80,19 +46,120 @@ class SecurityHardeningJvmTest {
     }
 
     @Test
-    fun `auto next checkout step blocks final order confirmation keywords`() {
-        val script = TurboCheckoutJsHelper.buildClickNextCheckoutStepJs()
-        val blockedSection = script.substringAfter("var blockedKeywords = [").substringBefore("];")
-        assertTrue(blockedSection.contains("'تأكيد الحجز'"))
-        assertTrue(blockedSection.contains("'تأكيد الطلب'"))
-        assertTrue(blockedSection.contains("'تأكيد'"))
-        assertTrue(blockedSection.contains("'confirm order'"))
-        assertTrue(blockedSection.contains("'confirm booking'"))
-        assertTrue(blockedSection.contains("'place order'"))
-        assertTrue(blockedSection.contains("'submit'"))
+    fun `unified sudden increase threshold is 10 and max chart zoom is 1000x`() {
+        assertEquals(10, MonitorTarget.INCREASE_ALERT_MIN_DELTA)
+        assertEquals(1000f, ChartZoomViewport.MAX_ZOOM, 0.001f)
+        val maxZoomed = ChartZoomViewport().zoomedBy(5000f, 0.5f)
+        assertEquals(1000f, maxZoomed.safeZoom, 0.01f)
+        assertEquals("1000×", maxZoomed.formattedScale())
+    }
 
-        val mediumSection = script.substringAfter("var mediumKeywords = [").substringBefore("];")
-        assertFalse(mediumSection.contains("'تأكيد'"))
-        assertFalse(mediumSection.contains("'confirm'"))
+    @Test
+    fun `arabic relative time and snapshot timestamp formatting follow exact rules`() {
+        val now = 1_700_000_000_000L
+        assertEquals("منذ الآن", TimeFormatter.formatArabicRelativeTime(now - 20_000L, now))
+        assertEquals("منذ ٥ دقائق", TimeFormatter.formatArabicRelativeTime(now - 5 * 60_000L, now))
+        assertEquals("منذ ٣ ساعات", TimeFormatter.formatArabicRelativeTime(now - 3 * 3_600_000L, now))
+        assertEquals("منذ ١ يوم", TimeFormatter.formatArabicRelativeTime(now - 1 * 86_400_000L, now))
+        assertEquals("منذ ٣٠ يوم", TimeFormatter.formatArabicRelativeTime(now - 30 * 86_400_000L, now))
+        assertEquals("منذ شهر", TimeFormatter.formatArabicRelativeTime(now - 31 * 86_400_000L, now))
+        assertEquals("منذ ١١ شهر", TimeFormatter.formatArabicRelativeTime(now - 335 * 86_400_000L, now))
+        assertEquals("منذ سنة", TimeFormatter.formatArabicRelativeTime(now - 370 * 86_400_000L, now))
+
+        val dayMonthTime = TimeFormatter.formatArabicDayMonthTime12hSec(now)
+        assertTrue(dayMonthTime.contains(" - "))
+        assertTrue(dayMonthTime.endsWith("ص") || dayMonthTime.endsWith("م"))
+    }
+
+    @Test
+    fun `custom chart filter counts valid non zero points across days hours and readings`() {
+        val base = 1_700_000_000_000L
+        val snapshots = listOf(
+            MonitorSnapshotEntity(
+                id = 1,
+                monitorPreset = MonitorPreset.VODAFONE_RED,
+                counterKey = MonitorTarget.KEY_RED,
+                timestampMs = base - 50 * 3_600_000L,
+                previousCount = null,
+                currentCount = 100L,
+                delta = 0L,
+                direction = ChangeDirection.BASELINE,
+                rawCounterText = "100",
+                extractionSource = "DOM",
+            ),
+            MonitorSnapshotEntity(
+                id = 2,
+                monitorPreset = MonitorPreset.VODAFONE_RED,
+                counterKey = MonitorTarget.KEY_RED,
+                timestampMs = base - 3 * 3_600_000L,
+                previousCount = 100L,
+                currentCount = 0L, // zero readings excluded from chart
+                delta = 0L,
+                direction = ChangeDirection.ERROR,
+                rawCounterText = "0",
+                extractionSource = "DOM",
+            ),
+            MonitorSnapshotEntity(
+                id = 3,
+                monitorPreset = MonitorPreset.VODAFONE_RED,
+                counterKey = MonitorTarget.KEY_RED,
+                timestampMs = base - 2 * 3_600_000L,
+                previousCount = 100L,
+                currentCount = 120L,
+                delta = 20L,
+                direction = ChangeDirection.INCREASED,
+                rawCounterText = "120",
+                extractionSource = "DOM",
+            ),
+            MonitorSnapshotEntity(
+                id = 4,
+                monitorPreset = MonitorPreset.VODAFONE_RED,
+                counterKey = MonitorTarget.KEY_RED,
+                timestampMs = base - 1 * 3_600_000L,
+                previousCount = 120L,
+                currentCount = 115L,
+                delta = -5L,
+                direction = ChangeDirection.DECREASED,
+                rawCounterText = "115",
+                extractionSource = "DOM",
+            ),
+        )
+
+        assertEquals(
+            3,
+            computeTelemetryChartPointsCount(
+                points = snapshots,
+                window = ChartTimeWindow.ALL,
+                nowMs = base,
+            ),
+        )
+        assertEquals(
+            2,
+            computeTelemetryChartPointsCount(
+                points = snapshots,
+                window = ChartTimeWindow.CUSTOM,
+                customFilter = CustomChartFilter(CustomChartFilterUnit.READINGS, 2),
+                nowMs = base,
+            ),
+        )
+        assertEquals(
+            3,
+            computeTelemetryChartPointsCount(
+                points = snapshots,
+                window = ChartTimeWindow.CUSTOM,
+                customFilter = CustomChartFilter(CustomChartFilterUnit.DAYS, 1),
+                nowMs = base,
+            ),
+        )
+
+        val emptySelection = BackupImportSelection(
+            includeSettings = false,
+            includeCustomCounters = false,
+            includeSnapshotsAndStats = false,
+            includeVipData = false,
+            mode = BackupImportMode.MERGE,
+        )
+        assertFalse(emptySelection.hasAnySelected)
+        assertTrue(BackupImportSelection().hasAnySelected)
     }
 }

@@ -65,7 +65,7 @@ class SmartFeaturesTest {
                 rawCounterText = "141",
                 extractionSource = "JS",
             ),
-            // Small increases (1, 2, 3, 4, 5, and boundary 50) must be excluded from Golden Hours
+            // Small increases below 10 (1..9) must be excluded from Golden Hours
             MonitorSnapshotEntity(
                 id = 4,
                 monitorPreset = MonitorPreset.VODAFONE_RED,
@@ -84,10 +84,10 @@ class SmartFeaturesTest {
                 counterKey = "VODAFONE_RED",
                 timestampMs = h22,
                 previousCount = 146,
-                currentCount = 196,
-                delta = 50,
+                currentCount = 155,
+                delta = 9,
                 direction = ChangeDirection.INCREASED,
-                rawCounterText = "196",
+                rawCounterText = "155",
                 extractionSource = "JS",
             ),
             // Decreased snapshots must be excluded from drop heatmap
@@ -96,9 +96,9 @@ class SmartFeaturesTest {
                 monitorPreset = MonitorPreset.VODAFONE_RED,
                 counterKey = "VODAFONE_RED",
                 timestampMs = h22,
-                previousCount = 196,
+                previousCount = 155,
                 currentCount = 100,
-                delta = -96,
+                delta = -55,
                 direction = ChangeDirection.DECREASED,
                 rawCounterText = "100",
                 extractionSource = "JS",
@@ -130,9 +130,9 @@ class SmartFeaturesTest {
     }
 
     @Test
-    fun `flash drop rule enforces enabled state increase direction and min delta threshold`() {
-        val enabledPrefs = MonitorPreferences(flashDropAlertEnabled = true, flashDropMinDelta = 15L)
-        val disabledPrefs = MonitorPreferences(flashDropAlertEnabled = false, flashDropMinDelta = 15L)
+    fun `flash drop rule enforces enabled state increase direction and fixed threshold of 10`() {
+        val enabledPrefs = MonitorPreferences(flashDropAlertEnabled = true)
+        val disabledPrefs = MonitorPreferences(flashDropAlertEnabled = false)
 
         assertFalse(MonitorRepository.shouldTriggerFlashDrop(enabledPrefs, previousCount = null, direction = ChangeDirection.INCREASED, delta = 30L))
         assertFalse(MonitorRepository.shouldTriggerFlashDrop(enabledPrefs, previousCount = 0L, direction = ChangeDirection.INCREASED, delta = 30L))
@@ -146,8 +146,8 @@ class SmartFeaturesTest {
             )
         )
         assertFalse(MonitorRepository.shouldTriggerFlashDrop(enabledPrefs, previousCount = 100L, direction = ChangeDirection.DECREASED, delta = 30L))
-        assertFalse(MonitorRepository.shouldTriggerFlashDrop(enabledPrefs, previousCount = 100L, direction = ChangeDirection.INCREASED, delta = 14L))
-        assertTrue(MonitorRepository.shouldTriggerFlashDrop(enabledPrefs, previousCount = 100L, direction = ChangeDirection.INCREASED, delta = 15L))
+        assertFalse(MonitorRepository.shouldTriggerFlashDrop(enabledPrefs, previousCount = 100L, direction = ChangeDirection.INCREASED, delta = 9L))
+        assertTrue(MonitorRepository.shouldTriggerFlashDrop(enabledPrefs, previousCount = 100L, direction = ChangeDirection.INCREASED, delta = 10L))
         assertTrue(MonitorRepository.shouldTriggerFlashDrop(enabledPrefs, previousCount = 100L, direction = ChangeDirection.INCREASED, delta = 42L))
         assertFalse(MonitorRepository.shouldTriggerFlashDrop(disabledPrefs, previousCount = 100L, direction = ChangeDirection.INCREASED, delta = 42L))
     }

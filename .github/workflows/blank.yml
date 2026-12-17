@@ -3,8 +3,6 @@ name: Build Red3 APK
 
 on:
   push:
-    branches:
-      - main
   workflow_dispatch:
 
 permissions:

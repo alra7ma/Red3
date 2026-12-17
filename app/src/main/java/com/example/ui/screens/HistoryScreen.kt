@@ -1,9 +1,10 @@
 package com.example.ui.screens
 
-import com.example.ui.icons.AppIcons
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,11 +21,11 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -44,40 +45,38 @@ import com.example.data.local.MonitorSnapshotEntity
 import com.example.model.ChangeDirection
 import com.example.model.CounterProfile
 import com.example.model.MonitorTarget
-import com.example.ui.components.ComparisonChartCard
 import com.example.ui.components.DropHeatmapCard
 import com.example.ui.components.SnapshotRowCard
+import com.example.ui.icons.AppIcons
 import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.SignalEmerald
 import com.example.util.CountFormatter
 import com.example.util.TimeFormatter
 
-private enum class HistoryScreenMode(val label: String) {
-    LOG("سجل التغيرات"),
-    COMPARE("مقارنة العدادات"),
-}
-
 private enum class HistoryFilter {
     ALL,
     INCREASE,
-    ALERT_INCREASE,
     DECREASE,
     ERROR,
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun HistoryScreen(
     allSnapshots: List<MonitorSnapshotEntity>,
     counters: List<CounterProfile>,
     activeCounterKey: String,
     onClearHistory: (counterKey: String, label: String) -> Unit,
+    onDeleteUnchangedSnapshots: (counterKey: String, label: String) -> Unit,
+    onDeleteErrorSnapshots: (counterKey: String, label: String) -> Unit,
     onDeleteSnapshot: (snapshotId: Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var screenMode by remember { mutableStateOf(HistoryScreenMode.LOG) }
     var selectedCounterKey by remember { mutableStateOf(activeCounterKey) }
     var selectedFilter by remember { mutableStateOf(HistoryFilter.ALL) }
     var showConfirmClear by remember { mutableStateOf(false) }
+    var showConfirmDeleteUnchanged by remember { mutableStateOf(false) }
+    var showConfirmDeleteErrors by remember { mutableStateOf(false) }
     var pendingDeleteSnapshot by remember { mutableStateOf<MonitorSnapshotEntity?>(null) }
 
     LaunchedEffect(activeCounterKey, counters) {
@@ -102,19 +101,18 @@ fun HistoryScreen(
     val increaseEvents = remember(counterSnapshots) {
         counterSnapshots.filter { it.direction == ChangeDirection.INCREASED }
     }
-    val alertIncreaseCount = remember(increaseEvents, minAlertDelta) {
-        increaseEvents.count { it.delta >= minAlertDelta }
+    val unchangedCount = remember(counterSnapshots) {
+        counterSnapshots.count { it.direction == ChangeDirection.UNCHANGED }
+    }
+    val errorCount = remember(counterSnapshots) {
+        counterSnapshots.count { it.direction == ChangeDirection.ERROR }
     }
     val lastIncrease = increaseEvents.firstOrNull()
 
-    val filtered = remember(counterSnapshots, selectedFilter, minAlertDelta) {
+    val filtered = remember(counterSnapshots, selectedFilter) {
         when (selectedFilter) {
             HistoryFilter.ALL -> counterSnapshots
             HistoryFilter.INCREASE -> counterSnapshots.filter { it.direction == ChangeDirection.INCREASED }
-            HistoryFilter.ALERT_INCREASE -> counterSnapshots.filter {
-                it.direction == ChangeDirection.INCREASED &&
-                    it.delta >= minAlertDelta
-            }
             HistoryFilter.DECREASE -> counterSnapshots.filter { it.direction == ChangeDirection.DECREASED }
             HistoryFilter.ERROR -> counterSnapshots.filter { it.direction == ChangeDirection.ERROR }
         }
@@ -146,13 +144,83 @@ fun HistoryScreen(
         )
     }
 
+    if (showConfirmDeleteUnchanged) {
+        AlertDialog(
+            onDismissRequest = { showConfirmDeleteUnchanged = false },
+            title = { Text(stringResource(R.string.history_delete_unchanged_title)) },
+            text = {
+                Text(
+                    stringResource(
+                        R.string.history_delete_unchanged_body,
+                        CountFormatter.formatCount(unchangedCount),
+                        selectedCounterLabel,
+                    ),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showConfirmDeleteUnchanged = false
+                        onDeleteUnchangedSnapshots(selectedCounterKey, selectedCounterLabel)
+                    },
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error,
+                    ),
+                    modifier = Modifier.testTag("confirm_delete_unchanged_button"),
+                ) {
+                    Text(stringResource(R.string.btn_delete_forever))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showConfirmDeleteUnchanged = false }) {
+                    Text("إلغاء")
+                }
+            },
+        )
+    }
+
+    if (showConfirmDeleteErrors) {
+        AlertDialog(
+            onDismissRequest = { showConfirmDeleteErrors = false },
+            title = { Text(stringResource(R.string.history_delete_errors_title)) },
+            text = {
+                Text(
+                    stringResource(
+                        R.string.history_delete_errors_body,
+                        CountFormatter.formatCount(errorCount),
+                        selectedCounterLabel,
+                    ),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showConfirmDeleteErrors = false
+                        onDeleteErrorSnapshots(selectedCounterKey, selectedCounterLabel)
+                    },
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error,
+                    ),
+                    modifier = Modifier.testTag("confirm_delete_errors_button"),
+                ) {
+                    Text(stringResource(R.string.btn_delete_forever))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showConfirmDeleteErrors = false }) {
+                    Text("إلغاء")
+                }
+            },
+        )
+    }
+
     pendingDeleteSnapshot?.let { target ->
         val summaryLabel = if (target.direction == ChangeDirection.ERROR) {
             target.errorMessage ?: "خطأ قراءة"
         } else {
             target.currentCount?.let { CountFormatter.formatCount(it) } ?: "—"
         }
-        val timeLabel = TimeFormatter.formatDateTime12h(target.timestampMs)
+        val timeLabel = TimeFormatter.formatArabicDayMonthTime12hSec(target.timestampMs)
         AlertDialog(
             onDismissRequest = { pendingDeleteSnapshot = null },
             title = { Text(stringResource(R.string.snapshot_delete_confirm_title)) },
@@ -179,217 +247,211 @@ fun HistoryScreen(
         )
     }
 
+    val snapshotCountByCounter = remember(allSnapshots) {
+        allSnapshots.groupingBy { it.counterKey }.eachCount()
+    }
+
     Column(modifier = modifier.fillMaxSize()) {
-        SingleChoiceSegmentedButtonRow(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+        // Pinned compact header: ONLY counter selector strip + 4 filter chips
+        Surface(
+            color = MaterialTheme.colorScheme.background,
+            tonalElevation = 1.dp,
         ) {
-            HistoryScreenMode.entries.forEachIndexed { index, mode ->
-                SegmentedButton(
-                    selected = screenMode == mode,
-                    onClick = { screenMode = mode },
-                    shape = SegmentedButtonDefaults.itemShape(
-                        index = index,
-                        count = HistoryScreenMode.entries.size,
-                    ),
-                    icon = {
-                        SegmentedButtonDefaults.Icon(active = screenMode == mode) {
-                            Icon(
-                                imageVector = if (mode == HistoryScreenMode.LOG) {
-                                    AppIcons.Filled.History
-                                } else {
-                                    AppIcons.AutoMirrored.Filled.CompareArrows
-                                },
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                            )
-                        }
-                    },
-                    modifier = Modifier.testTag("history_mode_${mode.name.lowercase()}"),
-                ) {
-                    Text(mode.label)
-                }
-            }
-        }
-
-        if (screenMode == HistoryScreenMode.COMPARE) {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                item {
-                    ComparisonChartCard(
-                        counters = counters,
-                        allSnapshots = allSnapshots,
-                    )
-                }
-            }
-            return@Column
-        }
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "سجل $selectedCounterLabel (${CountFormatter.formatCount(filtered.size)})",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-            )
-            if (counterSnapshots.isNotEmpty()) {
-                TextButton(
-                    onClick = { showConfirmClear = true },
-                    modifier = Modifier.testTag("clear_history_button"),
-                    colors = ButtonDefaults.textButtonColors(
-                        contentColor = MaterialTheme.colorScheme.error,
-                    ),
-                ) {
-                    Icon(
-                        imageVector = AppIcons.Filled.DeleteSweep,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.size(6.dp))
-                    Text(text = stringResource(R.string.btn_clear_history))
-                }
-            }
-        }
-
-        val snapshotCountByCounter = remember(allSnapshots) {
-            allSnapshots.groupingBy { it.counterKey }.eachCount()
-        }
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            items(counters, key = { it.key }) { counter ->
-                val count = snapshotCountByCounter[counter.key] ?: 0
-                FilterChip(
-                    selected = selectedCounterKey == counter.key,
-                    onClick = { selectedCounterKey = counter.key },
-                    label = { Text("${counter.shortTitle} (${CountFormatter.formatCount(count)})") },
-                    modifier = Modifier.testTag("history_counter_${counter.key}"),
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp),
-            shape = MaterialTheme.shapes.medium,
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            border = BorderStroke(1.dp, SignalEmerald.copy(alpha = 0.35f)),
-        ) {
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                    .padding(top = 8.dp, bottom = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Icon(
-                        imageVector = AppIcons.AutoMirrored.Filled.TrendingUp,
-                        contentDescription = null,
-                        tint = SignalEmerald,
-                    )
-                    Column {
-                        val minThresholdText = CountFormatter.formatCount(minAlertDelta)
-                        Text(
-                            text = "الزيادات: ${CountFormatter.formatCount(increaseEvents.size)} • تنبيه ≥$minThresholdText: ${CountFormatter.formatCount(alertIncreaseCount)}",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
+                    items(counters, key = { it.key }) { counter ->
+                        val count = snapshotCountByCounter[counter.key] ?: 0
+                        FilterChip(
+                            selected = selectedCounterKey == counter.key,
+                            onClick = { selectedCounterKey = counter.key },
+                            label = { Text("${counter.shortTitle} (${CountFormatter.formatCount(count)})") },
+                            modifier = Modifier.testTag("history_counter_${counter.key}"),
                         )
-                        val lastIncreaseLabel = lastIncrease?.let {
-                            val t = TimeFormatter.formatDateTime12h(it.timestampMs)
-                            "آخر زيادة: $t (${CountFormatter.formatDelta(it.delta)})"
-                        } ?: "لا توجد زيادات بعد"
-                        Text(
-                            text = lastIncreaseLabel,
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = JetBrainsMonoFamily,
-                            ),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    }
+                }
+
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    item {
+                        FilterChip(
+                            selected = selectedFilter == HistoryFilter.ALL,
+                            onClick = { selectedFilter = HistoryFilter.ALL },
+                            label = { Text(stringResource(R.string.filter_all)) },
+                            modifier = Modifier.testTag("filter_all_chip"),
+                        )
+                    }
+                    item {
+                        FilterChip(
+                            selected = selectedFilter == HistoryFilter.INCREASE,
+                            onClick = { selectedFilter = HistoryFilter.INCREASE },
+                            label = { Text(stringResource(R.string.filter_increase)) },
+                            modifier = Modifier.testTag("filter_increase_chip"),
+                        )
+                    }
+                    item {
+                        FilterChip(
+                            selected = selectedFilter == HistoryFilter.DECREASE,
+                            onClick = { selectedFilter = HistoryFilter.DECREASE },
+                            label = { Text(stringResource(R.string.filter_decrease)) },
+                            modifier = Modifier.testTag("filter_decrease_chip"),
+                        )
+                    }
+                    item {
+                        FilterChip(
+                            selected = selectedFilter == HistoryFilter.ERROR,
+                            onClick = { selectedFilter = HistoryFilter.ERROR },
+                            label = { Text(stringResource(R.string.filter_error)) },
+                            modifier = Modifier.testTag("filter_error_chip"),
                         )
                     }
                 }
             }
         }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
 
-        Spacer(modifier = Modifier.height(10.dp))
-
-        val alertFilterText = stringResource(
-            R.string.filter_alert_increase,
-            CountFormatter.formatCount(minAlertDelta),
-        )
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            item {
-                FilterChip(
-                    selected = selectedFilter == HistoryFilter.ALL,
-                    onClick = { selectedFilter = HistoryFilter.ALL },
-                    label = { Text(stringResource(R.string.filter_all)) },
-                    modifier = Modifier.testTag("filter_all_chip"),
-                )
-            }
-            item {
-                FilterChip(
-                    selected = selectedFilter == HistoryFilter.INCREASE,
-                    onClick = { selectedFilter = HistoryFilter.INCREASE },
-                    label = { Text(stringResource(R.string.filter_increase)) },
-                    modifier = Modifier.testTag("filter_increase_chip"),
-                )
-            }
-            item {
-                FilterChip(
-                    selected = selectedFilter == HistoryFilter.ALERT_INCREASE,
-                    onClick = { selectedFilter = HistoryFilter.ALERT_INCREASE },
-                    label = { Text(alertFilterText) },
-                    modifier = Modifier.testTag("filter_alert_increase_chip"),
-                )
-            }
-            item {
-                FilterChip(
-                    selected = selectedFilter == HistoryFilter.DECREASE,
-                    onClick = { selectedFilter = HistoryFilter.DECREASE },
-                    label = { Text(stringResource(R.string.filter_decrease)) },
-                    modifier = Modifier.testTag("filter_decrease_chip"),
-                )
-            }
-            item {
-                FilterChip(
-                    selected = selectedFilter == HistoryFilter.ERROR,
-                    onClick = { selectedFilter = HistoryFilter.ERROR },
-                    label = { Text(stringResource(R.string.filter_error)) },
-                    modifier = Modifier.testTag("filter_error_chip"),
-                )
-            }
-        }
+            item(key = "history_title_and_actions") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "سجل $selectedCounterLabel (${CountFormatter.formatCount(filtered.size)})",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (counterSnapshots.isNotEmpty()) {
+                            TextButton(
+                                onClick = { showConfirmClear = true },
+                                modifier = Modifier.testTag("clear_history_button"),
+                                colors = ButtonDefaults.textButtonColors(
+                                    contentColor = MaterialTheme.colorScheme.error,
+                                ),
+                            ) {
+                                Icon(
+                                    imageVector = AppIcons.Filled.DeleteSweep,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(modifier = Modifier.size(6.dp))
+                                Text(text = stringResource(R.string.btn_clear_history))
+                            }
+                        }
+                    }
 
-        Spacer(modifier = Modifier.height(8.dp))
-
-        if (filtered.isEmpty()) {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                item(key = "drop_heatmap_empty_header") {
-                    DropHeatmapCard(snapshots = counterSnapshots)
+                    if (unchangedCount > 0 || errorCount > 0) {
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            if (unchangedCount > 0) {
+                                OutlinedButton(
+                                    onClick = { showConfirmDeleteUnchanged = true },
+                                    modifier = Modifier.testTag("delete_unchanged_history_button"),
+                                    colors = ButtonDefaults.outlinedButtonColors(
+                                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    ),
+                                ) {
+                                    Icon(
+                                        imageVector = AppIcons.Filled.DeleteOutline,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Spacer(modifier = Modifier.size(6.dp))
+                                    Text("حذف الثابت (${CountFormatter.formatCount(unchangedCount)})")
+                                }
+                            }
+                            if (errorCount > 0) {
+                                OutlinedButton(
+                                    onClick = { showConfirmDeleteErrors = true },
+                                    modifier = Modifier.testTag("delete_errors_history_button"),
+                                    colors = ButtonDefaults.outlinedButtonColors(
+                                        contentColor = MaterialTheme.colorScheme.error,
+                                    ),
+                                ) {
+                                    Icon(
+                                        imageVector = AppIcons.Filled.DeleteOutline,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Spacer(modifier = Modifier.size(6.dp))
+                                    Text("حذف الأخطاء (${CountFormatter.formatCount(errorCount)})")
+                                }
+                            }
+                        }
+                    }
                 }
+            }
+
+            item(key = "history_summary_card") {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.medium,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, SignalEmerald.copy(alpha = 0.35f)),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(
+                                imageVector = AppIcons.AutoMirrored.Filled.TrendingUp,
+                                contentDescription = null,
+                                tint = SignalEmerald,
+                            )
+                            Column {
+                                Text(
+                                    text = "إجمالي الزيادات: ${CountFormatter.formatCount(increaseEvents.size)} • القراءات الثابتة: ${CountFormatter.formatCount(unchangedCount)}",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                val lastIncreaseLabel = lastIncrease?.let {
+                                    val t = TimeFormatter.formatArabicDayMonthTime12hSec(it.timestampMs)
+                                    "آخر زيادة: $t (${CountFormatter.formatDelta(it.delta)})"
+                                } ?: "لا توجد زيادات بعد"
+                                Text(
+                                    text = lastIncreaseLabel,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontFamily = JetBrainsMonoFamily,
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            item(key = "drop_heatmap_header") {
+                DropHeatmapCard(snapshots = counterSnapshots)
+            }
+
+            if (filtered.isEmpty()) {
                 item(key = "empty_history_notice") {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
@@ -428,16 +490,7 @@ fun HistoryScreen(
                         }
                     }
                 }
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                item(key = "drop_heatmap_header") {
-                    DropHeatmapCard(snapshots = counterSnapshots)
-                }
+            } else {
                 items(filtered, key = { it.id }) { snapshot ->
                     SnapshotRowCard(
                         snapshot = snapshot,

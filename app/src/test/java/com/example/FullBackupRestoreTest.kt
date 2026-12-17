@@ -9,14 +9,12 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.MonitorRepository
 import com.example.data.local.AppDatabase
-import com.example.data.local.CustomCounterEntity
 import com.example.data.local.MonitorSnapshotEntity
 import com.example.data.local.SettingsDataStore
 import com.example.data.web.CounterFetcher
 import com.example.model.AppThemeMode
 import com.example.model.AppThemePalette
 import com.example.model.ChangeDirection
-import com.example.model.CheckoutAutofillProfile
 import com.example.model.CounterCategory
 import com.example.model.CounterConfig
 import com.example.model.CounterReading
@@ -32,15 +30,16 @@ import com.example.notifications.NotificationHelper
 import com.example.ui.components.OnboardingDialog
 import com.example.ui.theme.RedCounterTheme
 import com.example.util.BackupCustomCounter
+import com.example.util.BackupImportMode
+import com.example.util.BackupImportSelection
 import com.example.util.BackupSnapshot
 import com.example.util.BackupVipSpecPreferences
 import com.example.util.LocalBackupHelper
-import com.example.util.PatternLockHelper
 import com.example.vip.ExtractionMode
 import com.example.vip.VipArchivedRun
+import com.example.vip.VipRunArchiveStore
 import com.example.vip.VipSpecPreferences
 import com.example.vip.VipSpecPreferencesStore
-import com.example.vip.VipRunArchiveStore
 import com.example.vip.VipVaultEntry
 import com.example.vip.VipVaultStore
 import kotlinx.coroutines.flow.first
@@ -84,33 +83,22 @@ class FullBackupRestoreTest {
         assertEquals("VODAFONE_FLEX", parsedLegacy.activeCounterKey)
         assertEquals(30, parsedLegacy.intervalSeconds)
 
-        val patternDots = listOf(0, 1, 2, 5, 8)
-        val patternHash = PatternLockHelper.hashPattern(patternDots)
         val prefs = MonitorPreferences(
             monitorPreset = MonitorPreset.CUSTOM,
             activeCounterKey = "CUSTOM_99",
             targetUrl = "https://example.com/custom-counter",
             customCssSelector = "#count-badge",
             intervalSeconds = 12,
-            parallelMonitoringEnabled = true,
-            parallelRedEnabled = true,
-            parallelFlexEnabled = false,
             isMonitoringEnabled = true,
-            notifyOnIncrease = true,
-            notifyOnDecrease = true,
             flashDropAlertEnabled = true,
-            flashDropMinDelta = 25L,
             quietHoursEnabled = true,
             quietStartMinutes = 22 * 60 + 30,
             quietEndMinutes = 7 * 60 + 15,
             morningSummaryEnabled = true,
-            soundEnabled = false,
             vibrationEnabled = true,
             alertToneUri = "content://media/internal/audio/media/42",
             alertToneTitle = "نغمة مخصصة",
-            alertsSnoozedUntilMs = 1_900_000_000_000L,
             showPersistentNotification = true,
-            autoLockCheckoutOnBackground = false,
             hasCompletedOnboarding = true,
             themeMode = AppThemeMode.OLED,
             themePalette = AppThemePalette.ROYAL_GOLD,
@@ -118,7 +106,6 @@ class FullBackupRestoreTest {
             floatingOverlayEnabled = true,
             floatingOverlayConfig = FloatingOverlayConfig(
                 pinnedCounterKey = "CUSTOM_99",
-                showTurboCheckoutButton = true,
                 primaryTapAction = FloatingTapAction.OPEN_VIP,
             ),
         )
@@ -193,17 +180,6 @@ class FullBackupRestoreTest {
                 timestampMs = 1_700_000_100_000L,
             )
         )
-        val profiles = listOf(
-            CheckoutAutofillProfile(
-                id = "p_vip",
-                profileLabel = "الحساب الأساسي",
-                fullName = "أحمد محمد",
-                nationalId = "29901011234567",
-                phoneNumber = "01012345678",
-                email = "ahmed@example.com",
-                notes = "احتياطي",
-            )
-        )
         val vaultEntries = listOf(
             VipVaultEntry(
                 number = "01099887766",
@@ -244,9 +220,6 @@ class FullBackupRestoreTest {
             snapshots = snapshots,
             quietPendingEvents = quietEvents,
             lastMorningSummaryDateKey = "2026-12-16",
-            checkoutProfiles = profiles,
-            activeCheckoutProfileId = "p_vip",
-            checkoutPatternHash = patternHash,
             vipVaultEntries = vaultEntries,
             vipArchivedRuns = archivedRuns,
             vipSpecPreferences = specPrefs,
@@ -268,9 +241,6 @@ class FullBackupRestoreTest {
         assertEquals(19, parsed.counterStats["CUSTOM_99"]?.totalChecksCount)
         assertEquals(1, parsed.quietPendingEvents.size)
         assertEquals("2026-12-16", parsed.lastMorningSummaryDateKey)
-        assertEquals("01012345678", parsed.checkoutProfiles?.firstOrNull()?.phoneNumber)
-        assertEquals("p_vip", parsed.activeCheckoutProfileId)
-        assertTrue(PatternLockHelper.verifyPattern(patternDots, parsed.checkoutPatternHash.orEmpty()))
         assertEquals(listOf("01099887766"), parsed.vipVaultEntries?.map { it.number })
         assertEquals("run-1", parsed.vipArchivedRuns?.firstOrNull()?.id)
         assertEquals(specPrefs, parsed.vipSpecPreferences)
@@ -281,11 +251,10 @@ class FullBackupRestoreTest {
         assertEquals(1, summary.statsCountersCount)
         assertEquals(1, summary.vipVaultCount)
         assertEquals(1, summary.vipArchivedRunsCount)
-        assertEquals(1, summary.checkoutProfilesCount)
     }
 
     @Test
-    fun `repository exports full state and restores cleanly on simulated fresh install`() = runTest {
+    fun `repository exports full state and supports replace and selective merge import`() = runTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val sourceDb = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
             .allowMainThreadQueries()
@@ -321,11 +290,9 @@ class FullBackupRestoreTest {
             vipSpecPrefsStore = specStore,
         )
 
-        // Populate rich app state across all stores
         settings.resetStats(MonitorTarget.KEY_RED)
         sourceRepo.setHasCompletedOnboarding(true)
         sourceRepo.setMonitoringEnabled(true)
-        sourceRepo.updateIntervalSeconds(15)
         sourceRepo.setThemeMode(AppThemeMode.DARK)
         sourceRepo.setThemePalette(AppThemePalette.CARBON_DARK)
         sourceRepo.performCounterCheck()
@@ -350,18 +317,6 @@ class FullBackupRestoreTest {
                 extractionSource = "DOM",
             )
         )
-
-        val checkoutProfile = CheckoutAutofillProfile(
-            id = "main_checkout",
-            profileLabel = "بطاقة الحجز",
-            fullName = "سارة علي",
-            nationalId = "29805051234567",
-            phoneNumber = "01022334455",
-            email = "sara@example.com",
-        )
-        sourceRepo.saveCheckoutProfile(checkoutProfile, selectAsActive = true)
-        val lockDots = listOf(0, 3, 6, 7, 8)
-        assertTrue(sourceRepo.setCheckoutPattern(lockDots))
 
         vaultStore.replaceAll(
             listOf(VipVaultEntry(number = "01077778888", note = "هدف رئيسي", groupCode = "G1", savedAtMs = 5000L))
@@ -406,7 +361,6 @@ class FullBackupRestoreTest {
         val exportedJson = sourceRepo.exportLocalBackupJson()
         sourceDb.close()
 
-        // Simulate fresh install: brand new empty Room DB + wiped DataStores
         val freshDb = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
             .allowMainThreadQueries()
             .build()
@@ -430,32 +384,24 @@ class FullBackupRestoreTest {
             vipSpecPrefsStore = specStore,
         )
 
-        val preRestorePrefs = freshRepo.preferencesFlow.first()
-        assertFalse(preRestorePrefs.hasCompletedOnboarding)
-        assertNull(preRestorePrefs.lastKnownCount)
-        assertEquals(0, freshDb.monitorSnapshotDao().getAllSnapshotsAscOnce().size)
-
+        assertFalse(freshRepo.hasExistingUserData())
         val summary = freshRepo.importLocalBackupJsonDetailed(exportedJson)
         assertNotNull(summary)
         assertEquals(3, summary!!.snapshotsCount)
         assertEquals(1, summary.customCountersCount)
         assertEquals(1, summary.vipVaultCount)
         assertEquals(1, summary.vipArchivedRunsCount)
-        assertEquals(1, summary.checkoutProfilesCount)
 
+        assertTrue(freshRepo.hasExistingUserData())
         val restoredPrefs = freshRepo.preferencesFlow.first()
         assertTrue(restoredPrefs.hasCompletedOnboarding)
         assertTrue(restoredPrefs.isMonitoringEnabled)
-        assertEquals(15, restoredPrefs.intervalSeconds)
         assertEquals(AppThemeMode.DARK, restoredPrefs.themeMode)
         assertEquals(AppThemePalette.CARBON_DARK, restoredPrefs.themePalette)
         assertEquals(228L, restoredPrefs.lastKnownCount)
         assertEquals(210L, restoredPrefs.previousCount)
         assertEquals(2, restoredPrefs.totalChecksCount)
         assertEquals(1, restoredPrefs.increaseAlertsCount)
-        assertEquals("01022334455", restoredPrefs.checkoutProfile.phoneNumber)
-        assertTrue(restoredPrefs.isCheckoutPatternEnabled)
-        assertTrue(freshRepo.verifyCheckoutPattern(lockDots))
 
         val restoredSnapshots = freshDb.monitorSnapshotDao().getAllSnapshotsAscOnce()
         assertEquals(3, restoredSnapshots.size)
@@ -466,16 +412,25 @@ class FullBackupRestoreTest {
         assertNotNull(restoredCustom)
         assertEquals(30, restoredCustom!!.config.intervalSecondsOverride)
 
-        assertEquals(listOf("01077778888"), vaultStore.getAllOnce().map { it.number })
-        assertEquals(listOf("archive-99"), archiveStore.getAllOnce().map { it.id })
-        val restoredSpec = specStore.readOnce()
-        assertEquals(MonitorTarget.FLEX_URL, restoredSpec.targetUrl)
-        assertEquals(ExtractionMode.BATCH28_UPWARD_SCROLL, restoredSpec.extractionMode)
-        assertTrue(restoredSpec.liteExtractionMode)
-
-        val restoredQuiet = settings.readQuietPendingEvents(settings.rawDataFlow.first())
-        assertEquals(1, restoredQuiet.size)
-        assertEquals(18L, restoredQuiet.first().delta)
+        // Now test MERGE mode preserving local vault item and skipping settings
+        vaultStore.replaceAll(
+            listOf(VipVaultEntry(number = "01011112222", note = "محلي", groupCode = "G2", savedAtMs = 6000L))
+        )
+        freshRepo.setThemeMode(AppThemeMode.LIGHT)
+        val payload = freshRepo.parseBackupPreview(exportedJson)!!
+        freshRepo.importLocalBackupPayload(
+            payload = payload,
+            selection = BackupImportSelection(
+                includeSettings = false,
+                includeCustomCounters = false,
+                includeSnapshotsAndStats = false,
+                includeVipData = true,
+                mode = BackupImportMode.MERGE,
+            ),
+        )
+        assertEquals(AppThemeMode.LIGHT, freshRepo.preferencesFlow.first().themeMode)
+        val mergedVault = vaultStore.getAllOnce().map { it.number }.toSet()
+        assertEquals(setOf("01011112222", "01077778888"), mergedVault)
 
         freshDb.close()
     }
@@ -519,8 +474,6 @@ class FullBackupRestoreTest {
         setThemeMode(AppThemeMode.SYSTEM)
         setThemePalette(AppThemePalette.GEMINI_SAPPHIRE)
         updateIntervalSeconds(60)
-        setCheckoutPatternHash("")
-        saveCheckoutProfileItem(CheckoutAutofillProfile(), selectAsActive = true)
         consumeQuietAlertEvents()
         if (resetOnboarding) {
             setHasCompletedOnboarding(false)

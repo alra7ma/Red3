@@ -85,7 +85,6 @@ class FloatingCounterOverlayService : Service() {
     private var vipBtnView: TextView? = null
     private var refreshBtnView: TextView? = null
     private var monitorToggleBtnView: TextView? = null
-    private var turboBtnView: TextView? = null
     private var closeBtnView: TextView? = null
 
     @Volatile
@@ -327,34 +326,6 @@ class FloatingCounterOverlayService : Service() {
         )
         vipBtnView = vipBtn
 
-        val turboBtn = TextView(this).apply {
-            text = "حجز"
-            setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            minWidth = dp(48)
-            setPadding(dp(12), 0, dp(12), 0)
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(24).toFloat()
-                setColor(Color.parseColor("#7C3AED"))
-            }
-            contentDescription = "فتح الحجز السريع"
-            visibility = View.GONE
-            setOnClickListener { launchTurboCheckoutFromBubble() }
-        }
-        container.addView(
-            turboBtn,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                dp(48),
-            ).apply {
-                marginEnd = dp(6)
-            },
-        )
-        turboBtnView = turboBtn
-
         val refreshBtn = TextView(this).apply {
             text = "↻"
             setTextColor(Color.WHITE)
@@ -549,7 +520,6 @@ class FloatingCounterOverlayService : Service() {
                 val showVipForCounter = config.showVipButton && currentPreset != null
                 vipBtnView?.visibility = if (showVipForCounter) View.VISIBLE else View.GONE
                 refreshBtnView?.visibility = if (config.showRefreshButton) View.VISIBLE else View.GONE
-                turboBtnView?.visibility = if (config.showTurboCheckoutButton) View.VISIBLE else View.GONE
                 closeBtnView?.visibility = if (config.showCloseButton) View.VISIBLE else View.GONE
 
                 monitorToggleBtnView?.let { btn ->
@@ -564,7 +534,6 @@ class FloatingCounterOverlayService : Service() {
                     showVipForCounter ||
                     config.showRefreshButton ||
                     config.showMonitorToggleButton ||
-                    config.showTurboCheckoutButton ||
                     config.showCloseButton
                 fallbackBadgeView?.visibility = if (!hasAnyMainContent) View.VISIBLE else View.GONE
             }
@@ -578,7 +547,6 @@ class FloatingCounterOverlayService : Service() {
             FloatingTapAction.TOGGLE_MONITORING -> toggleMonitoringFromBubble()
             FloatingTapAction.OPEN_VIP -> launchVipFromBubble()
             FloatingTapAction.OPEN_LIVE_PAGE -> openLivePageFromBubble()
-            FloatingTapAction.OPEN_TURBO_CHECKOUT -> launchTurboCheckoutFromBubble()
         }
     }
 
@@ -615,18 +583,6 @@ class FloatingCounterOverlayService : Service() {
             currentKnownCount?.takeIf { it > 0L }?.let { count ->
                 putExtra(MainActivity.EXTRA_VIP_TARGET_COUNT, count)
             }
-        }
-        runCatching { startActivity(intent) }
-    }
-
-    private fun launchTurboCheckoutFromBubble() {
-        val intent = Intent(this, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
-                Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                Intent.FLAG_ACTIVITY_CLEAR_TOP
-            attachInternalToken()
-            putExtra(MainActivity.EXTRA_OPEN_TURBO_URL, currentTargetUrl)
-            putExtra(MainActivity.EXTRA_OPEN_TURBO_TITLE, currentCounterTitle)
         }
         runCatching { startActivity(intent) }
     }

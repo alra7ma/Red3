@@ -9,6 +9,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.View
 import android.webkit.ConsoleMessage
+import android.webkit.JavascriptInterface
 import android.webkit.JsResult
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
@@ -18,11 +19,19 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import com.example.RedCounterApp
 import com.example.data.parser.CounterTextParser
 import com.example.model.CounterReading
 import com.example.model.FetchCounterResult
+import com.example.model.MonitorTarget
+import com.example.vip.VipBatchScrollScript
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -145,6 +154,37 @@ internal object WebResourceBlocker {
         WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
 }
 
+private class BackgroundVipJsBridge(
+    private val isTrustedOrigin: () -> Boolean,
+    private val onDone: (htmlChunks: String?) -> Unit,
+) {
+    @JavascriptInterface
+    fun onProgress(
+        batch: Int,
+        scrollIndex: Int,
+        stagnant: Int,
+        detectedCount: Int,
+        paragraphCount: Int,
+        message: String,
+    ) {
+        // Silent background extraction
+    }
+
+    @JavascriptInterface
+    fun onFinished(htmlChunks: String, detectedCount: Int, reason: String) {
+        if (!isTrustedOrigin()) {
+            onDone(null)
+            return
+        }
+        onDone(htmlChunks.takeIf { it.isNotBlank() })
+    }
+
+    @JavascriptInterface
+    fun onError(errorMessage: String) {
+        onDone(null)
+    }
+}
+
 /**
  * Uses a single reusable headless Android WebView on the main thread so JavaScript-rendered
  * Angular/React content on eshop.vodafone.com.eg executes reliably without repeatedly spawning
@@ -156,6 +196,7 @@ class WebViewCounterFetcher(private val context: Context) : CounterFetcher {
         private const val MOBILE_USER_AGENT =
             "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
         internal const val TOTAL_TIMEOUT_MS = 96_000L
+        internal const val VIP_CAPTURE_MAX_WAIT_MS = 600_000L
         internal const val MAX_POLL_ATTEMPTS = 136
 
         private fun adaptivePollDelayMs(attempt: Int): Long = when {
@@ -168,6 +209,7 @@ class WebViewCounterFetcher(private val context: Context) : CounterFetcher {
     }
 
     private val fetchMutex = Mutex()
+    private val mainScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var reusableWebView: WebView? = null
     @Volatile
     private var progressListener: ((Int, String?) -> Unit)? = null
@@ -204,17 +246,47 @@ class WebViewCounterFetcher(private val context: Context) : CounterFetcher {
         return fetchMutex.withLock {
             withContext(Dispatchers.Main) {
                 val webView = obtainOrCreateWebView()
+                val pageHost = runCatching { Uri.parse(url).host?.lowercase() }.getOrNull()
+                var rendererGone = false
                 try {
-                    val outcome = withTimeoutOrNull(TOTAL_TIMEOUT_MS) {
-                        executeOnWebView(
+                    val readResult = withTimeoutOrNull(TOTAL_TIMEOUT_MS) {
+                        executeReadOnWebView(
                             webView = webView,
                             url = url,
                             customSelector = customSelector,
-                            previousCount = previousCount,
-                            captureOnIncrease = captureOnIncrease,
+                            pageHost = pageHost,
+                            onRendererGone = { rendererGone = true },
                         )
+                    } ?: FetchCounterResult.Failure("انتهت مهلة تحميل الصفحة والعداد من الموقع")
+
+                    if (readResult !is FetchCounterResult.Success) {
+                        return@withContext readResult to null
                     }
-                    outcome ?: (FetchCounterResult.Failure("انتهت مهلة تحميل الصفحة والعداد من الموقع") to null)
+
+                    val delta = if (previousCount != null && previousCount > 0L) {
+                        readResult.reading.totalCount - previousCount
+                    } else {
+                        0L
+                    }
+                    val shouldRunFullVipSort = captureOnIncrease &&
+                        !rendererGone &&
+                        reusableWebView === webView &&
+                        delta >= MonitorTarget.INCREASE_ALERT_MIN_DELTA.toLong() &&
+                        !RedCounterApp.isAppInForegroundFlow.value
+
+                    val snapshotHtml = if (shouldRunFullVipSort) {
+                        withTimeoutOrNull(VIP_CAPTURE_MAX_WAIT_MS) {
+                            runBackgroundVipBatchCapture(
+                                webView = webView,
+                                pageHost = pageHost,
+                                targetCount = readResult.reading.totalCount,
+                            )
+                        }
+                    } else {
+                        null
+                    }
+
+                    readResult to snapshotHtml
                 } finally {
                     progressListener = null
                     parkWebViewIdle(webView)
@@ -230,7 +302,6 @@ class WebViewCounterFetcher(private val context: Context) : CounterFetcher {
         }
 
         return WebView(context.applicationContext).apply {
-            // Compact mobile viewport dimensions without forcing heavyweight software bitmaps
             measure(
                 View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(640, View.MeasureSpec.EXACTLY),
@@ -295,6 +366,7 @@ class WebViewCounterFetcher(private val context: Context) : CounterFetcher {
     private fun parkWebViewIdle(webView: WebView) {
         if (reusableWebView !== webView) return
         runCatching {
+            webView.removeJavascriptInterface("VipExtractorBridge")
             webView.stopLoading()
             webView.webViewClient = idleWebViewClient
             webView.loadUrl("about:blank")
@@ -309,6 +381,7 @@ class WebViewCounterFetcher(private val context: Context) : CounterFetcher {
             reusableWebView = null
         }
         runCatching {
+            deadView?.removeJavascriptInterface("VipExtractorBridge")
             deadView?.stopLoading()
             deadView?.webViewClient = WebViewClient()
             deadView?.removeAllViews()
@@ -324,15 +397,14 @@ class WebViewCounterFetcher(private val context: Context) : CounterFetcher {
         }
     }
 
-    private suspend fun executeOnWebView(
+    private suspend fun executeReadOnWebView(
         webView: WebView,
         url: String,
         customSelector: String,
-        previousCount: Long?,
-        captureOnIncrease: Boolean,
-    ): Pair<FetchCounterResult, String?> {
-        var rendererGone = false
-        val pageHost = runCatching { Uri.parse(url).host?.lowercase() }.getOrNull()
+        pageHost: String?,
+        onRendererGone: () -> Unit,
+    ): FetchCounterResult {
+        var localRendererGone = false
 
         runCatching { webView.onResume() }
 
@@ -341,15 +413,16 @@ class WebViewCounterFetcher(private val context: Context) : CounterFetcher {
             url = url,
             pageHost = pageHost,
             onRendererGone = { deadView ->
-                rendererGone = true
+                localRendererGone = true
+                onRendererGone()
                 destroyWebViewReference(deadView)
             },
         )
-        if (rendererGone) {
-            return FetchCounterResult.Failure("أعاد محرك المتصفح التشغيل أثناء التحميل، سيتم المحاولة تلقائياً") to null
+        if (localRendererGone) {
+            return FetchCounterResult.Failure("أعاد محرك المتصفح التشغيل أثناء التحميل، سيتم المحاولة تلقائياً")
         }
         if (pageLoadError != null) {
-            return FetchCounterResult.Failure(pageLoadError) to null
+            return FetchCounterResult.Failure(pageLoadError)
         }
 
         val script = VodafoneCounterScript.buildExtractCounterJs(
@@ -359,37 +432,14 @@ class WebViewCounterFetcher(private val context: Context) : CounterFetcher {
         var lastDiagSource = ""
 
         for (attempt in 0 until MAX_POLL_ATTEMPTS) {
-            if (rendererGone || reusableWebView !== webView) {
-                return FetchCounterResult.Failure("أعاد محرك المتصفح التشغيل أثناء الفحص، سيتم المحاولة مجدداً") to null
+            if (localRendererGone || reusableWebView !== webView) {
+                return FetchCounterResult.Failure("أعاد محرك المتصفح التشغيل أثناء الفحص، سيتم المحاولة مجدداً")
             }
             val rawJson = evaluateJs(webView, script)
             if (rawJson != null) {
                 val parsed = parseJsEvaluationResult(rawJson, url, customSelector.isNotBlank())
                 if (parsed is FetchCounterResult.Success) {
-                    val snapshotHtml = if (
-                        captureOnIncrease &&
-                        previousCount != null &&
-                        parsed.reading.totalCount > previousCount
-                    ) {
-                        val rawSnap = evaluateJs(
-                            webView,
-                            """
-                            (function(){
-                              var list = document.querySelectorAll('p');
-                              var out = [];
-                              for (var i = 0; i < list.length; i++) {
-                                var txt = list[i].textContent || '';
-                                if (txt.indexOf('010') !== -1 || txt.indexOf('01') !== -1) {
-                                  out.push(list[i].outerHTML);
-                                }
-                              }
-                              return out.join('\n');
-                            })();
-                            """.trimIndent()
-                        )
-                        rawSnap?.let { unquoteJsString(it) }?.takeIf { it.isNotBlank() }
-                    } else null
-                    return parsed to snapshotHtml
+                    return parsed
                 }
                 if (parsed is FetchCounterResult.Failure && parsed.rawSnippet.isNotBlank()) {
                     lastDiagSource = parsed.rawSnippet
@@ -407,7 +457,106 @@ class WebViewCounterFetcher(private val context: Context) : CounterFetcher {
         } else {
             "لم يظهر عداد الأرقام في الصفحة خلال المهلة، سيتم إعادة المحاولة تلقائياً."
         }
-        return FetchCounterResult.Failure(hint) to null
+        return FetchCounterResult.Failure(hint)
+    }
+
+    private suspend fun runBackgroundVipBatchCapture(
+        webView: WebView,
+        pageHost: String?,
+        targetCount: Long,
+    ): String? = suspendCancellableCoroutine { cont ->
+        if (RedCounterApp.isAppInForegroundFlow.value) {
+            cont.resume(null)
+            return@suspendCancellableCoroutine
+        }
+
+        var completed = false
+        var foregroundWatchJob: Job? = null
+
+        fun finish(result: String?) {
+            if (completed) return
+            completed = true
+            foregroundWatchJob?.cancel()
+            runCatching { webView.removeJavascriptInterface("VipExtractorBridge") }
+            if (cont.isActive) {
+                cont.resume(result)
+            }
+        }
+
+        val bridge = BackgroundVipJsBridge(
+            isTrustedOrigin = {
+                val currentHost = runCatching {
+                    webView.url?.let { Uri.parse(it).host?.lowercase() }
+                }.getOrNull()
+                !pageHost.isNullOrBlank() && currentHost == pageHost
+            },
+            onDone = { html ->
+                Handler(Looper.getMainLooper()).post {
+                    finish(html)
+                }
+            },
+        )
+
+        webView.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(
+                view: WebView?,
+                request: WebResourceRequest?,
+            ): WebResourceResponse? {
+                val reqUri = request?.url
+                if (request?.isForMainFrame == false &&
+                    WebResourceBlocker.shouldBlockForHeadless(reqUri, pageHost)
+                ) {
+                    return WebResourceBlocker.emptyResponse()
+                }
+                return super.shouldInterceptRequest(view, request)
+            }
+
+            override fun onRenderProcessGone(
+                view: WebView?,
+                detail: RenderProcessGoneDetail?,
+            ): Boolean {
+                destroyWebViewReference(view)
+                finish(null)
+                return true
+            }
+        }
+
+        webView.removeJavascriptInterface("VipExtractorBridge")
+        webView.addJavascriptInterface(bridge, "VipExtractorBridge")
+
+        foregroundWatchJob = mainScope.launch {
+            RedCounterApp.isAppInForegroundFlow.first { it }
+            if (!completed) {
+                runCatching {
+                    webView.evaluateJavascript(VipBatchScrollScript.buildStopJs(), null)
+                }
+                delay(250L)
+                finish(null)
+            }
+        }
+
+        cont.invokeOnCancellation {
+            foregroundWatchJob?.cancel()
+            Handler(Looper.getMainLooper()).post {
+                runCatching {
+                    webView.evaluateJavascript(VipBatchScrollScript.buildStopJs(), null)
+                    webView.removeJavascriptInterface("VipExtractorBridge")
+                }
+            }
+        }
+
+        runCatching {
+            webView.evaluateJavascript(
+                VipBatchScrollScript.buildBatch28ScrollJs(
+                    targetCount = targetCount,
+                    liteMode = true,
+                    preScrollDelayMs = 1_500L,
+                ),
+                null,
+            )
+        }.onFailure {
+            finish(null)
+        }
     }
 
     private suspend fun awaitPageLoad(

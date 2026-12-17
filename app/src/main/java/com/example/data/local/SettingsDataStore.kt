@@ -13,7 +13,6 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.example.model.AppThemeMode
 import com.example.model.AppThemePalette
 import com.example.model.ChangeDirection
-import com.example.model.CheckoutAutofillProfile
 import com.example.model.CounterCategory
 import com.example.model.CounterConfig
 import com.example.model.CounterStats
@@ -24,7 +23,6 @@ import com.example.model.MonitorPreset
 import com.example.model.MonitorTarget
 import com.example.model.QuietAlertEvent
 import com.example.util.LocalBackupPayload
-import com.example.util.SecurePrefsCrypto
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import org.json.JSONArray
@@ -57,13 +55,6 @@ class SettingsDataStore(private val context: Context) {
         val FLOATING_OVERLAY_ENABLED = booleanPreferencesKey("floating_overlay_enabled")
         val FLOATING_OVERLAY_CONFIG_JSON = stringPreferencesKey("floating_overlay_config_json")
         val COUNTER_CONFIGS_JSON = stringPreferencesKey("counter_configs_json")
-        val CHECKOUT_PROFILE_JSON = stringPreferencesKey("checkout_profile_json")
-        val CHECKOUT_PROFILES_JSON = stringPreferencesKey("checkout_profiles_json")
-        val ACTIVE_CHECKOUT_PROFILE_ID = stringPreferencesKey("active_checkout_profile_id")
-        val CHECKOUT_PATTERN_HASH = stringPreferencesKey("checkout_pattern_hash")
-        val PATTERN_FAILED_ATTEMPTS = intPreferencesKey("pattern_failed_attempts")
-        val PATTERN_LOCKOUT_UNTIL_MS = longPreferencesKey("pattern_lockout_until_ms")
-        val AUTO_LOCK_CHECKOUT_ON_BG = booleanPreferencesKey("auto_lock_checkout_on_bg")
         val HAS_COMPLETED_ONBOARDING = booleanPreferencesKey("has_completed_onboarding")
         val SOUND_ENABLED = booleanPreferencesKey("sound_enabled")
         val VIBRATION_ENABLED = booleanPreferencesKey("vibration_enabled")
@@ -72,7 +63,6 @@ class SettingsDataStore(private val context: Context) {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val THEME_PALETTE = stringPreferencesKey("theme_palette")
         val AUTO_VIP_SNAPSHOT_ON_DROP = booleanPreferencesKey("auto_vip_snapshot_on_drop")
-        val ALERTS_SNOOZED_UNTIL_MS = longPreferencesKey("alerts_snoozed_until_ms")
         val SHOW_PERSISTENT_NOTIFICATION = booleanPreferencesKey("show_persistent_notification")
         val MONITORING_ENABLED = booleanPreferencesKey("monitoring_enabled")
         val LEGACY_CUSTOM_MIGRATED = booleanPreferencesKey("legacy_custom_migrated")
@@ -126,14 +116,6 @@ class SettingsDataStore(private val context: Context) {
             MonitorPreset.CUSTOM -> "عداد مخصص"
         }
 
-        val checkoutProfiles = readCheckoutProfiles(prefs)
-        val activeCheckoutId = prefs[Keys.ACTIVE_CHECKOUT_PROFILE_ID]
-            ?.takeIf { id -> checkoutProfiles.any { it.id == id } }
-            ?: checkoutProfiles.first().id
-        val activeCheckoutProfile = checkoutProfiles.firstOrNull { it.id == activeCheckoutId }
-            ?: checkoutProfiles.first()
-        val patternEnabled = !prefs[Keys.CHECKOUT_PATTERN_HASH].isNullOrBlank()
-
         return MonitorPreferences(
             monitorPreset = activePreset,
             activeCounterKey = activeKey,
@@ -141,28 +123,21 @@ class SettingsDataStore(private val context: Context) {
             targetUrl = prefs[Keys.TARGET_URL] ?: MonitorTarget.DEFAULT_URL,
             intervalSeconds = prefs[Keys.INTERVAL_SECONDS] ?: 60,
             customCssSelector = prefs[Keys.CUSTOM_CSS_SELECTOR] ?: "",
-            parallelMonitoringEnabled = prefs[Keys.PARALLEL_MONITORING] ?: false,
+            parallelMonitoringEnabled = false,
             parallelRedEnabled = prefs[Keys.PARALLEL_RED_ENABLED] ?: true,
             parallelFlexEnabled = prefs[Keys.PARALLEL_FLEX_ENABLED] ?: true,
-            notifyOnIncrease = prefs[Keys.NOTIFY_ON_INCREASE] ?: true,
-            notifyOnDecrease = prefs[Keys.NOTIFY_ON_DECREASE] ?: false,
+            notifyOnIncrease = true,
+            notifyOnDecrease = false,
             flashDropAlertEnabled = prefs[Keys.FLASH_DROP_ALERT_ENABLED] ?: true,
-            flashDropMinDelta = (prefs[Keys.FLASH_DROP_MIN_DELTA] ?: 15L).coerceAtLeast(1L),
+            flashDropMinDelta = MonitorTarget.INCREASE_ALERT_MIN_DELTA.toLong(),
             quietHoursEnabled = prefs[Keys.QUIET_HOURS_ENABLED] ?: false,
             quietStartMinutes = prefs[Keys.QUIET_START_MINUTES] ?: (23 * 60),
             quietEndMinutes = prefs[Keys.QUIET_END_MINUTES] ?: (8 * 60),
             morningSummaryEnabled = prefs[Keys.MORNING_SUMMARY_ENABLED] ?: true,
             floatingOverlayEnabled = prefs[Keys.FLOATING_OVERLAY_ENABLED] ?: false,
             floatingOverlayConfig = readFloatingOverlayConfig(prefs),
-            checkoutProfile = activeCheckoutProfile,
-            checkoutProfiles = checkoutProfiles,
-            activeCheckoutProfileId = activeCheckoutId,
-            isCheckoutPatternEnabled = patternEnabled,
-            patternFailedAttempts = prefs[Keys.PATTERN_FAILED_ATTEMPTS] ?: 0,
-            patternLockoutUntilMs = prefs[Keys.PATTERN_LOCKOUT_UNTIL_MS] ?: 0L,
-            autoLockCheckoutOnBackground = prefs[Keys.AUTO_LOCK_CHECKOUT_ON_BG] ?: true,
             hasCompletedOnboarding = prefs[Keys.HAS_COMPLETED_ONBOARDING] ?: false,
-            soundEnabled = prefs[Keys.SOUND_ENABLED] ?: true,
+            soundEnabled = true,
             vibrationEnabled = prefs[Keys.VIBRATION_ENABLED] ?: true,
             alertToneUri = prefs[Keys.ALERT_TONE_URI] ?: "",
             alertToneTitle = prefs[Keys.ALERT_TONE_TITLE] ?: "النغمة الافتراضية",
@@ -173,7 +148,6 @@ class SettingsDataStore(private val context: Context) {
                 runCatching { AppThemePalette.valueOf(it) }.getOrNull()
             } ?: AppThemePalette.GEMINI_SAPPHIRE,
             autoVipSnapshotOnDropEnabled = prefs[Keys.AUTO_VIP_SNAPSHOT_ON_DROP] ?: false,
-            alertsSnoozedUntilMs = prefs[Keys.ALERTS_SNOOZED_UNTIL_MS] ?: 0L,
             showPersistentNotification = prefs[Keys.SHOW_PERSISTENT_NOTIFICATION] ?: true,
             isMonitoringEnabled = prefs[Keys.MONITORING_ENABLED] ?: false,
             lastKnownCount = stats.lastKnownCount,
@@ -184,6 +158,7 @@ class SettingsDataStore(private val context: Context) {
             lastExtractionSource = stats.lastExtractionSource,
             lastCheckTimestampMs = stats.lastCheckTimestampMs,
             lastChangedTimestampMs = stats.lastChangedTimestampMs,
+            lastSuddenIncreaseTimestampMs = stats.lastSuddenIncreaseTimestampMs,
             lastErrorMessage = stats.lastErrorMessage,
             totalChecksCount = stats.totalChecksCount,
             increaseAlertsCount = stats.increaseAlertsCount,
@@ -237,6 +212,7 @@ class SettingsDataStore(private val context: Context) {
             lastChangedTimestampMs = prefs[longStatKey(counterKey, "last_changed_ms")]
                 ?: prefs[longStatKey(counterKey, "last_check_ms")]
                 ?: if (isRed) prefs[Keys.LAST_CHECK_MS] else null,
+            lastSuddenIncreaseTimestampMs = prefs[longStatKey(counterKey, "last_sudden_increase_ms")],
             lastAlertTimestampMs = prefs[longStatKey(counterKey, "last_alert_ms")],
             lastErrorMessage = prefs[stringStatKey(counterKey, "last_error")]
                 ?: if (isRed) prefs[Keys.LAST_ERROR] else null,
@@ -436,7 +412,6 @@ class SettingsDataStore(private val context: Context) {
                 showVipButton = obj.optBoolean("showVipButton", true),
                 showRefreshButton = obj.optBoolean("showRefreshButton", true),
                 showMonitorToggleButton = obj.optBoolean("showMonitorToggleButton", false),
-                showTurboCheckoutButton = obj.optBoolean("showTurboCheckoutButton", false),
                 showCloseButton = obj.optBoolean("showCloseButton", true),
                 primaryTapAction = runCatching {
                     FloatingTapAction.valueOf(
@@ -457,201 +432,12 @@ class SettingsDataStore(private val context: Context) {
             put("showVipButton", config.showVipButton)
             put("showRefreshButton", config.showRefreshButton)
             put("showMonitorToggleButton", config.showMonitorToggleButton)
-            put("showTurboCheckoutButton", config.showTurboCheckoutButton)
             put("showCloseButton", config.showCloseButton)
             put("primaryTapAction", config.primaryTapAction.name)
         }.toString()
 
-    fun isCheckoutProfilesDecryptionFailed(prefs: Preferences): Boolean {
-        val rawStored = prefs[Keys.CHECKOUT_PROFILES_JSON].orEmpty()
-        if (rawStored.isNotBlank()) {
-            return SecurePrefsCrypto.decryptDetailed(rawStored) is SecurePrefsCrypto.DecryptResult.Failure
-        }
-        val legacyStored = prefs[Keys.CHECKOUT_PROFILE_JSON].orEmpty()
-        return legacyStored.isNotBlank() &&
-            SecurePrefsCrypto.decryptDetailed(legacyStored) is SecurePrefsCrypto.DecryptResult.Failure
-    }
-
-    fun readCheckoutProfiles(prefs: Preferences): List<CheckoutAutofillProfile> {
-        val rawStored = prefs[Keys.CHECKOUT_PROFILES_JSON].orEmpty()
-        val rawArr = when (val res = SecurePrefsCrypto.decryptDetailed(rawStored)) {
-            is SecurePrefsCrypto.DecryptResult.Success -> res.text
-            is SecurePrefsCrypto.DecryptResult.LegacyPlaintext -> res.text
-            SecurePrefsCrypto.DecryptResult.Empty -> ""
-            SecurePrefsCrypto.DecryptResult.Failure -> return listOf(CheckoutAutofillProfile())
-        }
-        if (rawArr.isNotBlank()) {
-            val parsed = runCatching {
-                val arr = JSONArray(rawArr)
-                buildList {
-                    for (i in 0 until arr.length()) {
-                        val obj = arr.optJSONObject(i) ?: continue
-                        val id = obj.optString("id").trim().ifEmpty { "profile_$i" }
-                        val label = obj.optString("profileLabel").trim().ifEmpty { "ملف ${i + 1}" }
-                        add(
-                            CheckoutAutofillProfile(
-                                id = id,
-                                profileLabel = label,
-                                fullName = obj.optString("fullName"),
-                                nationalId = obj.optString("nationalId"),
-                                phoneNumber = obj.optString("phoneNumber"),
-                                email = obj.optString("email"),
-                                notes = obj.optString("notes"),
-                            )
-                        )
-                    }
-                }
-            }.getOrNull()
-            if (!parsed.isNullOrEmpty()) return parsed
-        }
-        val legacySingle = readCheckoutProfile(prefs)
-        return listOf(legacySingle)
-    }
-
-    fun readCheckoutProfile(prefs: Preferences): CheckoutAutofillProfile {
-        val rawStored = prefs[Keys.CHECKOUT_PROFILE_JSON].orEmpty()
-        val raw = when (val res = SecurePrefsCrypto.decryptDetailed(rawStored)) {
-            is SecurePrefsCrypto.DecryptResult.Success -> res.text
-            is SecurePrefsCrypto.DecryptResult.LegacyPlaintext -> res.text
-            SecurePrefsCrypto.DecryptResult.Empty, SecurePrefsCrypto.DecryptResult.Failure -> ""
-        }
-        if (raw.isBlank()) return CheckoutAutofillProfile()
-        return runCatching {
-            val obj = JSONObject(raw)
-            CheckoutAutofillProfile(
-                id = obj.optString("id").trim().ifEmpty { "default" },
-                profileLabel = obj.optString("profileLabel").trim().ifEmpty { "الملف الرئيسي" },
-                fullName = obj.optString("fullName"),
-                nationalId = obj.optString("nationalId"),
-                phoneNumber = obj.optString("phoneNumber"),
-                email = obj.optString("email"),
-                notes = obj.optString("notes"),
-            )
-        }.getOrDefault(CheckoutAutofillProfile())
-    }
-
-    suspend fun saveCheckoutProfileItem(
-        profile: CheckoutAutofillProfile,
-        selectAsActive: Boolean = true,
-    ) {
-        val cleanProfile = profile.copy(
-            id = profile.id.trim().ifEmpty { "p_${System.currentTimeMillis()}" },
-            profileLabel = profile.profileLabel.trim().ifEmpty {
-                profile.fullName.trim().ifEmpty { "ملف اقتناص" }
-            },
-            fullName = profile.fullName.trim(),
-            nationalId = profile.nationalId.trim(),
-            phoneNumber = profile.phoneNumber.trim(),
-            email = profile.email.trim(),
-            notes = profile.notes.trim(),
-        )
-        context.monitorDataStore.edit { prefs ->
-            if (isCheckoutProfilesDecryptionFailed(prefs)) {
-                throw IllegalStateException("Unable to decrypt existing checkout profiles")
-            }
-            val list = readCheckoutProfiles(prefs).toMutableList()
-            val idx = list.indexOfFirst { it.id == cleanProfile.id }
-            if (idx >= 0) {
-                list[idx] = cleanProfile
-            } else {
-                list.add(cleanProfile)
-            }
-            prefs[Keys.CHECKOUT_PROFILES_JSON] =
-                SecurePrefsCrypto.encrypt(serializeCheckoutProfiles(list))
-            prefs.remove(Keys.CHECKOUT_PROFILE_JSON)
-            if (selectAsActive) {
-                prefs[Keys.ACTIVE_CHECKOUT_PROFILE_ID] = cleanProfile.id
-            }
-        }
-    }
-
-    suspend fun deleteCheckoutProfileItem(profileId: String) {
-        context.monitorDataStore.edit { prefs ->
-            if (isCheckoutProfilesDecryptionFailed(prefs)) {
-                throw IllegalStateException("Unable to decrypt existing checkout profiles")
-            }
-            val current = readCheckoutProfiles(prefs).filterNot { it.id == profileId }
-            val next = current.ifEmpty { listOf(CheckoutAutofillProfile()) }
-            prefs[Keys.CHECKOUT_PROFILES_JSON] =
-                SecurePrefsCrypto.encrypt(serializeCheckoutProfiles(next))
-            prefs.remove(Keys.CHECKOUT_PROFILE_JSON)
-            val activeId = prefs[Keys.ACTIVE_CHECKOUT_PROFILE_ID]
-            if (activeId == profileId || next.none { it.id == activeId }) {
-                prefs[Keys.ACTIVE_CHECKOUT_PROFILE_ID] = next.first().id
-            }
-        }
-    }
-
-    suspend fun setActiveCheckoutProfileId(profileId: String) {
-        context.monitorDataStore.edit { prefs ->
-            val list = readCheckoutProfiles(prefs)
-            if (list.any { it.id == profileId }) {
-                prefs[Keys.ACTIVE_CHECKOUT_PROFILE_ID] = profileId
-            }
-        }
-    }
-
-    fun readCheckoutPatternHash(prefs: Preferences): String =
-        prefs[Keys.CHECKOUT_PATTERN_HASH].orEmpty()
-
-    suspend fun setCheckoutPatternHash(hash: String) {
-        context.monitorDataStore.edit { prefs ->
-            if (hash.isBlank()) {
-                prefs.remove(Keys.CHECKOUT_PATTERN_HASH)
-            } else {
-                prefs[Keys.CHECKOUT_PATTERN_HASH] = hash
-            }
-            prefs[Keys.PATTERN_FAILED_ATTEMPTS] = 0
-            prefs[Keys.PATTERN_LOCKOUT_UNTIL_MS] = 0L
-        }
-    }
-
-    suspend fun recordPatternVerificationAttempt(success: Boolean, nowMs: Long) {
-        context.monitorDataStore.edit { prefs ->
-            if (success) {
-                prefs[Keys.PATTERN_FAILED_ATTEMPTS] = 0
-                prefs[Keys.PATTERN_LOCKOUT_UNTIL_MS] = 0L
-            } else {
-                val curLockout = prefs[Keys.PATTERN_LOCKOUT_UNTIL_MS] ?: 0L
-                if (nowMs < curLockout) {
-                    return@edit
-                }
-                val nextAttempts = (prefs[Keys.PATTERN_FAILED_ATTEMPTS] ?: 0) + 1
-                if (nextAttempts >= 5) {
-                    prefs[Keys.PATTERN_FAILED_ATTEMPTS] = 0
-                    prefs[Keys.PATTERN_LOCKOUT_UNTIL_MS] = nowMs + 30_000L
-                } else {
-                    prefs[Keys.PATTERN_FAILED_ATTEMPTS] = nextAttempts
-                    prefs[Keys.PATTERN_LOCKOUT_UNTIL_MS] = 0L
-                }
-            }
-        }
-    }
-
-    suspend fun setAutoLockCheckoutOnBackground(enabled: Boolean) {
-        context.monitorDataStore.edit { it[Keys.AUTO_LOCK_CHECKOUT_ON_BG] = enabled }
-    }
-
     suspend fun setHasCompletedOnboarding(completed: Boolean) {
         context.monitorDataStore.edit { it[Keys.HAS_COMPLETED_ONBOARDING] = completed }
-    }
-
-    private fun serializeCheckoutProfiles(profiles: List<CheckoutAutofillProfile>): String {
-        val arr = JSONArray()
-        profiles.forEach { p ->
-            arr.put(
-                JSONObject().apply {
-                    put("id", p.id)
-                    put("profileLabel", p.profileLabel)
-                    put("fullName", p.fullName)
-                    put("nationalId", p.nationalId)
-                    put("phoneNumber", p.phoneNumber)
-                    put("email", p.email)
-                    put("notes", p.notes)
-                }
-            )
-        }
-        return arr.toString()
     }
 
     fun readCounterConfigs(prefs: Preferences): Map<String, CounterConfig> {
@@ -736,101 +522,124 @@ class SettingsDataStore(private val context: Context) {
         return obj.toString()
     }
 
-    suspend fun applyRestoredSettings(payload: LocalBackupPayload) {
+    suspend fun applyRestoredSettings(
+        payload: LocalBackupPayload,
+        restoreSettings: Boolean = true,
+        restoreStats: Boolean = true,
+        mergeMode: Boolean = false,
+    ) {
         context.monitorDataStore.edit { prefs ->
-            prefs[Keys.INTERVAL_SECONDS] = payload.intervalSeconds.coerceIn(
-                com.example.util.IntervalDurationHelper.MIN_INTERVAL_SECONDS,
-                com.example.util.IntervalDurationHelper.MAX_INTERVAL_SECONDS,
-            )
-            prefs[Keys.PARALLEL_MONITORING] = payload.parallelMonitoringEnabled
-            prefs[Keys.PARALLEL_RED_ENABLED] = payload.parallelRedEnabled
-            prefs[Keys.PARALLEL_FLEX_ENABLED] = payload.parallelFlexEnabled
-            prefs[Keys.NOTIFY_ON_INCREASE] = payload.notifyOnIncrease
-            prefs[Keys.NOTIFY_ON_DECREASE] = payload.notifyOnDecrease
-            prefs[Keys.FLASH_DROP_ALERT_ENABLED] = payload.flashDropAlertEnabled
-            prefs[Keys.FLASH_DROP_MIN_DELTA] = payload.flashDropMinDelta.coerceAtLeast(1L)
-            prefs[Keys.QUIET_HOURS_ENABLED] = payload.quietHoursEnabled
-            prefs[Keys.QUIET_START_MINUTES] = payload.quietStartMinutes.coerceIn(0, 23 * 60 + 59)
-            prefs[Keys.QUIET_END_MINUTES] = payload.quietEndMinutes.coerceIn(0, 23 * 60 + 59)
-            prefs[Keys.MORNING_SUMMARY_ENABLED] = payload.morningSummaryEnabled
-            prefs[Keys.SOUND_ENABLED] = payload.soundEnabled
-            prefs[Keys.VIBRATION_ENABLED] = payload.vibrationEnabled
-            prefs[Keys.SHOW_PERSISTENT_NOTIFICATION] = payload.showPersistentNotification
-            prefs[Keys.AUTO_LOCK_CHECKOUT_ON_BG] = payload.autoLockCheckoutOnBackground
-            prefs[Keys.THEME_MODE] = payload.themeMode.name
-            prefs[Keys.THEME_PALETTE] = payload.themePalette.name
-            prefs[Keys.AUTO_VIP_SNAPSHOT_ON_DROP] = payload.autoVipSnapshotOnDropEnabled
-            prefs[Keys.FLOATING_OVERLAY_CONFIG_JSON] =
-                serializeFloatingOverlayConfig(payload.floatingOverlayConfig)
+            if (restoreSettings) {
+                prefs[Keys.INTERVAL_SECONDS] = payload.intervalSeconds.coerceIn(
+                    com.example.util.IntervalDurationHelper.MIN_INTERVAL_SECONDS,
+                    com.example.util.IntervalDurationHelper.MAX_INTERVAL_SECONDS,
+                )
+                prefs[Keys.PARALLEL_MONITORING] = false
+                prefs[Keys.PARALLEL_RED_ENABLED] = payload.parallelRedEnabled
+                prefs[Keys.PARALLEL_FLEX_ENABLED] = payload.parallelFlexEnabled
+                prefs[Keys.NOTIFY_ON_INCREASE] = true
+                prefs[Keys.NOTIFY_ON_DECREASE] = false
+                prefs[Keys.FLASH_DROP_ALERT_ENABLED] = payload.flashDropAlertEnabled
+                prefs[Keys.FLASH_DROP_MIN_DELTA] = MonitorTarget.INCREASE_ALERT_MIN_DELTA.toLong()
+                prefs[Keys.QUIET_HOURS_ENABLED] = payload.quietHoursEnabled
+                prefs[Keys.QUIET_START_MINUTES] = payload.quietStartMinutes.coerceIn(0, 23 * 60 + 59)
+                prefs[Keys.QUIET_END_MINUTES] = payload.quietEndMinutes.coerceIn(0, 23 * 60 + 59)
+                prefs[Keys.MORNING_SUMMARY_ENABLED] = payload.morningSummaryEnabled
+                prefs[Keys.SOUND_ENABLED] = true
+                prefs[Keys.VIBRATION_ENABLED] = payload.vibrationEnabled
+                prefs[Keys.SHOW_PERSISTENT_NOTIFICATION] = payload.showPersistentNotification
+                prefs[Keys.THEME_MODE] = payload.themeMode.name
+                prefs[Keys.THEME_PALETTE] = payload.themePalette.name
+                prefs[Keys.AUTO_VIP_SNAPSHOT_ON_DROP] = payload.autoVipSnapshotOnDropEnabled
+                prefs[Keys.FLOATING_OVERLAY_CONFIG_JSON] =
+                    serializeFloatingOverlayConfig(payload.floatingOverlayConfig)
 
-            if (payload.isFullBackup) {
-                prefs[Keys.MONITOR_PRESET] = payload.monitorPreset.name
-                prefs[Keys.ACTIVE_COUNTER_KEY] = payload.activeCounterKey
-                prefs[Keys.TARGET_URL] = payload.targetUrl
-                prefs[Keys.CUSTOM_CSS_SELECTOR] = payload.customCssSelector
-                prefs[Keys.MONITORING_ENABLED] = payload.isMonitoringEnabled
-                prefs[Keys.ALERT_TONE_URI] = payload.alertToneUri
-                prefs[Keys.ALERT_TONE_TITLE] = payload.alertToneTitle
-                prefs[Keys.ALERTS_SNOOZED_UNTIL_MS] = payload.alertsSnoozedUntilMs
-                prefs[Keys.HAS_COMPLETED_ONBOARDING] = payload.hasCompletedOnboarding
-                prefs[Keys.FLOATING_OVERLAY_ENABLED] = payload.floatingOverlayEnabled
-                prefs[Keys.LEGACY_CUSTOM_MIGRATED] = true
+                if (payload.isFullBackup) {
+                    prefs[Keys.MONITOR_PRESET] = payload.monitorPreset.name
+                    prefs[Keys.ACTIVE_COUNTER_KEY] = payload.activeCounterKey
+                    prefs[Keys.TARGET_URL] = payload.targetUrl
+                    prefs[Keys.CUSTOM_CSS_SELECTOR] = payload.customCssSelector
+                    prefs[Keys.MONITORING_ENABLED] = payload.isMonitoringEnabled
+                    prefs[Keys.ALERT_TONE_URI] = payload.alertToneUri
+                    prefs[Keys.ALERT_TONE_TITLE] = payload.alertToneTitle
+                    prefs[Keys.HAS_COMPLETED_ONBOARDING] = payload.hasCompletedOnboarding
+                    prefs[Keys.FLOATING_OVERLAY_ENABLED] = payload.floatingOverlayEnabled
+                    prefs[Keys.LEGACY_CUSTOM_MIGRATED] = true
 
-                if (payload.quietPendingEvents.isEmpty()) {
-                    prefs.remove(Keys.QUIET_PENDING_EVENTS_JSON)
-                } else {
-                    prefs[Keys.QUIET_PENDING_EVENTS_JSON] =
-                        serializeQuietEvents(payload.quietPendingEvents)
-                }
-                if (payload.lastMorningSummaryDateKey.isBlank()) {
-                    prefs.remove(Keys.LAST_MORNING_SUMMARY_DATE)
-                } else {
-                    prefs[Keys.LAST_MORNING_SUMMARY_DATE] = payload.lastMorningSummaryDateKey
-                }
-
-                if (payload.counterConfigs.isEmpty()) {
-                    prefs.remove(Keys.COUNTER_CONFIGS_JSON)
-                } else {
-                    prefs[Keys.COUNTER_CONFIGS_JSON] = serializeCounterConfigs(payload.counterConfigs)
-                }
-
-                clearAllCounterStats(prefs)
-                payload.counterStats.forEach { (counterKey, stats) ->
-                    writeCounterStats(prefs, counterKey, stats)
-                }
-
-                payload.checkoutProfiles?.let { profiles ->
-                    val safeList = profiles.ifEmpty { listOf(CheckoutAutofillProfile()) }
-                    prefs[Keys.CHECKOUT_PROFILES_JSON] =
-                        SecurePrefsCrypto.encrypt(serializeCheckoutProfiles(safeList))
-                    prefs.remove(Keys.CHECKOUT_PROFILE_JSON)
-                    val activeId = payload.activeCheckoutProfileId
-                        ?.takeIf { id -> safeList.any { it.id == id } }
-                        ?: safeList.first().id
-                    prefs[Keys.ACTIVE_CHECKOUT_PROFILE_ID] = activeId
-                }
-
-                payload.checkoutPatternHash?.let { hash ->
-                    if (hash.isBlank()) {
-                        prefs.remove(Keys.CHECKOUT_PATTERN_HASH)
+                    if (mergeMode) {
+                        if (payload.counterConfigs.isNotEmpty()) {
+                            val mergedConfigs = readCounterConfigs(prefs).toMutableMap()
+                            payload.counterConfigs.forEach { (k, cfg) ->
+                                mergedConfigs.putIfAbsent(k, cfg)
+                            }
+                            prefs[Keys.COUNTER_CONFIGS_JSON] = serializeCounterConfigs(mergedConfigs)
+                        }
                     } else {
-                        prefs[Keys.CHECKOUT_PATTERN_HASH] = hash
+                        if (payload.counterConfigs.isEmpty()) {
+                            prefs.remove(Keys.COUNTER_CONFIGS_JSON)
+                        } else {
+                            prefs[Keys.COUNTER_CONFIGS_JSON] = serializeCounterConfigs(payload.counterConfigs)
+                        }
                     }
-                    prefs[Keys.PATTERN_FAILED_ATTEMPTS] = 0
-                    prefs[Keys.PATTERN_LOCKOUT_UNTIL_MS] = 0L
+                } else {
+                    if (payload.counterConfigs.isNotEmpty()) {
+                        val mergedConfigs = readCounterConfigs(prefs).toMutableMap()
+                        mergedConfigs.putAll(payload.counterConfigs)
+                        prefs[Keys.COUNTER_CONFIGS_JSON] = serializeCounterConfigs(mergedConfigs)
+                    }
                 }
-            } else {
-                if (payload.counterConfigs.isNotEmpty()) {
-                    val mergedConfigs = readCounterConfigs(prefs).toMutableMap()
-                    mergedConfigs.putAll(payload.counterConfigs)
-                    prefs[Keys.COUNTER_CONFIGS_JSON] = serializeCounterConfigs(mergedConfigs)
+            }
+
+            if (restoreStats && payload.isFullBackup) {
+                if (mergeMode) {
+                    val existingQuiet = parseQuietEvents(prefs[Keys.QUIET_PENDING_EVENTS_JSON].orEmpty())
+                    val mergedQuiet = (existingQuiet + payload.quietPendingEvents)
+                        .distinctBy { "${it.counterKey}|${it.timestampMs}" }
+                        .sortedBy { it.timestampMs }
+                        .takeLast(40)
+                    if (mergedQuiet.isEmpty()) {
+                        prefs.remove(Keys.QUIET_PENDING_EVENTS_JSON)
+                    } else {
+                        prefs[Keys.QUIET_PENDING_EVENTS_JSON] = serializeQuietEvents(mergedQuiet)
+                    }
+                    if (prefs[Keys.LAST_MORNING_SUMMARY_DATE].isNullOrBlank() &&
+                        payload.lastMorningSummaryDateKey.isNotBlank()
+                    ) {
+                        prefs[Keys.LAST_MORNING_SUMMARY_DATE] = payload.lastMorningSummaryDateKey
+                    }
+                    payload.counterStats.forEach { (counterKey, incomingStats) ->
+                        val existing = readCounterStats(prefs, counterKey)
+                        val existingHasData = existing.lastKnownCount != null ||
+                            existing.totalChecksCount > 0 ||
+                            existing.lastCheckTimestampMs != null
+                        if (!existingHasData) {
+                            writeCounterStats(prefs, counterKey, incomingStats)
+                        }
+                    }
+                } else {
+                    if (payload.quietPendingEvents.isEmpty()) {
+                        prefs.remove(Keys.QUIET_PENDING_EVENTS_JSON)
+                    } else {
+                        prefs[Keys.QUIET_PENDING_EVENTS_JSON] =
+                            serializeQuietEvents(payload.quietPendingEvents)
+                    }
+                    if (payload.lastMorningSummaryDateKey.isBlank()) {
+                        prefs.remove(Keys.LAST_MORNING_SUMMARY_DATE)
+                    } else {
+                        prefs[Keys.LAST_MORNING_SUMMARY_DATE] = payload.lastMorningSummaryDateKey
+                    }
+
+                    clearAllCounterStats(prefs)
+                    payload.counterStats.forEach { (counterKey, stats) ->
+                        writeCounterStats(prefs, counterKey, stats)
+                    }
                 }
             }
         }
     }
 
     suspend fun setSoundEnabled(enabled: Boolean) {
-        context.monitorDataStore.edit { it[Keys.SOUND_ENABLED] = enabled }
+        context.monitorDataStore.edit { it[Keys.SOUND_ENABLED] = true }
     }
 
     suspend fun setVibrationEnabled(enabled: Boolean) {
@@ -861,10 +670,6 @@ class SettingsDataStore(private val context: Context) {
 
     suspend fun setAutoVipSnapshotOnDropEnabled(enabled: Boolean) {
         context.monitorDataStore.edit { it[Keys.AUTO_VIP_SNAPSHOT_ON_DROP] = enabled }
-    }
-
-    suspend fun setAlertsSnoozedUntilMs(untilMs: Long) {
-        context.monitorDataStore.edit { it[Keys.ALERTS_SNOOZED_UNTIL_MS] = untilMs }
     }
 
     suspend fun setShowPersistentNotification(enabled: Boolean) {
@@ -922,6 +727,12 @@ class SettingsDataStore(private val context: Context) {
                 prefs[longStatKey(counterKey, "last_changed_ms")] == null
             ) {
                 prefs[longStatKey(counterKey, "last_changed_ms")] = timestampMs
+            }
+            if (direction == ChangeDirection.INCREASED &&
+                validPrev != null &&
+                (newCount - validPrev) >= MonitorTarget.INCREASE_ALERT_MIN_DELTA.toLong()
+            ) {
+                prefs[longStatKey(counterKey, "last_sudden_increase_ms")] = timestampMs
             }
             prefs.remove(stringStatKey(counterKey, "last_error"))
             prefs[totalKey] = prevTotal + 1
@@ -990,6 +801,7 @@ class SettingsDataStore(private val context: Context) {
         prefs[stringStatKey(counterKey, "last_source")] = stats.lastExtractionSource
         stats.lastCheckTimestampMs?.let { prefs[longStatKey(counterKey, "last_check_ms")] = it }
         stats.lastChangedTimestampMs?.let { prefs[longStatKey(counterKey, "last_changed_ms")] = it }
+        stats.lastSuddenIncreaseTimestampMs?.let { prefs[longStatKey(counterKey, "last_sudden_increase_ms")] = it }
         stats.lastAlertTimestampMs?.let { prefs[longStatKey(counterKey, "last_alert_ms")] = it }
         stats.lastErrorMessage?.let { prefs[stringStatKey(counterKey, "last_error")] = it }
         prefs[intStatKey(counterKey, "total_checks")] = stats.totalChecksCount
@@ -1014,6 +826,7 @@ class SettingsDataStore(private val context: Context) {
         prefs.remove(stringStatKey(counterKey, "last_source"))
         prefs.remove(longStatKey(counterKey, "last_check_ms"))
         prefs.remove(longStatKey(counterKey, "last_changed_ms"))
+        prefs.remove(longStatKey(counterKey, "last_sudden_increase_ms"))
         prefs.remove(longStatKey(counterKey, "last_alert_ms"))
         prefs.remove(stringStatKey(counterKey, "last_error"))
         prefs.remove(intStatKey(counterKey, "total_checks"))
@@ -1054,6 +867,7 @@ class SettingsDataStore(private val context: Context) {
             "_last_source",
             "_last_check_ms",
             "_last_changed_ms",
+            "_last_sudden_increase_ms",
             "_last_alert_ms",
             "_last_error",
             "_total_checks",

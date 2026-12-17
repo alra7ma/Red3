@@ -86,7 +86,6 @@ fun VipNumbersOverlay(
     autoStartOnOpen: Boolean,
     launchNonce: Long,
     expectedTargetCount: Long? = null,
-    onReserveNumber: (String) -> Unit = {},
     onClose: () -> Unit,
     vipViewModel: VipNumbersViewModel = viewModel(),
 ) {
@@ -288,7 +287,6 @@ fun VipNumbersOverlay(
             isStarred = target.number in starredNumbers,
             onToggleStar = toggleStar,
             onDismiss = { inspectedNumber = null },
-            onReserveNumber = onReserveNumber,
             onCopied = { msg ->
                 coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
             },
@@ -480,7 +478,6 @@ fun VipNumbersOverlay(
                                     starredNumbers = starredNumbers,
                                     onInspectNumber = { inspectedNumber = it },
                                     onToggleStar = toggleStar,
-                                    onReserveNumber = onReserveNumber,
                                     onCopied = { msg ->
                                         coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
                                     },
@@ -498,7 +495,6 @@ fun VipNumbersOverlay(
                                             snackbarHostState.showSnackbar("تم حذف $number من الخزنة")
                                         }
                                     },
-                                    onReserveNumber = onReserveNumber,
                                     onCopied = { msg ->
                                         coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
                                     },
@@ -507,7 +503,6 @@ fun VipNumbersOverlay(
                                 VipTab.STATS -> StatsTabScreen(
                                     analysisResult = uiState.analysisResult,
                                     onOpenSourceAudit = { showSourceAuditSheet = true },
-                                    onReserveNumber = onReserveNumber,
                                     onCopiedReport = { msg ->
                                         coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
                                     },

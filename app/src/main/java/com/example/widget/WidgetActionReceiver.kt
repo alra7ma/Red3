@@ -55,11 +55,11 @@ class WidgetActionReceiver : BroadcastReceiver() {
                                     val postPrefs = repo.preferencesFlow.first()
                                     if (postPrefs.isMonitoringEnabled) {
                                         if (postPrefs.showPersistentNotification) {
-                                            app.container.notificationHelper.updateServiceStatusNotification(
-                                                currentCount = postPrefs.lastKnownCount,
-                                                lastCheckMs = postPrefs.lastCheckTimestampMs,
-                                                intervalSeconds = postPrefs.intervalSeconds,
-                                                isCheckingNow = false,
+                                            val counters = repo.getCountersSnapshot()
+                                            app.container.notificationHelper.updatePerCounterStatusNotifications(
+                                                counters = counters,
+                                                globalIntervalSeconds = postPrefs.intervalSeconds,
+                                                isPausedNoInternet = false,
                                             )
                                         } else {
                                             app.container.notificationHelper.cancelServiceStatusNotification()

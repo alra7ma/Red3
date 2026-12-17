@@ -7,7 +7,6 @@ import android.content.Context
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,7 +25,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Card
@@ -42,7 +40,6 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -51,7 +48,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -83,7 +79,6 @@ private enum class FamilyStepFilter(val label: String) {
 fun StatsTabScreen(
     analysisResult: VipAnalysisResult?,
     onOpenSourceAudit: () -> Unit,
-    onReserveNumber: (String) -> Unit = {},
     onCopiedReport: (String) -> Unit,
 ) {
     if (analysisResult == null) {
@@ -402,10 +397,6 @@ fun StatsTabScreen(
                                 Group4Card(
                                     title = "سلسلة +١ (طول ${chain.length})",
                                     numbers = chain.numbers,
-                                    onReserve = { num ->
-                                        copyPlainText(num)
-                                        onReserveNumber(num)
-                                    },
                                     onCopy = { num ->
                                         copyPlainText(num)
                                         onCopiedReport("تم نسخ $num")
@@ -436,10 +427,6 @@ fun StatsTabScreen(
                                 Group4Card(
                                     title = "زوج +١",
                                     numbers = listOf(pair.first, pair.second),
-                                    onReserve = { num ->
-                                        copyPlainText(num)
-                                        onReserveNumber(num)
-                                    },
                                     onCopy = { num ->
                                         copyPlainText(num)
                                         onCopiedReport("تم نسخ $num")
@@ -474,10 +461,6 @@ fun StatsTabScreen(
                                 Group4Card(
                                     title = "قفز +١٠ (طول ${seq.length})",
                                     numbers = seq.numbers,
-                                    onReserve = { num ->
-                                        copyPlainText(num)
-                                        onReserveNumber(num)
-                                    },
                                     onCopy = { num ->
                                         copyPlainText(num)
                                         onCopiedReport("تم نسخ $num")
@@ -512,10 +495,6 @@ fun StatsTabScreen(
                                 Group4Card(
                                     title = "عائلة +١٠٠ (${seq.length} أرقام)",
                                     numbers = seq.numbers,
-                                    onReserve = { num ->
-                                        copyPlainText(num)
-                                        onReserveNumber(num)
-                                    },
                                     onCopy = { num ->
                                         copyPlainText(num)
                                         onCopiedReport("تم نسخ $num")
@@ -550,10 +529,6 @@ fun StatsTabScreen(
                                 Group4Card(
                                     title = "عائلة +١٠٠٠ (${seq.length} أرقام)",
                                     numbers = seq.numbers,
-                                    onReserve = { num ->
-                                        copyPlainText(num)
-                                        onReserveNumber(num)
-                                    },
                                     onCopy = { num ->
                                         copyPlainText(num)
                                         onCopiedReport("تم نسخ $num")
@@ -611,7 +586,6 @@ private fun StatsKpiPill(
 private fun Group4Card(
     title: String,
     numbers: List<String>,
-    onReserve: (String) -> Unit,
     onCopy: (String) -> Unit,
 ) {
     Surface(
@@ -642,38 +616,14 @@ private fun Group4Card(
                             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
                         ) {
-                            Row(
-                                modifier = Modifier.padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Text(
-                                    text = num,
-                                    style = MaterialTheme.typography.labelLarge.copy(
-                                        fontFamily = JetBrainsMonoFamily,
-                                        fontWeight = FontWeight.Bold,
-                                    ),
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .clip(CircleShape)
-                                        .clickable { onReserve(num) },
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Box(
-                                        modifier = Modifier.size(34.dp),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Icon(
-                                            imageVector = AppIcons.Filled.Bolt,
-                                            contentDescription = "حجز سريع $num",
-                                            tint = VipColors.GeminiSapphire,
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                    }
-                                }
-                            }
+                            Text(
+                                text = num,
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontFamily = JetBrainsMonoFamily,
+                                    fontWeight = FontWeight.Bold,
+                                ),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            )
                         }
                     }
                 }

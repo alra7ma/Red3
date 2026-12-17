@@ -149,7 +149,7 @@
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:text="العدد الإجمالي في العداد"
+                android:text="القراءة الحالية"
                 android:textColor="#A9B0C2"
                 android:textSize="10.5sp" />
 

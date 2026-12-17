@@ -3,7 +3,6 @@ package com.example.util
 import com.example.model.AppThemeMode
 import com.example.model.AppThemePalette
 import com.example.model.ChangeDirection
-import com.example.model.CheckoutAutofillProfile
 import com.example.model.CounterCategory
 import com.example.model.CounterConfig
 import com.example.model.CounterStats
@@ -55,8 +54,23 @@ data class BackupSummary(
     val statsCountersCount: Int,
     val vipVaultCount: Int,
     val vipArchivedRunsCount: Int,
-    val checkoutProfilesCount: Int,
 )
+
+enum class BackupImportMode {
+    MERGE,
+    REPLACE,
+}
+
+data class BackupImportSelection(
+    val includeSettings: Boolean = true,
+    val includeCustomCounters: Boolean = true,
+    val includeSnapshotsAndStats: Boolean = true,
+    val includeVipData: Boolean = true,
+    val mode: BackupImportMode = BackupImportMode.REPLACE,
+) {
+    val hasAnySelected: Boolean
+        get() = includeSettings || includeCustomCounters || includeSnapshotsAndStats || includeVipData
+}
 
 data class LocalBackupPayload(
     val activeCounterKey: String,
@@ -67,7 +81,7 @@ data class LocalBackupPayload(
     val notifyOnIncrease: Boolean,
     val notifyOnDecrease: Boolean,
     val flashDropAlertEnabled: Boolean = true,
-    val flashDropMinDelta: Long = 15L,
+    val flashDropMinDelta: Long = 10L,
     val quietHoursEnabled: Boolean,
     val quietStartMinutes: Int,
     val quietEndMinutes: Int,
@@ -75,7 +89,6 @@ data class LocalBackupPayload(
     val soundEnabled: Boolean,
     val vibrationEnabled: Boolean,
     val showPersistentNotification: Boolean,
-    val autoLockCheckoutOnBackground: Boolean = true,
     val themeMode: AppThemeMode,
     val themePalette: AppThemePalette = AppThemePalette.GEMINI_SAPPHIRE,
     val autoVipSnapshotOnDropEnabled: Boolean = false,
@@ -90,16 +103,12 @@ data class LocalBackupPayload(
     val isMonitoringEnabled: Boolean = false,
     val alertToneUri: String = "",
     val alertToneTitle: String = "النغمة الافتراضية",
-    val alertsSnoozedUntilMs: Long = 0L,
     val hasCompletedOnboarding: Boolean = true,
     val floatingOverlayEnabled: Boolean = false,
     val quietPendingEvents: List<QuietAlertEvent> = emptyList(),
     val lastMorningSummaryDateKey: String = "",
     val counterStats: Map<String, CounterStats> = emptyMap(),
     val snapshots: List<BackupSnapshot> = emptyList(),
-    val checkoutProfiles: List<CheckoutAutofillProfile>? = null,
-    val activeCheckoutProfileId: String? = null,
-    val checkoutPatternHash: String? = null,
     val vipVaultEntries: List<VipVaultEntry>? = null,
     val vipArchivedRuns: List<VipArchivedRun>? = null,
     val vipSpecPreferences: BackupVipSpecPreferences? = null,
@@ -115,7 +124,6 @@ data class LocalBackupPayload(
         },
         vipVaultCount = vipVaultEntries?.size ?: 0,
         vipArchivedRunsCount = vipArchivedRuns?.size ?: 0,
-        checkoutProfilesCount = checkoutProfiles?.count { it.hasAnyField } ?: 0,
     )
 }
 
@@ -131,9 +139,6 @@ object LocalBackupHelper {
         snapshots: List<BackupSnapshot> = emptyList(),
         quietPendingEvents: List<QuietAlertEvent> = emptyList(),
         lastMorningSummaryDateKey: String = "",
-        checkoutProfiles: List<CheckoutAutofillProfile>? = null,
-        activeCheckoutProfileId: String? = null,
-        checkoutPatternHash: String? = null,
         vipVaultEntries: List<VipVaultEntry>? = null,
         vipArchivedRuns: List<VipArchivedRun>? = null,
         vipSpecPreferences: BackupVipSpecPreferences? = null,
@@ -146,26 +151,24 @@ object LocalBackupHelper {
             put("targetUrl", prefs.targetUrl)
             put("customCssSelector", prefs.customCssSelector)
             put("intervalSeconds", prefs.intervalSeconds)
-            put("parallelMonitoringEnabled", prefs.parallelMonitoringEnabled)
+            put("parallelMonitoringEnabled", false)
             put("parallelRedEnabled", prefs.parallelRedEnabled)
             put("parallelFlexEnabled", prefs.parallelFlexEnabled)
             put("isMonitoringEnabled", prefs.isMonitoringEnabled)
-            put("notifyOnIncrease", prefs.notifyOnIncrease)
-            put("notifyOnDecrease", prefs.notifyOnDecrease)
+            put("notifyOnIncrease", true)
+            put("notifyOnDecrease", false)
             put("flashDropAlertEnabled", prefs.flashDropAlertEnabled)
-            put("flashDropMinDelta", prefs.flashDropMinDelta)
+            put("flashDropMinDelta", MonitorTarget.INCREASE_ALERT_MIN_DELTA.toLong())
             put("quietHoursEnabled", prefs.quietHoursEnabled)
             put("quietStartMinutes", prefs.quietStartMinutes)
             put("quietEndMinutes", prefs.quietEndMinutes)
             put("morningSummaryEnabled", prefs.morningSummaryEnabled)
             put("lastMorningSummaryDateKey", lastMorningSummaryDateKey)
-            put("soundEnabled", prefs.soundEnabled)
+            put("soundEnabled", true)
             put("vibrationEnabled", prefs.vibrationEnabled)
             put("alertToneUri", prefs.alertToneUri)
             put("alertToneTitle", prefs.alertToneTitle)
-            put("alertsSnoozedUntilMs", prefs.alertsSnoozedUntilMs)
             put("showPersistentNotification", prefs.showPersistentNotification)
-            put("autoLockCheckoutOnBackground", prefs.autoLockCheckoutOnBackground)
             put("hasCompletedOnboarding", prefs.hasCompletedOnboarding)
             put("themeMode", prefs.themeMode.name)
             put("themePalette", prefs.themePalette.name)
@@ -181,7 +184,6 @@ object LocalBackupHelper {
                 put("showVipButton", fc.showVipButton)
                 put("showRefreshButton", fc.showRefreshButton)
                 put("showMonitorToggleButton", fc.showMonitorToggleButton)
-                put("showTurboCheckoutButton", fc.showTurboCheckoutButton)
                 put("showCloseButton", fc.showCloseButton)
                 put("primaryTapAction", fc.primaryTapAction.name)
             })
@@ -259,6 +261,7 @@ object LocalBackupHelper {
                             put("lastExtractionSource", s.lastExtractionSource)
                             if (s.lastCheckTimestampMs != null) put("lastCheckTimestampMs", s.lastCheckTimestampMs)
                             if (s.lastChangedTimestampMs != null) put("lastChangedTimestampMs", s.lastChangedTimestampMs)
+                            if (s.lastSuddenIncreaseTimestampMs != null) put("lastSuddenIncreaseTimestampMs", s.lastSuddenIncreaseTimestampMs)
                             if (s.lastAlertTimestampMs != null) put("lastAlertTimestampMs", s.lastAlertTimestampMs)
                             if (s.lastErrorMessage != null) put("lastErrorMessage", s.lastErrorMessage)
                             put("totalChecksCount", s.totalChecksCount)
@@ -291,29 +294,6 @@ object LocalBackupHelper {
             }
             put("snapshots", snapshotsArr)
 
-            if (checkoutProfiles != null) {
-                val profilesArr = JSONArray()
-                checkoutProfiles.forEach { p ->
-                    profilesArr.put(
-                        JSONObject().apply {
-                            put("id", p.id)
-                            put("profileLabel", p.profileLabel)
-                            put("fullName", p.fullName)
-                            put("nationalId", p.nationalId)
-                            put("phoneNumber", p.phoneNumber)
-                            put("email", p.email)
-                            put("notes", p.notes)
-                        }
-                    )
-                }
-                put("checkoutProfiles", profilesArr)
-            }
-            if (activeCheckoutProfileId != null) {
-                put("activeCheckoutProfileId", activeCheckoutProfileId)
-            }
-            if (checkoutPatternHash != null) {
-                put("checkoutPatternHash", checkoutPatternHash)
-            }
             if (vipVaultEntries != null) {
                 put("vipVaultEntries", JSONArray(VipVaultSerializer.serialize(vipVaultEntries)))
             }
@@ -418,6 +398,7 @@ object LocalBackupHelper {
                         lastExtractionSource = s.optString("lastExtractionSource", ""),
                         lastCheckTimestampMs = optNullableLong(s, "lastCheckTimestampMs"),
                         lastChangedTimestampMs = optNullableLong(s, "lastChangedTimestampMs"),
+                        lastSuddenIncreaseTimestampMs = optNullableLong(s, "lastSuddenIncreaseTimestampMs"),
                         lastAlertTimestampMs = optNullableLong(s, "lastAlertTimestampMs"),
                         lastErrorMessage = if (s.has("lastErrorMessage") && !s.isNull("lastErrorMessage")) {
                             s.optString("lastErrorMessage").takeIf { it.isNotEmpty() }
@@ -509,36 +490,6 @@ object LocalBackupHelper {
                 emptyList()
             }
 
-            val checkoutProfiles = if (root.has("checkoutProfiles") && !root.isNull("checkoutProfiles")) {
-                val arr = root.optJSONArray("checkoutProfiles") ?: JSONArray()
-                buildList<CheckoutAutofillProfile> {
-                    for (i in 0 until arr.length()) {
-                        val obj = arr.optJSONObject(i) ?: continue
-                        val id = obj.optString("id").trim().ifEmpty { "profile_$i" }
-                        val label = obj.optString("profileLabel").trim().ifEmpty { "ملف ${i + 1}" }
-                        add(
-                            CheckoutAutofillProfile(
-                                id = id,
-                                profileLabel = label,
-                                fullName = obj.optString("fullName"),
-                                nationalId = obj.optString("nationalId"),
-                                phoneNumber = obj.optString("phoneNumber"),
-                                email = obj.optString("email"),
-                                notes = obj.optString("notes"),
-                            )
-                        )
-                    }
-                }
-            } else null
-
-            val activeCheckoutProfileId = if (root.has("activeCheckoutProfileId") && !root.isNull("activeCheckoutProfileId")) {
-                root.optString("activeCheckoutProfileId").takeIf { it.isNotBlank() }
-            } else null
-
-            val checkoutPatternHash = if (root.has("checkoutPatternHash") && !root.isNull("checkoutPatternHash")) {
-                root.optString("checkoutPatternHash")
-            } else null
-
             val vipVaultEntries = if (root.has("vipVaultEntries") && !root.isNull("vipVaultEntries")) {
                 val arr = root.optJSONArray("vipVaultEntries")
                 if (arr != null) VipVaultSerializer.parse(arr.toString()) else emptyList()
@@ -589,7 +540,6 @@ object LocalBackupHelper {
                     showVipButton = f.optBoolean("showVipButton", true),
                     showRefreshButton = f.optBoolean("showRefreshButton", true),
                     showMonitorToggleButton = f.optBoolean("showMonitorToggleButton", false),
-                    showTurboCheckoutButton = f.optBoolean("showTurboCheckoutButton", false),
                     showCloseButton = f.optBoolean("showCloseButton", true),
                     primaryTapAction = runCatching {
                         FloatingTapAction.valueOf(f.optString("primaryTapAction", FloatingTapAction.OPEN_APP.name))
@@ -603,21 +553,20 @@ object LocalBackupHelper {
                     IntervalDurationHelper.MIN_INTERVAL_SECONDS,
                     IntervalDurationHelper.MAX_INTERVAL_SECONDS,
                 ),
-                parallelMonitoringEnabled = root.optBoolean("parallelMonitoringEnabled", false),
+                parallelMonitoringEnabled = false,
                 parallelRedEnabled = root.optBoolean("parallelRedEnabled", true),
                 parallelFlexEnabled = root.optBoolean("parallelFlexEnabled", true),
-                notifyOnIncrease = root.optBoolean("notifyOnIncrease", true),
-                notifyOnDecrease = root.optBoolean("notifyOnDecrease", false),
+                notifyOnIncrease = true,
+                notifyOnDecrease = false,
                 flashDropAlertEnabled = root.optBoolean("flashDropAlertEnabled", true),
-                flashDropMinDelta = root.optLong("flashDropMinDelta", 15L).coerceAtLeast(1L),
+                flashDropMinDelta = MonitorTarget.INCREASE_ALERT_MIN_DELTA.toLong(),
                 quietHoursEnabled = root.optBoolean("quietHoursEnabled", false),
                 quietStartMinutes = root.optInt("quietStartMinutes", 23 * 60).coerceIn(0, 23 * 60 + 59),
                 quietEndMinutes = root.optInt("quietEndMinutes", 8 * 60).coerceIn(0, 23 * 60 + 59),
                 morningSummaryEnabled = root.optBoolean("morningSummaryEnabled", true),
-                soundEnabled = root.optBoolean("soundEnabled", true),
+                soundEnabled = true,
                 vibrationEnabled = root.optBoolean("vibrationEnabled", true),
                 showPersistentNotification = root.optBoolean("showPersistentNotification", true),
-                autoLockCheckoutOnBackground = root.optBoolean("autoLockCheckoutOnBackground", true),
                 themeMode = theme,
                 themePalette = palette,
                 autoVipSnapshotOnDropEnabled = root.optBoolean("autoVipSnapshotOnDropEnabled", false),
@@ -634,16 +583,12 @@ object LocalBackupHelper {
                 alertToneUri = root.optString("alertToneUri", ""),
                 alertToneTitle = root.optString("alertToneTitle", "النغمة الافتراضية")
                     .ifBlank { "النغمة الافتراضية" },
-                alertsSnoozedUntilMs = root.optLong("alertsSnoozedUntilMs", 0L).coerceAtLeast(0L),
                 hasCompletedOnboarding = root.optBoolean("hasCompletedOnboarding", true),
                 floatingOverlayEnabled = root.optBoolean("floatingOverlayEnabled", false),
                 quietPendingEvents = quietPendingEvents,
                 lastMorningSummaryDateKey = root.optString("lastMorningSummaryDateKey", ""),
                 counterStats = statsMap,
                 snapshots = snapshots,
-                checkoutProfiles = checkoutProfiles,
-                activeCheckoutProfileId = activeCheckoutProfileId,
-                checkoutPatternHash = checkoutPatternHash,
                 vipVaultEntries = vipVaultEntries,
                 vipArchivedRuns = vipArchivedRuns,
                 vipSpecPreferences = vipSpecPreferences,

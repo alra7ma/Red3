@@ -23,16 +23,4 @@
             android:targetClass="com.example.MainActivity"
             android:targetPackage="com.aistudio.redcounter.vfnmrx" />
     </shortcut>
-
-    <shortcut
-        android:enabled="true"
-        android:icon="@drawable/ic_tile_counter"
-        android:shortcutId="shortcut_turbo_checkout"
-        android:shortcutLongLabel="@string/shortcut_turbo_long"
-        android:shortcutShortLabel="@string/shortcut_turbo_short">
-        <intent
-            android:action="com.example.action.SHORTCUT_TURBO_CHECKOUT"
-            android:targetClass="com.example.MainActivity"
-            android:targetPackage="com.aistudio.redcounter.vfnmrx" />
-    </shortcut>
 </shortcuts>

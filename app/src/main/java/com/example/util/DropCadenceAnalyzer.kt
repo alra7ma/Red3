@@ -29,7 +29,7 @@ data class DropCadenceReport(
 
 object DropCadenceAnalyzer {
 
-    const val MIN_BULK_DROP_DELTA_EXCLUSIVE = 50L
+    const val MIN_SUDDEN_INCREASE_DELTA = com.example.model.MonitorTarget.INCREASE_ALERT_MIN_DELTA.toLong()
     private const val MIN_VALID_GAP_MS = 15_000L
     private const val MAX_VALID_GAP_MS = 12L * 60L * 60L * 1000L // Ignore >12h idle breaks
     private const val SEVEN_DAYS_MS = 7L * 24L * 60L * 60L * 1000L
@@ -37,7 +37,7 @@ object DropCadenceAnalyzer {
     fun analyze(
         snapshots: List<MonitorSnapshotEntity>,
         nowMs: Long = System.currentTimeMillis(),
-        minDeltaExclusive: Long = MIN_BULK_DROP_DELTA_EXCLUSIVE,
+        minDelta: Long = MIN_SUDDEN_INCREASE_DELTA,
     ): DropCadenceReport {
         val cutoff = nowMs - SEVEN_DAYS_MS
         val dropTimestamps = snapshots
@@ -45,7 +45,7 @@ object DropCadenceAnalyzer {
             .filter { snap ->
                 snap.timestampMs >= cutoff &&
                     snap.direction == ChangeDirection.INCREASED &&
-                    snap.delta > minDeltaExclusive &&
+                    snap.delta >= minDelta &&
                     (snap.currentCount ?: 0L) > 0L &&
                     (snap.previousCount == null || snap.previousCount > 0L)
             }

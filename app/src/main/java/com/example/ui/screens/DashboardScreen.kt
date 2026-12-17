@@ -128,7 +128,6 @@ fun DashboardScreen(
     onDeleteCustomCounter: (String) -> Unit,
     onToggleFloatingOverlay: (Boolean) -> Unit,
     onOpenVipNumbers: (MonitorPreset) -> Unit,
-    onOpenTurboCheckout: () -> Unit,
     onOpenSettingsTab: () -> Unit,
     onOpenLivePickerTab: () -> Unit,
     onOpenHistoryTab: () -> Unit,
@@ -140,9 +139,16 @@ fun DashboardScreen(
     val isActive = runtime.isServiceRunning || prefs.isMonitoringEnabled
     var pendingDeleteSnapshot by remember { mutableStateOf<MonitorSnapshotEntity?>(null) }
 
-    val needSecondTicker = isActive || prefs.lastChangedTimestampMs != null
+    val needSecondTicker = isActive ||
+        prefs.lastChangedTimestampMs != null ||
+        prefs.lastSuddenIncreaseTimestampMs != null
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(needSecondTicker, runtime.nextCheckTimestampMs, prefs.lastChangedTimestampMs) {
+    LaunchedEffect(
+        needSecondTicker,
+        runtime.nextCheckTimestampMs,
+        prefs.lastChangedTimestampMs,
+        prefs.lastSuddenIncreaseTimestampMs,
+    ) {
         while (needSecondTicker) {
             nowMs = System.currentTimeMillis()
             delay(1000L)
@@ -198,7 +204,7 @@ fun DashboardScreen(
         } else {
             target.currentCount?.let { CountFormatter.formatCount(it) } ?: "—"
         }
-        val timeLabel = TimeFormatter.formatDateTime12h(target.timestampMs)
+        val timeLabel = TimeFormatter.formatArabicDayMonthTime12hSec(target.timestampMs)
         AlertDialog(
             onDismissRequest = { pendingDeleteSnapshot = null },
             title = { Text(stringResource(R.string.snapshot_delete_confirm_title)) },
@@ -256,11 +262,6 @@ fun DashboardScreen(
         }
 
         item {
-            val parallelCount = if (prefs.parallelMonitoringEnabled) {
-                state.counters.count { it.includeInParallel }.coerceAtLeast(1)
-            } else {
-                0
-            }
             val inQuietNow = prefs.quietHoursEnabled && QuietHoursHelper.isWithinQuietHours(
                 nowMs = nowMs,
                 startMinutes = prefs.quietStartMinutes,
@@ -278,14 +279,12 @@ fun DashboardScreen(
                 totalCount = prefs.lastKnownCount,
                 lastDelta = prefs.lastDelta,
                 ratePerMinute = ratePerMinute,
-                minAlertDelta = minAlertDelta,
                 lastError = prefs.lastErrorMessage,
                 isMonitoringActive = isActive,
                 isCheckingNow = runtime.isCheckingNow,
                 isPausedNoInternet = runtime.isPausedNoInternet,
                 remainingSeconds = remainingSeconds,
                 isCustomMode = prefs.monitorPreset == MonitorPreset.CUSTOM,
-                parallelCount = parallelCount,
                 isQuietMutedNow = inQuietNow,
                 morningTimeLabel = if (prefs.quietHoursEnabled && prefs.morningSummaryEnabled) {
                     QuietHoursHelper.formatMinutes12h(prefs.quietEndMinutes)
@@ -299,15 +298,14 @@ fun DashboardScreen(
                 onCheckNow = onCheckNow,
                 onOpenLivePickerTab = onOpenLivePickerTab,
                 onOpenVipNumbers = { onOpenVipNumbers(prefs.monitorPreset) },
-                onOpenTurboCheckout = onOpenTurboCheckout,
             )
         }
 
-        val lastChangedAt = prefs.lastChangedTimestampMs
-        if (lastChangedAt != null) {
+        if (prefs.lastChangedTimestampMs != null || prefs.lastSuddenIncreaseTimestampMs != null) {
             item {
                 CadenceAndStopwatchStrip(
-                    lastChangedTimestampMs = lastChangedAt,
+                    lastChangedTimestampMs = prefs.lastChangedTimestampMs,
+                    lastSuddenIncreaseTimestampMs = prefs.lastSuddenIncreaseTimestampMs,
                     nowMs = nowMs,
                     accentColor = activeAccentColor,
                 )
@@ -446,7 +444,7 @@ private fun SystemPermissionsStrip(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                text = "صلاحيات مطلوبة للتشغيل السريع",
+                text = "صلاحيات مطلوبة للاستمرار في الخلفية",
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
             )
@@ -486,7 +484,7 @@ private fun SystemPermissionsStrip(
                             modifier = Modifier.size(16.dp),
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(text = "البطارية", style = MaterialTheme.typography.labelMedium)
+                        Text(text = "استثناء البطارية", style = MaterialTheme.typography.labelMedium)
                     }
                 }
                 if (!isBackgroundDataUnrestricted) {
@@ -504,7 +502,7 @@ private fun SystemPermissionsStrip(
                             modifier = Modifier.size(16.dp),
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(text = "البيانات", style = MaterialTheme.typography.labelMedium)
+                        Text(text = "البيانات في الخلفية", style = MaterialTheme.typography.labelMedium)
                     }
                 }
             }
@@ -611,14 +609,12 @@ private fun HeroCounterCard(
     totalCount: Long?,
     lastDelta: Long,
     ratePerMinute: Double?,
-    minAlertDelta: Long,
     lastError: String?,
     isMonitoringActive: Boolean,
     isCheckingNow: Boolean,
     isPausedNoInternet: Boolean,
     remainingSeconds: Long?,
     isCustomMode: Boolean,
-    parallelCount: Int,
     isQuietMutedNow: Boolean,
     morningTimeLabel: String?,
     isFloatingActive: Boolean,
@@ -628,7 +624,6 @@ private fun HeroCounterCard(
     onCheckNow: () -> Unit,
     onOpenLivePickerTab: () -> Unit,
     onOpenVipNumbers: () -> Unit,
-    onOpenTurboCheckout: () -> Unit,
 ) {
     val pulseTransition = rememberInfiniteTransition(label = "radarPulse")
     val pulseScale by pulseTransition.animateFloat(
@@ -731,7 +726,6 @@ private fun HeroCounterCard(
                     .fillMaxWidth()
                     .padding(18.dp),
             ) {
-                // Header status + next countdown
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -790,30 +784,6 @@ private fun HeroCounterCard(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        if (parallelCount > 1) {
-                            Surface(
-                                shape = MaterialTheme.shapes.small,
-                                color = Color.White.copy(alpha = 0.10f),
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = AppIcons.Filled.Layers,
-                                        contentDescription = null,
-                                        tint = SignalEmerald,
-                                        modifier = Modifier.size(13.dp),
-                                    )
-                                    Text(
-                                        text = "$parallelCount",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = Color.White,
-                                    )
-                                }
-                            }
-                        }
                         if (isQuietMutedNow) {
                             Surface(
                                 shape = MaterialTheme.shapes.small,
@@ -858,7 +828,6 @@ private fun HeroCounterCard(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                // Counter Title + Category Icon (custom counters only)
                 if (!counterLabel.isNullOrBlank()) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -882,7 +851,6 @@ private fun HeroCounterCard(
                     Spacer(modifier = Modifier.height(6.dp))
                 }
 
-                // Main Hero Number + Rolling Vertical Animation + Delta Pill
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -958,7 +926,6 @@ private fun HeroCounterCard(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                // Compact Interactive Pills Row (Rate, Floating Bubble)
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -1141,31 +1108,6 @@ private fun HeroCounterCard(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                    } else {
-                        OutlinedButton(
-                            onClick = onOpenTurboCheckout,
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .testTag("open_turbo_checkout_button"),
-                            shape = MaterialTheme.shapes.medium,
-                            border = BorderStroke(1.dp, SignalAmber.copy(alpha = 0.65f)),
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                contentColor = SignalAmber,
-                            ),
-                        ) {
-                            Icon(
-                                imageVector = AppIcons.Filled.Bolt,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Spacer(modifier = Modifier.width(5.dp))
-                            Text(
-                                text = "الاقتناص",
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
                     }
                 }
 
@@ -1203,32 +1145,6 @@ private fun HeroCounterCard(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                } else {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    OutlinedButton(
-                        onClick = onOpenTurboCheckout,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("open_turbo_checkout_button"),
-                        shape = MaterialTheme.shapes.medium,
-                        border = BorderStroke(1.dp, SignalAmber.copy(alpha = 0.6f)),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = SignalAmber,
-                        ),
-                    ) {
-                        Icon(
-                            imageVector = AppIcons.Filled.Bolt,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "متصفح الاقتناص السريع",
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
                 }
             }
         }
@@ -1237,12 +1153,25 @@ private fun HeroCounterCard(
 
 @Composable
 private fun CadenceAndStopwatchStrip(
-    lastChangedTimestampMs: Long,
+    lastChangedTimestampMs: Long?,
+    lastSuddenIncreaseTimestampMs: Long?,
     nowMs: Long,
     accentColor: Color,
 ) {
-    val quietMs = (nowMs - lastChangedTimestampMs).coerceAtLeast(0L)
-    val quietLabel = DropCadenceAnalyzer.formatDurationCompact(quietMs)
+    val changedLabel = lastChangedTimestampMs?.let {
+        DropCadenceAnalyzer.formatDurationCompact((nowMs - it).coerceAtLeast(0L))
+    } ?: "—"
+    val changedTimeLabel = lastChangedTimestampMs?.let {
+        TimeFormatter.formatArabicTime12hSec(it)
+    } ?: "—"
+
+    val increaseLabel = lastSuddenIncreaseTimestampMs?.let {
+        DropCadenceAnalyzer.formatDurationCompact((nowMs - it).coerceAtLeast(0L))
+    } ?: "—"
+    val increaseTimeLabel = lastSuddenIncreaseTimestampMs?.let {
+        TimeFormatter.formatArabicTime12hSec(it)
+    } ?: "—"
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1251,7 +1180,7 @@ private fun CadenceAndStopwatchStrip(
     ) {
         Card(
             modifier = Modifier
-                .fillMaxWidth()
+                .weight(1f)
                 .testTag("quiet_stretch_stopwatch_card"),
             shape = MaterialTheme.shapes.medium,
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -1280,19 +1209,75 @@ private fun CadenceAndStopwatchStrip(
                     )
                 }
                 Text(
-                    text = quietLabel,
+                    text = changedLabel,
                     style = MaterialTheme.typography.titleMedium.copy(
                         fontFamily = JetBrainsMonoFamily,
                         fontWeight = FontWeight.Bold,
                     ),
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = TimeFormatter.formatTime12h(lastChangedTimestampMs),
+                    text = changedTimeLabel,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+
+        Card(
+            modifier = Modifier
+                .weight(1f)
+                .testTag("last_sudden_increase_stopwatch_card"),
+            shape = MaterialTheme.shapes.medium,
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+        ) {
+            Column(
+                modifier = Modifier.padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Icon(
+                        imageVector = AppIcons.Filled.Bolt,
+                        contentDescription = null,
+                        tint = SignalEmerald,
+                        modifier = Modifier.size(15.dp),
+                    )
+                    Text(
+                        text = "منذ آخر زيادة",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Text(
+                    text = increaseLabel,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontFamily = JetBrainsMonoFamily,
+                        fontWeight = FontWeight.Bold,
+                    ),
+                    color = if (lastSuddenIncreaseTimestampMs != null) {
+                        SignalEmerald
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = increaseTimeLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -1307,7 +1292,7 @@ private fun TelemetryStatsGrid(
     maxCount: Long?,
 ) {
     val lastTimeLabel = lastCheckMs?.let {
-        TimeFormatter.formatTime12h(it)
+        TimeFormatter.formatArabicTime12hSec(it)
     } ?: "—"
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

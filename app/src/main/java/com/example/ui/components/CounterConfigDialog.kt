@@ -242,7 +242,7 @@ fun CounterConfigDialog(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    listOf(1L, 4L, 10L, 50L).forEach { presetVal ->
+                    listOf(1L, 5L, 25L, 50L).forEach { presetVal ->
                         FilterChip(
                             selected = minDeltaText == presetVal.toString(),
                             onClick = {

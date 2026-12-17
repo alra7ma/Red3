@@ -1,13 +1,11 @@
 package com.example.ui.screens.settings
 
 import com.example.ui.icons.AppIcons
-import android.app.Activity
 import android.app.TimePickerDialog
 import android.content.Intent
 import android.media.Ringtone
 import android.media.RingtoneManager
 import android.net.Uri
-import android.os.Build
 import android.provider.OpenableColumns
 import android.text.format.DateFormat
 import android.widget.Toast
@@ -28,13 +26,11 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -53,29 +49,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
-import com.example.data.MonitorRepository
 import com.example.model.MonitorPreferences
 import com.example.ui.theme.SignalAmber
 import com.example.util.QuietHoursHelper
-import com.example.util.TimeFormatter
 
 @Composable
 fun SettingsAlertsContent(
     prefs: MonitorPreferences,
-    onNotifyIncreaseChange: (Boolean) -> Unit,
-    onNotifyDecreaseChange: (Boolean) -> Unit,
     onFlashDropAlertChange: (Boolean) -> Unit,
-    onFlashDropMinDeltaChange: (Long) -> Unit,
     onAutoVipSnapshotChange: (Boolean) -> Unit,
     onPersistentNotificationChange: (Boolean) -> Unit,
-    onSnoozeAlerts: (Int) -> Unit,
-    onClearAlertSnooze: () -> Unit,
     onQuietHoursEnabledChange: (Boolean) -> Unit,
     onQuietStartMinutesChange: (Int) -> Unit,
     onQuietEndMinutesChange: (Int) -> Unit,
     onMorningSummaryEnabledChange: (Boolean) -> Unit,
     onTestMorningSummary: () -> Unit,
-    onSoundChange: (Boolean) -> Unit,
     onVibrationChange: (Boolean) -> Unit,
     onSelectAlertTone: (uri: String, title: String) -> Unit,
     onTestAlert: () -> Unit,
@@ -99,30 +87,6 @@ fun SettingsAlertsContent(
         onDispose {
             runCatching { previewRingtone?.stop() }
             previewRingtone = null
-        }
-    }
-
-    val ringtonePickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult(),
-    ) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
-            val pickedUri: Uri? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                result.data?.getParcelableExtra(
-                    RingtoneManager.EXTRA_RINGTONE_PICKED_URI,
-                    Uri::class.java,
-                )
-            } else {
-                @Suppress("DEPRECATION")
-                result.data?.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
-            }
-            if (pickedUri != null) {
-                val title = runCatching {
-                    RingtoneManager.getRingtone(context, pickedUri)?.getTitle(context)
-                }.getOrNull() ?: "نغمة مخصصة"
-                onSelectAlertTone(pickedUri.toString(), title)
-            } else {
-                onSelectAlertTone("", context.getString(R.string.settings_tone_default))
-            }
         }
     }
 
@@ -154,50 +118,12 @@ fun SettingsAlertsContent(
     }
 
     SettingSwitchRow(
-        title = stringResource(R.string.settings_notify_increase),
-        checked = prefs.notifyOnIncrease,
-        onCheckedChange = onNotifyIncreaseChange,
-        testTag = "switch_notify_increase",
-    )
-    HorizontalDivider()
-    SettingSwitchRow(
-        title = stringResource(R.string.settings_notify_decrease),
-        checked = prefs.notifyOnDecrease,
-        onCheckedChange = onNotifyDecreaseChange,
-        testTag = "switch_notify_decrease",
-    )
-    HorizontalDivider()
-    SettingSwitchRow(
-        title = "إنذار الضخ المفاجئ (Flash Drop)",
-        subtitle = "إشعار عاجل مع زر فرز VIP عند قفزة ≥ ${prefs.flashDropMinDelta} رقم",
+        title = "إنذار عند الزيادة",
+        subtitle = "إشعار عاجل مع زر فرز VIP عند رصد ضخ مفاجئ",
         checked = prefs.flashDropAlertEnabled,
         onCheckedChange = onFlashDropAlertChange,
         testTag = "switch_flash_drop",
     )
-    if (prefs.flashDropAlertEnabled) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = AppIcons.Filled.Bolt,
-                contentDescription = null,
-                tint = SignalAmber,
-                modifier = Modifier.size(16.dp),
-            )
-            listOf(10L, 15L, 25L, 50L).forEach { threshold ->
-                FilterChip(
-                    selected = prefs.flashDropMinDelta == threshold,
-                    onClick = { onFlashDropMinDeltaChange(threshold) },
-                    label = { Text("+$threshold") },
-                    modifier = Modifier.testTag("flash_drop_threshold_$threshold"),
-                )
-            }
-        }
-    }
     HorizontalDivider()
     SettingSwitchRow(
         title = "الفرز الخلفي التلقائي عند القفزات",
@@ -215,97 +141,27 @@ fun SettingsAlertsContent(
     )
     HorizontalDivider()
     SettingSwitchRow(
-        title = stringResource(R.string.settings_sound),
-        checked = prefs.soundEnabled,
-        onCheckedChange = onSoundChange,
-        testTag = "switch_sound",
-    )
-    HorizontalDivider()
-    SettingSwitchRow(
         title = stringResource(R.string.settings_vibration),
         checked = prefs.vibrationEnabled,
         onCheckedChange = onVibrationChange,
         testTag = "switch_vibration",
     )
 
-    val isSnoozed = MonitorRepository.isAlertSnoozed(prefs.alertsSnoozedUntilMs)
-    if (isSnoozed) {
-        Surface(
-            shape = MaterialTheme.shapes.medium,
-            color = SignalAmber.copy(alpha = 0.16f),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Icon(
-                        imageVector = AppIcons.Filled.NotificationsOff,
-                        contentDescription = null,
-                        tint = SignalAmber,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Text(
-                        text = "الإشعارات مكتومة حتى ${TimeFormatter.formatTime12h(prefs.alertsSnoozedUntilMs)}",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = SignalAmber,
-                    )
-                }
-                TextButton(
-                    onClick = onClearAlertSnooze,
-                    modifier = Modifier.testTag("clear_alert_snooze_button"),
-                ) {
-                    Text("إلغاء الكتم")
-                }
-            }
-        }
-    }
-
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    Button(
+        onClick = onTestAlert,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .testTag("test_alert_button"),
+        shape = MaterialTheme.shapes.medium,
     ) {
-        Button(
-            onClick = onTestAlert,
-            modifier = Modifier
-                .weight(1f)
-                .height(48.dp)
-                .testTag("test_alert_button"),
-            shape = MaterialTheme.shapes.medium,
-        ) {
-            Icon(
-                imageVector = AppIcons.Filled.NotificationsActive,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(text = stringResource(R.string.btn_test_alert), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        OutlinedButton(
-            onClick = { onSnoozeAlerts(15) },
-            modifier = Modifier
-                .weight(1f)
-                .height(48.dp)
-                .testTag("snooze_15m_button"),
-            shape = MaterialTheme.shapes.medium,
-        ) {
-            Icon(
-                imageVector = AppIcons.Filled.NotificationsOff,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(text = "كتم ١٥ د", maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
+        Icon(
+            imageVector = AppIcons.Filled.NotificationsActive,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(text = stringResource(R.string.btn_test_alert), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 
     HorizontalDivider()
@@ -441,7 +297,7 @@ fun SettingsAlertsContent(
                 onClick = {
                     runCatching { previewRingtone?.stop() }
                     isPreviewPlaying = false
-                    onSelectAlertTone("", context.getString(R.string.settings_tone_default))
+                    onSelectAlertTone("", "النغمة الافتراضية")
                 },
                 modifier = Modifier.testTag("reset_tone_button"),
             ) {
@@ -518,61 +374,24 @@ fun SettingsAlertsContent(
         }
     }
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    OutlinedButton(
+        onClick = {
+            runCatching { previewRingtone?.stop() }
+            isPreviewPlaying = false
+            runCatching {
+                audioFilePickerLauncher.launch(arrayOf("audio/*"))
+            }.onFailure {
+                Toast.makeText(context, "تعذر فتح منتقي الملفات الصوتية", Toast.LENGTH_SHORT).show()
+            }
+        },
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .testTag("pick_audio_file_button"),
     ) {
-        FilledTonalButton(
-            onClick = {
-                runCatching { previewRingtone?.stop() }
-                isPreviewPlaying = false
-                val existingUri = if (prefs.alertToneUri.isNotBlank()) {
-                    runCatching { Uri.parse(prefs.alertToneUri) }.getOrNull()
-                } else {
-                    RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-                }
-                val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
-                    putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALL)
-                    putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "اختر نغمة إشعارات عداد الأرقام")
-                    putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
-                    putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
-                    putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, existingUri)
-                }
-                runCatching {
-                    ringtonePickerLauncher.launch(intent)
-                }.onFailure {
-                    Toast.makeText(context, "لا يوجد تطبيق لاختيار النغمات", Toast.LENGTH_SHORT).show()
-                }
-            },
-            modifier = Modifier
-                .weight(1f)
-                .height(48.dp)
-                .testTag("pick_tone_button"),
-        ) {
-            Icon(imageVector = AppIcons.Filled.MusicNote, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(text = "نغمات النظام", maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-
-        OutlinedButton(
-            onClick = {
-                runCatching { previewRingtone?.stop() }
-                isPreviewPlaying = false
-                runCatching {
-                    audioFilePickerLauncher.launch(arrayOf("audio/*"))
-                }.onFailure {
-                    Toast.makeText(context, "تعذر فتح منتقي الملفات الصوتية", Toast.LENGTH_SHORT).show()
-                }
-            },
-            modifier = Modifier
-                .weight(1f)
-                .height(48.dp)
-                .testTag("pick_audio_file_button"),
-        ) {
-            Icon(imageVector = AppIcons.Filled.AudioFile, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(text = "ملف صوتي", maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
+        Icon(imageVector = AppIcons.Filled.AudioFile, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(text = "اختيار ملف صوتي", maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
