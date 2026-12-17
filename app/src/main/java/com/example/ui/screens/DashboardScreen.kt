@@ -134,7 +134,12 @@ fun DashboardScreen(
 ) {
     val prefs = state.prefs
     val runtime = state.runtime
-    val isActive = runtime.isServiceRunning || prefs.isMonitoringEnabled
+    val activeProfile = state.counters.firstOrNull { it.key == prefs.activeCounterKey }
+    val isActive = activeProfile?.isMonitoringEnabled ?: prefs.isMonitoringEnabled
+    val isActiveCheckingNow = runtime.isCounterChecking(prefs.activeCounterKey) ||
+        (runtime.checkingCounterKeys.isEmpty() && runtime.isCheckingNow)
+    val activeNextCheckTimestampMs = runtime.nextCheckFor(prefs.activeCounterKey)
+        ?: if (isActive) runtime.nextCheckTimestampMs else null
 
     val needSecondTicker = isActive ||
         prefs.lastChangedTimestampMs != null ||
@@ -142,7 +147,7 @@ fun DashboardScreen(
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(
         needSecondTicker,
-        runtime.nextCheckTimestampMs,
+        activeNextCheckTimestampMs,
         prefs.lastChangedTimestampMs,
         prefs.lastSuddenIncreaseTimestampMs,
     ) {
@@ -152,11 +157,10 @@ fun DashboardScreen(
         }
     }
 
-    val remainingSeconds = runtime.nextCheckTimestampMs?.let {
+    val remainingSeconds = activeNextCheckTimestampMs?.let {
         ((it - nowMs) / 1000L).coerceAtLeast(0L)
     }
 
-    val activeProfile = state.counters.firstOrNull { it.key == prefs.activeCounterKey }
     val activeAccentColor = Color(
         activeProfile?.effectiveAccentColorArgb ?: CounterAccentPalette.CRIMSON_ARGB
     )
@@ -254,7 +258,7 @@ fun DashboardScreen(
                 lastError = prefs.lastErrorMessage,
                 isMonitoringActive = isActive,
                 monitoringIntervalLabel = monitoringIntervalLabel,
-                isCheckingNow = runtime.isCheckingNow,
+                isCheckingNow = isActiveCheckingNow,
                 isPausedNoInternet = runtime.isPausedNoInternet,
                 remainingSeconds = remainingSeconds,
                 isCustomMode = prefs.monitorPreset == MonitorPreset.CUSTOM,
@@ -448,11 +452,24 @@ private fun CounterSwitcherBar(
                     )
                 },
                 label = {
-                    Text(
-                        text = "${counter.shortTitle}$countText",
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        if (counter.isMonitoringEnabled) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(SignalEmerald),
+                            )
+                        }
+                        Text(
+                            text = "${counter.shortTitle}$countText",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 },
                 colors = FilterChipDefaults.filterChipColors(
                     selectedContainerColor = chipAccent.copy(alpha = 0.16f),

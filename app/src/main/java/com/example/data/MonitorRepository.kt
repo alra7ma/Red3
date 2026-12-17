@@ -102,12 +102,15 @@ class MonitorRepository(
             ?: profiles.firstOrNull { it.preset == base.monitorPreset }
             ?: profiles.first()
         val stats = active.stats
+        val anyMonitoring = profiles.any { it.isMonitoringEnabled }
         val resolvedPrefs = base.copy(
             monitorPreset = active.preset,
             activeCounterKey = active.key,
             activeCounterName = active.title,
             targetUrl = if (active.preset == MonitorPreset.CUSTOM) active.url else base.targetUrl,
             customCssSelector = if (active.preset == MonitorPreset.CUSTOM) active.cssSelector else base.customCssSelector,
+            isMonitoringEnabled = active.isMonitoringEnabled,
+            anyMonitoringEnabled = anyMonitoring,
             lastKnownCount = stats.lastKnownCount,
             previousCount = stats.previousCount,
             lastDelta = stats.lastDelta,
@@ -176,6 +179,7 @@ class MonitorRepository(
             includeInParallel = true,
             config = configs[MonitorTarget.KEY_RED] ?: CounterConfig(),
             stats = settingsStore.readCounterStats(rawPrefs, MonitorTarget.KEY_RED),
+            isMonitoringEnabled = settingsStore.isCounterMonitoringEnabled(rawPrefs, MonitorTarget.KEY_RED),
         )
         val flex = CounterProfile(
             key = MonitorTarget.KEY_FLEX,
@@ -188,6 +192,7 @@ class MonitorRepository(
             includeInParallel = true,
             config = configs[MonitorTarget.KEY_FLEX] ?: CounterConfig(),
             stats = settingsStore.readCounterStats(rawPrefs, MonitorTarget.KEY_FLEX),
+            isMonitoringEnabled = settingsStore.isCounterMonitoringEnabled(rawPrefs, MonitorTarget.KEY_FLEX),
         )
         val customs = if (customList.isNotEmpty()) {
             customList.map { entity ->
@@ -202,6 +207,7 @@ class MonitorRepository(
                     includeInParallel = true,
                     config = configs[entity.counterKey] ?: CounterConfig(),
                     stats = settingsStore.readCounterStats(rawPrefs, entity.counterKey),
+                    isMonitoringEnabled = settingsStore.isCounterMonitoringEnabled(rawPrefs, entity.counterKey),
                 )
             }
         } else {
@@ -219,6 +225,7 @@ class MonitorRepository(
                         includeInParallel = true,
                         config = configs[MonitorTarget.KEY_LEGACY_CUSTOM] ?: CounterConfig(),
                         stats = settingsStore.readCounterStats(rawPrefs, MonitorTarget.KEY_LEGACY_CUSTOM),
+                        isMonitoringEnabled = settingsStore.isCounterMonitoringEnabled(rawPrefs, MonitorTarget.KEY_LEGACY_CUSTOM),
                     )
                 )
             } else {
@@ -255,6 +262,9 @@ class MonitorRepository(
                 isServiceRunning = running,
                 nextCheckTimestampMs = if (running) nextCheckTimestampMs else null,
                 isPausedNoInternet = if (running) it.isPausedNoInternet else false,
+                checkingCounterKeys = if (running) it.checkingCounterKeys else emptySet(),
+                nextCheckTimestampByCounter = if (running) it.nextCheckTimestampByCounter else emptyMap(),
+                runningCounterKeys = if (running) it.runningCounterKeys else emptySet(),
             )
         }
         onStateChanged()
@@ -265,7 +275,9 @@ class MonitorRepository(
             it.copy(
                 isPausedNoInternet = paused,
                 isCheckingNow = if (paused) false else it.isCheckingNow,
+                checkingCounterKeys = if (paused) emptySet() else it.checkingCounterKeys,
                 nextCheckTimestampMs = if (paused) null else it.nextCheckTimestampMs,
+                nextCheckTimestampByCounter = if (paused) emptyMap() else it.nextCheckTimestampByCounter,
             )
         }
         onStateChanged()
@@ -283,17 +295,47 @@ class MonitorRepository(
     suspend fun computeNextLoopDelayMs(): Long {
         val prefs = preferencesFlow.first()
         val allCounters = countersFlow.first()
-        val activeCounter = allCounters.firstOrNull { it.key == prefs.activeCounterKey }
-            ?: allCounters.firstOrNull()
-        val target = activeCounter ?: return prefs.intervalSeconds.coerceAtLeast(1) * 1000L
-        val intervalMs = target.effectiveIntervalSeconds(prefs.intervalSeconds) * 1000L
-        val lastCheck = target.stats.lastCheckTimestampMs
-        return if (lastCheck == null) {
-            intervalMs
+        val monitored = allCounters.filter { it.isMonitoringEnabled }
+        if (monitored.isEmpty()) {
+            _runtimeState.update {
+                it.copy(
+                    runningCounterKeys = emptySet(),
+                    nextCheckTimestampByCounter = emptyMap(),
+                    nextCheckTimestampMs = null,
+                )
+            }
+            return prefs.intervalSeconds.coerceAtLeast(1) * 1000L
+        }
+        val now = System.currentTimeMillis()
+        val nextMap = LinkedHashMap<String, Long>(monitored.size)
+        var minDelayMs = Long.MAX_VALUE
+        monitored.forEach { counter ->
+            val intervalMs = counter.effectiveIntervalSeconds(prefs.intervalSeconds) * 1000L
+            val lastCheck = counter.stats.lastCheckTimestampMs
+            val delayForCounter = if (lastCheck == null) {
+                1_000L
+            } else {
+                val elapsed = (now - lastCheck).coerceAtLeast(0L)
+                (intervalMs - elapsed).coerceIn(1_000L, intervalMs)
+            }
+            nextMap[counter.key] = now + delayForCounter
+            if (delayForCounter < minDelayMs) {
+                minDelayMs = delayForCounter
+            }
+        }
+        val resolvedMinDelay = if (minDelayMs == Long.MAX_VALUE) {
+            prefs.intervalSeconds.coerceAtLeast(1) * 1000L
         } else {
-            val elapsed = (System.currentTimeMillis() - lastCheck).coerceAtLeast(0L)
-            (intervalMs - elapsed).coerceIn(1_000L, intervalMs)
-        }.coerceAtLeast(1_000L)
+            minDelayMs.coerceAtLeast(1_000L)
+        }
+        _runtimeState.update {
+            it.copy(
+                runningCounterKeys = monitored.mapTo(LinkedHashSet()) { c -> c.key },
+                nextCheckTimestampByCounter = nextMap,
+                nextCheckTimestampMs = nextMap[prefs.activeCounterKey] ?: (now + resolvedMinDelay),
+            )
+        }
+        return resolvedMinDelay
     }
 
     suspend fun getEffectiveActiveIntervalSeconds(): Int {
@@ -306,6 +348,7 @@ class MonitorRepository(
     suspend fun performCounterCheck(
         forceSingleActiveOnly: Boolean = false,
         respectPerCounterIntervals: Boolean = false,
+        targetCounterKey: String? = null,
     ): CheckOutcome =
         fetchMutex.withLock {
             ensureLegacyCustomMigrated()
@@ -314,13 +357,62 @@ class MonitorRepository(
             val activeCounter = allCounters.firstOrNull { it.key == prefs.activeCounterKey }
                 ?: allCounters.first()
 
+            val targetsToCheck: List<CounterProfile> = when {
+                !targetCounterKey.isNullOrBlank() -> {
+                    listOfNotNull(allCounters.firstOrNull { it.key == targetCounterKey } ?: activeCounter)
+                }
+                forceSingleActiveOnly || !respectPerCounterIntervals -> {
+                    listOf(activeCounter)
+                }
+                else -> {
+                    val monitored = allCounters.filter { it.isMonitoringEnabled }
+                    val nowMs = System.currentTimeMillis()
+                    monitored.filter { counter ->
+                        val intervalMs = counter.effectiveIntervalSeconds(prefs.intervalSeconds) * 1000L
+                        val lastCheck = counter.stats.lastCheckTimestampMs
+                        lastCheck == null || (nowMs - lastCheck) >= (intervalMs - 500L)
+                    }
+                }
+            }
+
+            if (targetsToCheck.isEmpty()) {
+                return@withLock CheckOutcome(
+                    direction = activeCounter.stats.lastDirection,
+                    currentCount = activeCounter.stats.lastKnownCount,
+                    previousCount = activeCounter.stats.previousCount,
+                    delta = activeCounter.stats.lastDelta,
+                    rawText = activeCounter.stats.lastRawText,
+                    counterTitle = activeCounter.title,
+                    minAlertDelta = activeCounter.effectiveMinAlertDelta,
+                )
+            }
+
             _runtimeState.update { it.copy(isCheckingNow = true) }
             try {
-                val outcome = checkSingleCounter(activeCounter, prefs)
-                onStateChanged()
-                outcome
+                var activeOutcome: CheckOutcome? = null
+                var lastOutcome: CheckOutcome? = null
+                for (target in targetsToCheck) {
+                    _runtimeState.update {
+                        it.copy(checkingCounterKeys = it.checkingCounterKeys + target.key)
+                    }
+                    try {
+                        val outcome = checkSingleCounter(target, prefs)
+                        lastOutcome = outcome
+                        if (target.key == activeCounter.key) {
+                            activeOutcome = outcome
+                        }
+                        onStateChanged()
+                    } finally {
+                        _runtimeState.update {
+                            it.copy(checkingCounterKeys = it.checkingCounterKeys - target.key)
+                        }
+                    }
+                }
+                activeOutcome ?: lastOutcome!!
             } finally {
-                _runtimeState.update { it.copy(isCheckingNow = false) }
+                _runtimeState.update {
+                    it.copy(isCheckingNow = false, checkingCounterKeys = emptySet())
+                }
                 onStateChanged()
             }
         }
@@ -935,6 +1027,8 @@ class MonitorRepository(
             )
         }
 
+        val monitoredKeys = settingsStore.readMonitoredCounterKeys(rawPrefs)
+
         return LocalBackupHelper.serialize(
             prefs = prefs,
             customCounters = backupCustomCounters,
@@ -946,6 +1040,7 @@ class MonitorRepository(
             vipVaultEntries = vipVaultEntries,
             vipArchivedRuns = vipArchivedRuns,
             vipSpecPreferences = vipSpecPrefs,
+            monitoredCounterKeys = monitoredKeys,
         )
     }
 
@@ -1380,9 +1475,30 @@ class MonitorRepository(
         )
     }
 
-    suspend fun setMonitoringEnabled(enabled: Boolean) {
-        settingsStore.setMonitoringEnabled(enabled)
+    suspend fun setCounterMonitoringEnabled(counterKey: String, enabled: Boolean) {
+        settingsStore.setCounterMonitoringEnabled(counterKey, enabled)
+        _runtimeState.update { state ->
+            val updatedRunning = if (enabled) {
+                state.runningCounterKeys + counterKey
+            } else {
+                state.runningCounterKeys - counterKey
+            }
+            val updatedNext = if (enabled) {
+                state.nextCheckTimestampByCounter
+            } else {
+                state.nextCheckTimestampByCounter - counterKey
+            }
+            state.copy(
+                runningCounterKeys = updatedRunning,
+                nextCheckTimestampByCounter = updatedNext,
+            )
+        }
         onStateChanged()
+    }
+
+    suspend fun setMonitoringEnabled(enabled: Boolean) {
+        val activeKey = preferencesFlow.first().activeCounterKey
+        setCounterMonitoringEnabled(activeKey, enabled)
     }
 
     suspend fun setMonitorPreset(preset: MonitorPreset) {

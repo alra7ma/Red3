@@ -103,6 +103,51 @@ class SettingsDataStore(private val context: Context) {
             toMonitorPreferences(prefs)
         }
 
+    private fun monitoringEnabledKey(counterKey: String) =
+        booleanPreferencesKey("${counterKey}_monitoring_enabled")
+
+    private fun resolvedActiveCounterKey(prefs: Preferences): String {
+        val activePreset = prefs[Keys.MONITOR_PRESET]?.let {
+            runCatching { MonitorPreset.valueOf(it) }.getOrNull()
+        } ?: MonitorPreset.VODAFONE_RED
+        return prefs[Keys.ACTIVE_COUNTER_KEY]?.takeIf { it.isNotBlank() }
+            ?: activePreset.name
+    }
+
+    private fun migrateLegacyMonitoringIfNeeded(prefs: MutablePreferences) {
+        val legacy = prefs[Keys.MONITORING_ENABLED] ?: return
+        val prevActive = resolvedActiveCounterKey(prefs)
+        if (prefs[monitoringEnabledKey(prevActive)] == null) {
+            prefs[monitoringEnabledKey(prevActive)] = legacy
+        }
+        prefs.remove(Keys.MONITORING_ENABLED)
+    }
+
+    fun isCounterMonitoringEnabled(prefs: Preferences, counterKey: String): Boolean {
+        val explicit = prefs[monitoringEnabledKey(counterKey)]
+        if (explicit != null) return explicit
+        val hasAnyPerCounterFlag = prefs.asMap().keys.any { it.name.endsWith("_monitoring_enabled") }
+        if (hasAnyPerCounterFlag) return false
+        return (prefs[Keys.MONITORING_ENABLED] == true) && (counterKey == resolvedActiveCounterKey(prefs))
+    }
+
+    fun readMonitoredCounterKeys(prefs: Preferences): Set<String> {
+        val explicit = prefs.asMap().entries.mapNotNullTo(LinkedHashSet()) { (k, v) ->
+            if (k.name.endsWith("_monitoring_enabled") && (v as? Boolean == true)) {
+                k.name.removeSuffix("_monitoring_enabled")
+            } else {
+                null
+            }
+        }
+        if (explicit.isNotEmpty()) return explicit
+        if (prefs.asMap().keys.none { it.name.endsWith("_monitoring_enabled") } &&
+            prefs[Keys.MONITORING_ENABLED] == true
+        ) {
+            return setOf(resolvedActiveCounterKey(prefs))
+        }
+        return emptySet()
+    }
+
     fun toMonitorPreferences(prefs: Preferences): MonitorPreferences {
         val activePreset = prefs[Keys.MONITOR_PRESET]?.let {
             runCatching { MonitorPreset.valueOf(it) }.getOrNull()
@@ -115,6 +160,8 @@ class SettingsDataStore(private val context: Context) {
             MonitorPreset.VODAFONE_FLEX -> "أرقام فودافون فليكس"
             MonitorPreset.CUSTOM -> "عداد مخصص"
         }
+        val activeMonitoring = isCounterMonitoringEnabled(prefs, activeKey)
+        val anyMonitoring = readMonitoredCounterKeys(prefs).isNotEmpty()
 
         return MonitorPreferences(
             monitorPreset = activePreset,
@@ -149,7 +196,7 @@ class SettingsDataStore(private val context: Context) {
             } ?: AppThemePalette.GEMINI_SAPPHIRE,
             autoVipSnapshotOnDropEnabled = prefs[Keys.AUTO_VIP_SNAPSHOT_ON_DROP] ?: false,
             showPersistentNotification = prefs[Keys.SHOW_PERSISTENT_NOTIFICATION] ?: true,
-            isMonitoringEnabled = prefs[Keys.MONITORING_ENABLED] ?: false,
+            isMonitoringEnabled = activeMonitoring,
             lastKnownCount = stats.lastKnownCount,
             previousCount = stats.previousCount,
             lastDelta = stats.lastDelta,
@@ -165,6 +212,7 @@ class SettingsDataStore(private val context: Context) {
             decreaseEventsCount = stats.decreaseEventsCount,
             minObservedCount = stats.minObservedCount,
             maxObservedCount = stats.maxObservedCount,
+            anyMonitoringEnabled = anyMonitoring,
         )
     }
 
@@ -254,6 +302,7 @@ class SettingsDataStore(private val context: Context) {
         customSelector: String? = null,
     ) {
         context.monitorDataStore.edit { prefs ->
+            migrateLegacyMonitoringIfNeeded(prefs)
             prefs[Keys.MONITOR_PRESET] = preset.name
             prefs[Keys.ACTIVE_COUNTER_KEY] = counterKey
             if (targetUrl != null) {
@@ -280,6 +329,7 @@ class SettingsDataStore(private val context: Context) {
     suspend fun configureCustomTarget(url: String, clearSelector: Boolean) {
         val clean = url.trim()
         context.monitorDataStore.edit { prefs ->
+            migrateLegacyMonitoringIfNeeded(prefs)
             prefs[Keys.MONITOR_PRESET] = MonitorPreset.CUSTOM.name
             prefs[Keys.ACTIVE_COUNTER_KEY] = MonitorPreset.CUSTOM.name
             if (clean.isNotEmpty()) {
@@ -496,6 +546,7 @@ class SettingsDataStore(private val context: Context) {
             if (map.remove(counterKey) != null) {
                 prefs[Keys.COUNTER_CONFIGS_JSON] = serializeCounterConfigs(map)
             }
+            prefs.remove(monitoringEnabledKey(counterKey))
         }
     }
 
@@ -559,7 +610,19 @@ class SettingsDataStore(private val context: Context) {
                     prefs[Keys.ACTIVE_COUNTER_KEY] = payload.activeCounterKey
                     prefs[Keys.TARGET_URL] = payload.targetUrl
                     prefs[Keys.CUSTOM_CSS_SELECTOR] = payload.customCssSelector
-                    prefs[Keys.MONITORING_ENABLED] = payload.isMonitoringEnabled
+                    prefs.remove(Keys.MONITORING_ENABLED)
+                    if (!mergeMode) {
+                        prefs.asMap().keys.toList()
+                            .filter { it.name.endsWith("_monitoring_enabled") }
+                            .forEach { prefs.remove(it) }
+                    }
+                    if (payload.monitoredCounterKeys.isNotEmpty()) {
+                        payload.monitoredCounterKeys.forEach { key ->
+                            prefs[monitoringEnabledKey(key)] = true
+                        }
+                    } else if (payload.isMonitoringEnabled) {
+                        prefs[monitoringEnabledKey(payload.activeCounterKey)] = true
+                    }
                     prefs[Keys.ALERT_TONE_URI] = payload.alertToneUri
                     prefs[Keys.ALERT_TONE_TITLE] = payload.alertToneTitle
                     prefs[Keys.HAS_COMPLETED_ONBOARDING] = payload.hasCompletedOnboarding
@@ -655,6 +718,7 @@ class SettingsDataStore(private val context: Context) {
 
     suspend fun setMonitorPreset(preset: MonitorPreset) {
         context.monitorDataStore.edit { prefs ->
+            migrateLegacyMonitoringIfNeeded(prefs)
             prefs[Keys.MONITOR_PRESET] = preset.name
             prefs[Keys.ACTIVE_COUNTER_KEY] = preset.name
         }
@@ -676,8 +740,19 @@ class SettingsDataStore(private val context: Context) {
         context.monitorDataStore.edit { it[Keys.SHOW_PERSISTENT_NOTIFICATION] = enabled }
     }
 
+    suspend fun setCounterMonitoringEnabled(counterKey: String, enabled: Boolean) {
+        context.monitorDataStore.edit { prefs ->
+            migrateLegacyMonitoringIfNeeded(prefs)
+            prefs[monitoringEnabledKey(counterKey)] = enabled
+        }
+    }
+
     suspend fun setMonitoringEnabled(enabled: Boolean) {
-        context.monitorDataStore.edit { it[Keys.MONITORING_ENABLED] = enabled }
+        context.monitorDataStore.edit { prefs ->
+            val activeKey = resolvedActiveCounterKey(prefs)
+            prefs.remove(Keys.MONITORING_ENABLED)
+            prefs[monitoringEnabledKey(activeKey)] = enabled
+        }
     }
 
     suspend fun recordLastAlertTimestampMs(counterKey: String, timestampMs: Long) {

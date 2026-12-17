@@ -170,6 +170,7 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_AUTO_START_VIP = "extra_auto_start_vip"
         const val EXTRA_VIP_TARGET_COUNT = "extra_vip_target_count"
         const val EXTRA_OPEN_TAB = "extra_open_tab"
+        const val EXTRA_SELECT_COUNTER_KEY = "extra_select_counter_key"
 
         const val ACTION_SHORTCUT_VIP_RED = "com.example.action.SHORTCUT_VIP_RED"
         const val ACTION_SHORTCUT_VIP_FLEX = "com.example.action.SHORTCUT_VIP_FLEX"
@@ -177,6 +178,7 @@ class MainActivity : ComponentActivity() {
 
     private val pendingVipLaunch = MutableStateFlow<VipNumbersLaunch?>(null)
     private val pendingRequestedTab = MutableStateFlow<AppTab?>(null)
+    private val pendingSelectedCounterKey = MutableStateFlow<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -210,6 +212,8 @@ class MainActivity : ComponentActivity() {
                         onClearPendingVipLaunch = { pendingVipLaunch.value = null },
                         pendingRequestedTab = pendingRequestedTab,
                         onClearPendingRequestedTab = { pendingRequestedTab.value = null },
+                        pendingSelectedCounterKey = pendingSelectedCounterKey,
+                        onClearPendingSelectedCounterKey = { pendingSelectedCounterKey.value = null },
                     )
                 }
             }
@@ -287,6 +291,13 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        val selectCounterKey = incoming.getStringExtra(EXTRA_SELECT_COUNTER_KEY)
+        if (!selectCounterKey.isNullOrBlank()) {
+            incoming.removeExtra(EXTRA_SELECT_COUNTER_KEY)
+            if (hasToken) {
+                pendingSelectedCounterKey.value = selectCounterKey
+            }
+        }
     }
 }
 
@@ -298,6 +309,8 @@ fun RedCounterMonitorRoot(
     onClearPendingVipLaunch: () -> Unit = {},
     pendingRequestedTab: MutableStateFlow<AppTab?>? = null,
     onClearPendingRequestedTab: () -> Unit = {},
+    pendingSelectedCounterKey: MutableStateFlow<String?>? = null,
+    onClearPendingSelectedCounterKey: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -349,6 +362,17 @@ fun RedCounterMonitorRoot(
             requestedTab?.let { tab ->
                 currentTab = tab
                 onClearPendingRequestedTab()
+            }
+        }
+    }
+
+    if (pendingSelectedCounterKey != null) {
+        val selectedCounterKey by pendingSelectedCounterKey.collectAsStateWithLifecycle()
+        LaunchedEffect(selectedCounterKey) {
+            selectedCounterKey?.takeIf { it.isNotBlank() }?.let { key ->
+                viewModel.selectCounter(key)
+                currentTab = AppTab.DASHBOARD
+                onClearPendingSelectedCounterKey()
             }
         }
     }
@@ -567,7 +591,7 @@ fun RedCounterMonitorRoot(
         }
     }
 
-    LaunchedEffect(state.prefs.isMonitoringEnabled) {
+    LaunchedEffect(state.prefs.anyMonitoringEnabled) {
         viewModel.ensureServiceRunningIfEnabled()
     }
 
@@ -623,7 +647,7 @@ fun RedCounterMonitorRoot(
                     MonitorPreset.VODAFONE_FLEX -> "عداد أرقام فليكس"
                     MonitorPreset.CUSTOM -> activeCounter?.shortTitle ?: stringResource(R.string.app_name)
                 }
-                val isLive = state.runtime.isServiceRunning || state.prefs.isMonitoringEnabled
+                val isLive = activeCounter?.isMonitoringEnabled ?: state.prefs.isMonitoringEnabled
                 CenterAlignedTopAppBar(
                     title = {
                         Row(
@@ -749,28 +773,11 @@ fun RedCounterMonitorRoot(
                                 onRequestIgnoreBatteryOptimizations = ::requestBatteryOptimizationExemption,
                                 onRequestUnrestrictedData = ::openUnrestrictedDataSettings,
                                 onStartMonitoring = {
-                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                                        !hasNotificationPermission
-                                    ) {
-                                        notificationPermissionLauncher.launch(
-                                            Manifest.permission.POST_NOTIFICATIONS
-                                        )
-                                    }
-                                    isIgnoringBatteryOptimizations = checkIgnoringBattery()
-                                    isBackgroundDataUnrestricted = checkUnrestrictedData()
                                     viewModel.startMonitoring()
-                                    if (!isIgnoringBatteryOptimizations) {
-                                        requestBatteryOptimizationExemption()
-                                    }
-                                    if (!hasAcknowledgedSurvivalGuide ||
-                                        !hasNotificationPermission ||
-                                        !isIgnoringBatteryOptimizations ||
-                                        !isBackgroundDataUnrestricted
-                                    ) {
-                                        showBackgroundSurvivalDialog = true
-                                    }
                                 },
-                                onStopMonitoring = viewModel::stopMonitoring,
+                                onStopMonitoring = {
+                                    viewModel.stopMonitoring()
+                                },
                                 onCheckNow = viewModel::checkNow,
                                 onSelectCounter = viewModel::selectCounter,
                                 onAddCustomCounter = { name, url, initialConfig ->
@@ -904,6 +911,7 @@ fun RedCounterMonitorRoot(
                                     importMultipleBackupsLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
                                 },
                                 totalSnapshotsCount = state.allHistory.size,
+                                onToggleCounterMonitoring = viewModel::setCounterMonitoringEnabled,
                             )
                         }
                     }

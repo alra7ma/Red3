@@ -44,21 +44,41 @@ class MonitorQuickTileService : TileService() {
         val repo = app.container.repository
         tileScope.launch {
             val prefs = repo.preferencesFlow.first()
-            val runtime = repo.runtimeState.value
-            val currentlyActive = prefs.isMonitoringEnabled || runtime.isServiceRunning
+            val counters = repo.countersFlow.first()
+            val targetKey = prefs.activeCounterKey
+            val activeCounter = counters.firstOrNull { it.key == targetKey }
+            val currentlyActive = activeCounter?.isMonitoringEnabled ?: prefs.isMonitoringEnabled
             if (currentlyActive) {
-                RedMonitorService.cancelWatchdog(applicationContext)
-                RedMonitorService.stop(applicationContext)
-                repo.setMonitoringEnabled(false)
-                app.container.notificationHelper.cancelServiceStatusNotification()
+                repo.setCounterMonitoringEnabled(targetKey, false)
+                val remaining = repo.getCountersSnapshot().filter { it.isMonitoringEnabled }
+                if (remaining.isEmpty()) {
+                    RedMonitorService.cancelWatchdog(applicationContext)
+                    RedMonitorService.stop(applicationContext)
+                    app.container.notificationHelper.cancelServiceStatusNotification()
+                } else {
+                    RedMonitorService.stopCounter(
+                        applicationContext,
+                        targetKey,
+                        prefs.showPersistentNotification,
+                    )
+                    app.container.notificationHelper.cancelCounterStatusNotification(targetKey)
+                }
             } else {
-                repo.setMonitoringEnabled(true)
+                repo.setCounterMonitoringEnabled(targetKey, true)
                 val started = runCatching {
-                    RedMonitorService.start(applicationContext, prefs.showPersistentNotification)
-                    true
+                    RedMonitorService.start(
+                        applicationContext,
+                        prefs.showPersistentNotification,
+                        counterKey = targetKey,
+                    )
                 }.getOrDefault(false)
                 if (!started) {
-                    RedMonitorService.scheduleWatchdog(applicationContext, 1_500L)
+                    val intervalSec = activeCounter?.effectiveIntervalSeconds(prefs.intervalSeconds)
+                        ?: prefs.intervalSeconds
+                    RedMonitorService.scheduleWatchdog(
+                        applicationContext,
+                        intervalSec.coerceAtLeast(1) * 1000L,
+                    )
                 }
             }
             refreshTileState()
@@ -71,11 +91,11 @@ class MonitorQuickTileService : TileService() {
         val repo = app.container.repository
         tileScope.launch {
             val prefs = repo.preferencesFlow.first()
-            val runtime = repo.runtimeState.value
             val counters = repo.countersFlow.first()
             val activeCounter = counters.firstOrNull { it.key == prefs.activeCounterKey }
-            val active = prefs.isMonitoringEnabled || runtime.isServiceRunning
-            val countStr = prefs.lastKnownCount?.toString() ?: "—"
+            val active = activeCounter?.isMonitoringEnabled ?: prefs.isMonitoringEnabled
+            val countValue = activeCounter?.stats?.lastKnownCount ?: prefs.lastKnownCount
+            val countStr = countValue?.toString() ?: "—"
             val shortName = activeCounter?.shortTitle ?: "العداد"
 
             tile.state = if (active) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE

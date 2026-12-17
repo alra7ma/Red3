@@ -29,6 +29,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -39,6 +40,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -60,6 +63,7 @@ fun SettingsMonitoringContent(
     onDeleteCustomCounter: (counterKey: String) -> Unit,
     onClearCustomSelector: () -> Unit,
     onAddCustomCounterClick: () -> Unit,
+    onToggleCounterMonitoring: (counterKey: String, enabled: Boolean) -> Unit = { _, _ -> },
 ) {
     val redProfile = counters.firstOrNull { it.key == MonitorTarget.KEY_RED }
     val flexProfile = counters.firstOrNull { it.key == MonitorTarget.KEY_FLEX }
@@ -73,6 +77,7 @@ fun SettingsMonitoringContent(
             ruleSummary = buildRuleSummary(profile, prefs.intervalSeconds, formatInterval),
             selected = prefs.activeCounterKey == MonitorTarget.KEY_RED,
             onClick = { onSelectCounter(MonitorTarget.KEY_RED) },
+            onToggleMonitoring = { enabled -> onToggleCounterMonitoring(profile.key, enabled) },
             testTag = "preset_red_option",
             trailingActions = {
                 CounterQuickActionsRow(
@@ -92,6 +97,7 @@ fun SettingsMonitoringContent(
             ruleSummary = buildRuleSummary(profile, prefs.intervalSeconds, formatInterval),
             selected = prefs.activeCounterKey == MonitorTarget.KEY_FLEX,
             onClick = { onSelectCounter(MonitorTarget.KEY_FLEX) },
+            onToggleMonitoring = { enabled -> onToggleCounterMonitoring(profile.key, enabled) },
             testTag = "preset_flex_option",
             trailingActions = {
                 CounterQuickActionsRow(
@@ -126,6 +132,7 @@ fun SettingsMonitoringContent(
                 ruleSummary = buildRuleSummary(custom, prefs.intervalSeconds, formatInterval),
                 selected = isSelected,
                 onClick = { onSelectCounter(custom.key) },
+                onToggleMonitoring = { enabled -> onToggleCounterMonitoring(custom.key, enabled) },
                 testTag = "custom_counter_option_${custom.key}",
                 trailingActions = {
                     CounterQuickActionsRow(
@@ -269,6 +276,7 @@ private fun CounterSelectorRow(
     ruleSummary: String,
     selected: Boolean,
     onClick: () -> Unit,
+    onToggleMonitoring: (Boolean) -> Unit,
     testTag: String,
     trailingActions: (@Composable () -> Unit)? = null,
 ) {
@@ -355,13 +363,22 @@ private fun CounterSelectorRow(
                         )
                     }
                     Text(
-                        text = ruleSummary,
+                        text = "$ruleSummary • ${if (profile.isMonitoringEnabled) "مراقبة نشطة" else "مراقبة متوقفة"}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = accent,
+                        color = if (profile.isMonitoringEnabled) com.example.ui.theme.SignalEmerald else accent,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+                Switch(
+                    checked = profile.isMonitoringEnabled,
+                    onCheckedChange = onToggleMonitoring,
+                    modifier = Modifier
+                        .semantics {
+                            contentDescription = "تشغيل أو إيقاف مراقبة $title"
+                        }
+                        .testTag("counter_monitor_switch_${profile.key}"),
+                )
             }
 
             if (trailingActions != null) {

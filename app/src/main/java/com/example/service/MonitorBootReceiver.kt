@@ -34,16 +34,21 @@ class MonitorBootReceiver : BroadcastReceiver() {
                             enabled = prefs.quietHoursEnabled && prefs.morningSummaryEnabled,
                             targetMinutes = prefs.quietEndMinutes,
                         )
-                        if (prefs.isMonitoringEnabled) {
+                        if (prefs.anyMonitoringEnabled) {
+                            val monitoredCounters = app.container.repository.getCountersSnapshot()
+                                .filter { it.isMonitoringEnabled }
                             val started = if (prefs.showPersistentNotification) {
                                 RedMonitorService.start(app, showPersistentNotification = true)
                             } else {
                                 false
                             }
                             if (!started) {
+                                val minIntervalSec = monitoredCounters
+                                    .minOfOrNull { it.effectiveIntervalSeconds(prefs.intervalSeconds) }
+                                    ?: prefs.intervalSeconds
                                 RedMonitorService.scheduleWatchdog(
                                     app,
-                                    prefs.intervalSeconds.coerceAtLeast(1) * 1000L,
+                                    minIntervalSec.coerceAtLeast(1) * 1000L,
                                 )
                             }
                         }

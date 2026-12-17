@@ -151,7 +151,9 @@ class RedCounterApp : Application() {
                 enabled = prefs.quietHoursEnabled && prefs.morningSummaryEnabled,
                 targetMinutes = prefs.quietEndMinutes,
             )
-            if (prefs.isMonitoringEnabled) {
+            if (prefs.anyMonitoringEnabled) {
+                val monitoredCounters = container.repository.getCountersSnapshot()
+                    .filter { it.isMonitoringEnabled }
                 val started = if (prefs.showPersistentNotification) {
                     RedMonitorService.start(
                         this@RedCounterApp,
@@ -161,7 +163,10 @@ class RedCounterApp : Application() {
                     false
                 }
                 if (!started || !prefs.showPersistentNotification) {
-                    val delayMs = prefs.intervalSeconds.coerceAtLeast(1) * 1000L
+                    val minIntervalSec = monitoredCounters
+                        .minOfOrNull { it.effectiveIntervalSeconds(prefs.intervalSeconds) }
+                        ?: prefs.intervalSeconds
+                    val delayMs = minIntervalSec.coerceAtLeast(1) * 1000L
                     RedMonitorService.scheduleWatchdog(this@RedCounterApp, delayMs)
                 }
             }

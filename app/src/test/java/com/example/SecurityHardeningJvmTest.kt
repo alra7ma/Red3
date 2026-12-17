@@ -182,4 +182,75 @@ class SecurityHardeningJvmTest {
         assertFalse(emptySelection.hasAnySelected)
         assertTrue(BackupImportSelection().hasAnySelected)
     }
+
+    @Test
+    fun `status notification ids are isolated and deterministic per counter key`() {
+        val redId = com.example.notifications.NotificationHelper.statusNotificationIdFor(MonitorTarget.KEY_RED)
+        val flexId = com.example.notifications.NotificationHelper.statusNotificationIdFor(MonitorTarget.KEY_FLEX)
+        val customAId = com.example.notifications.NotificationHelper.statusNotificationIdFor("custom_alpha")
+        val customBId = com.example.notifications.NotificationHelper.statusNotificationIdFor("custom_beta")
+
+        assertEquals(1010, redId)
+        assertEquals(1011, flexId)
+        assertTrue(customAId >= 1012)
+        assertTrue(customBId >= 1012)
+        assertTrue(setOf(redId, flexId, customAId, customBId).size == 4)
+        assertTrue(
+            com.example.notifications.NotificationHelper.STATUS_NOTIFICATION_ID !in
+                setOf(redId, flexId, customAId, customBId)
+        )
+    }
+
+    @Test
+    fun `runtime state tracks per counter checking and next check timestamps independently`() {
+        val runtime = com.example.model.LiveMonitorRuntimeState(
+            isServiceRunning = true,
+            runningCounterKeys = setOf(MonitorTarget.KEY_RED, MonitorTarget.KEY_FLEX),
+            checkingCounterKeys = setOf(MonitorTarget.KEY_FLEX),
+            nextCheckTimestampByCounter = mapOf(
+                MonitorTarget.KEY_RED to 1_700_000_120_000L,
+                MonitorTarget.KEY_FLEX to 1_700_000_060_000L,
+            ),
+        )
+        assertFalse(runtime.isCounterChecking(MonitorTarget.KEY_RED))
+        assertTrue(runtime.isCounterChecking(MonitorTarget.KEY_FLEX))
+        assertEquals(1_700_000_120_000L, runtime.nextCheckFor(MonitorTarget.KEY_RED))
+        assertEquals(1_700_000_060_000L, runtime.nextCheckFor(MonitorTarget.KEY_FLEX))
+        assertEquals(null, runtime.nextCheckFor("custom_missing"))
+    }
+
+    @Test
+    fun `counter profiles and preferences track monitoring state independently per counter`() {
+        val redProfile = com.example.model.CounterProfile(
+            key = MonitorTarget.KEY_RED,
+            preset = MonitorPreset.VODAFONE_RED,
+            title = "فودافون ريد",
+            shortTitle = "ريد",
+            url = MonitorTarget.RED_URL,
+            cssSelector = MonitorTarget.RED_COUNTER_SELECTOR,
+            isBuiltIn = true,
+            includeInParallel = false,
+            isMonitoringEnabled = false,
+        )
+        val flexProfile = com.example.model.CounterProfile(
+            key = MonitorTarget.KEY_FLEX,
+            preset = MonitorPreset.VODAFONE_FLEX,
+            title = "فودافون فليكس",
+            shortTitle = "فليكس",
+            url = MonitorTarget.FLEX_URL,
+            cssSelector = "",
+            isBuiltIn = true,
+            includeInParallel = false,
+            isMonitoringEnabled = true,
+        )
+        val prefs = com.example.model.MonitorPreferences(
+            activeCounterKey = MonitorTarget.KEY_RED,
+            isMonitoringEnabled = redProfile.isMonitoringEnabled,
+            anyMonitoringEnabled = redProfile.isMonitoringEnabled || flexProfile.isMonitoringEnabled,
+        )
+        assertFalse(redProfile.isMonitoringEnabled)
+        assertTrue(flexProfile.isMonitoringEnabled)
+        assertFalse(prefs.isMonitoringEnabled)
+        assertTrue(prefs.anyMonitoringEnabled)
+    }
 }

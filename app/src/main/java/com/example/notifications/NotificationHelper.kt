@@ -37,6 +37,15 @@ class NotificationHelper(private val context: Context) {
         const val STATUS_COUNTER_BASE_ID = 1010
         const val MAX_COUNTER_STATUS_IDS = 50
         private const val ALERT_NOTIFICATION_BASE_ID = 2000
+
+        fun statusNotificationIdFor(counterKey: String): Int = when (counterKey) {
+            MonitorTarget.KEY_RED -> STATUS_COUNTER_BASE_ID
+            MonitorTarget.KEY_FLEX -> STATUS_COUNTER_BASE_ID + 1
+            else -> {
+                val slot = (counterKey.hashCode() and 0x7FFFFFFF) % (MAX_COUNTER_STATUS_IDS - 2)
+                STATUS_COUNTER_BASE_ID + 2 + slot
+            }
+        }
     }
 
     private val manager: NotificationManager =
@@ -129,29 +138,56 @@ class NotificationHelper(private val context: Context) {
         isPausedNoInternet: Boolean = false,
         requestCodeOffset: Int = 0,
     ): Notification {
+        val counterKey = counter?.key
+        val openRequestCode = if (counterKey != null) {
+            stableRequestCode(10, counterKey)
+        } else {
+            100 + requestCodeOffset
+        }
+        val checkRequestCode = if (counterKey != null) {
+            stableRequestCode(11, counterKey)
+        } else {
+            11 + requestCodeOffset
+        }
+        val stopRequestCode = if (counterKey != null) {
+            stableRequestCode(12, counterKey)
+        } else {
+            12 + requestCodeOffset
+        }
+
         val openAppIntent = PendingIntent.getActivity(
             context,
-            100 + requestCodeOffset,
+            openRequestCode,
             Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                if (counterKey != null) {
+                    attachInternalToken()
+                    putExtra(MainActivity.EXTRA_SELECT_COUNTER_KEY, counterKey)
+                }
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
         val checkNowIntent = PendingIntent.getBroadcast(
             context,
-            11,
+            checkRequestCode,
             Intent(context, NotificationActionReceiver::class.java).apply {
                 action = NotificationActionReceiver.ACTION_CHECK_NOW
+                if (counterKey != null) {
+                    putExtra(NotificationActionReceiver.EXTRA_COUNTER_KEY, counterKey)
+                }
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
         val stopIntent = PendingIntent.getBroadcast(
             context,
-            12,
+            stopRequestCode,
             Intent(context, NotificationActionReceiver::class.java).apply {
                 action = NotificationActionReceiver.ACTION_STOP_MONITOR
+                if (counterKey != null) {
+                    putExtra(NotificationActionReceiver.EXTRA_COUNTER_KEY, counterKey)
+                }
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
@@ -193,6 +229,8 @@ class NotificationHelper(private val context: Context) {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)
+            .setGroup("counter_status_${counterKey ?: "default"}")
+            .setSortKey(counterKey ?: "default")
             .setColor(if (isPausedNoInternet) 0xFFFFA000.toInt() else 0xFF00C853.toInt())
 
         if (!isPausedNoInternet) {
@@ -210,19 +248,28 @@ class NotificationHelper(private val context: Context) {
         if (!hasNotificationPermission()) return
         val nm = NotificationManagerCompat.from(context)
         nm.cancel(STATUS_NOTIFICATION_ID)
-        val bounded = counters.take(MAX_COUNTER_STATUS_IDS)
-        bounded.forEachIndexed { index, counter ->
+        val activeIds = HashSet<Int>(counters.size)
+        counters.forEach { counter ->
+            val notifId = statusNotificationIdFor(counter.key)
+            activeIds += notifId
             val notif = buildCounterStatusNotification(
                 counter = counter,
                 globalIntervalSeconds = globalIntervalSeconds,
                 isPausedNoInternet = isPausedNoInternet,
-                requestCodeOffset = index,
             )
-            nm.notify(STATUS_COUNTER_BASE_ID + index, notif)
+            nm.notify(notifId, notif)
         }
-        for (index in bounded.size until MAX_COUNTER_STATUS_IDS) {
-            nm.cancel(STATUS_COUNTER_BASE_ID + index)
+        for (index in 0 until MAX_COUNTER_STATUS_IDS) {
+            val id = STATUS_COUNTER_BASE_ID + index
+            if (id !in activeIds) {
+                nm.cancel(id)
+            }
         }
+    }
+
+    fun cancelCounterStatusNotification(counterKey: String) {
+        if (counterKey.isBlank()) return
+        NotificationManagerCompat.from(context).cancel(statusNotificationIdFor(counterKey))
     }
 
     fun cancelServiceStatusNotification() {

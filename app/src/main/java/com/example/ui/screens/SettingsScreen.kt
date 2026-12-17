@@ -73,6 +73,7 @@ fun SettingsScreen(
     onImportLocalBackup: () -> Unit,
     onImportMultipleLocalBackups: () -> Unit = {},
     totalSnapshotsCount: Int = 0,
+    onToggleCounterMonitoring: (counterKey: String, enabled: Boolean) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     var expandedSections by remember {
@@ -156,6 +157,7 @@ fun SettingsScreen(
                         editingCounter = null
                         showAddCustomDialog = true
                     },
+                    onToggleCounterMonitoring = onToggleCounterMonitoring,
                 )
             }
         }

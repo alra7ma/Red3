@@ -22,8 +22,13 @@ class ServiceWatchdogReceiver : BroadcastReceiver() {
             try {
                 withTimeoutOrNull(8_500L) {
                     val prefs = app.container.repository.preferencesFlow.first()
-                    if (prefs.isMonitoringEnabled) {
-                        val delayMs = prefs.intervalSeconds.coerceAtLeast(1) * 1000L
+                    if (prefs.anyMonitoringEnabled) {
+                        val monitoredCounters = app.container.repository.getCountersSnapshot()
+                            .filter { it.isMonitoringEnabled }
+                        val minIntervalSec = monitoredCounters
+                            .minOfOrNull { it.effectiveIntervalSeconds(prefs.intervalSeconds) }
+                            ?: prefs.intervalSeconds
+                        val delayMs = minIntervalSec.coerceAtLeast(1) * 1000L
                         val started = if (prefs.showPersistentNotification) {
                             RedMonitorService.start(app, showPersistentNotification = true)
                         } else {
@@ -33,7 +38,11 @@ class ServiceWatchdogReceiver : BroadcastReceiver() {
                         if (!started) {
                             RedMonitorService.scheduleWatchdog(app, delayMs)
                             val job = app.runBackgroundWork("RedCounter::WatchdogCheck") {
-                                runCatching { app.container.repository.performCounterCheck() }
+                                runCatching {
+                                    app.container.repository.performCounterCheck(
+                                        respectPerCounterIntervals = true,
+                                    )
+                                }
                             }
                             job.join()
                         }

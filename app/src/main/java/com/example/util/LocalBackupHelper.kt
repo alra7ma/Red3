@@ -112,6 +112,7 @@ data class LocalBackupPayload(
     val vipVaultEntries: List<VipVaultEntry>? = null,
     val vipArchivedRuns: List<VipArchivedRun>? = null,
     val vipSpecPreferences: BackupVipSpecPreferences? = null,
+    val monitoredCounterKeys: Set<String> = emptySet(),
 ) {
     val isFullBackup: Boolean
         get() = version >= 3
@@ -142,6 +143,7 @@ object LocalBackupHelper {
         vipVaultEntries: List<VipVaultEntry>? = null,
         vipArchivedRuns: List<VipArchivedRun>? = null,
         vipSpecPreferences: BackupVipSpecPreferences? = null,
+        monitoredCounterKeys: Set<String> = emptySet(),
     ): String {
         val root = JSONObject().apply {
             put("version", BACKUP_VERSION)
@@ -155,6 +157,9 @@ object LocalBackupHelper {
             put("parallelRedEnabled", prefs.parallelRedEnabled)
             put("parallelFlexEnabled", prefs.parallelFlexEnabled)
             put("isMonitoringEnabled", prefs.isMonitoringEnabled)
+            put("monitoredCounterKeys", JSONArray().apply {
+                monitoredCounterKeys.forEach { put(it) }
+            })
             put("notifyOnIncrease", true)
             put("notifyOnDecrease", false)
             put("flashDropAlertEnabled", prefs.flashDropAlertEnabled)
@@ -547,6 +552,18 @@ object LocalBackupHelper {
                 )
             } ?: FloatingOverlayConfig()
 
+            val monitoredArr = root.optJSONArray("monitoredCounterKeys")
+            val monitoredCounterKeys = if (monitoredArr != null) {
+                buildSet {
+                    for (i in 0 until monitoredArr.length()) {
+                        val k = monitoredArr.optString(i).trim()
+                        if (k.isNotEmpty()) add(k)
+                    }
+                }
+            } else {
+                emptySet()
+            }
+
             LocalBackupPayload(
                 activeCounterKey = activeKey,
                 intervalSeconds = root.optInt("intervalSeconds", 60).coerceIn(
@@ -592,6 +609,7 @@ object LocalBackupHelper {
                 vipVaultEntries = vipVaultEntries,
                 vipArchivedRuns = vipArchivedRuns,
                 vipSpecPreferences = vipSpecPreferences,
+                monitoredCounterKeys = monitoredCounterKeys,
             )
         }.getOrNull()
     }

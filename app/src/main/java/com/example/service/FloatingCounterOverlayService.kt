@@ -105,6 +105,9 @@ class FloatingCounterOverlayService : Service() {
     @Volatile
     private var currentIsMonitoringRunning: Boolean = false
 
+    @Volatile
+    private var currentCounterKey: String = MonitorTarget.KEY_RED
+
     private fun ensureForegroundOverlayNotification() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val app = application as? RedCounterApp
@@ -465,7 +468,10 @@ class FloatingCounterOverlayService : Service() {
                     ?: if (config.pinnedCounterKey.isBlank()) prefs.lastDelta else 0L
                 currentKnownCount = resolvedCount
 
-                val isRunning = runtime.isServiceRunning || prefs.isMonitoringEnabled
+                val targetKey = displayCounter?.key ?: prefs.activeCounterKey
+                currentCounterKey = targetKey
+                val isRunning = displayCounter?.isMonitoringEnabled ?: prefs.isMonitoringEnabled
+                val isCheckingNow = runtime.isCounterChecking(targetKey)
                 currentIsMonitoringRunning = isRunning
 
                 val accentArgb = displayCounter?.effectiveAccentColorArgb ?: 0xFFE60000L
@@ -477,7 +483,7 @@ class FloatingCounterOverlayService : Service() {
                 titleView?.visibility = if (config.showCounterName) View.VISIBLE else View.GONE
                 countView?.visibility = if (config.showCountValue) View.VISIBLE else View.GONE
 
-                titleView?.text = if (runtime.isCheckingNow) "$shortLabel • جاري الفحص…" else shortLabel
+                titleView?.text = if (isCheckingNow) "$shortLabel • جاري الفحص…" else shortLabel
                 val countFormatted = resolvedCount?.let { CountFormatter.formatCount(it) } ?: "—"
                 countView?.let { cv ->
                     cv.text = countFormatted
@@ -492,7 +498,7 @@ class FloatingCounterOverlayService : Service() {
                 val dotDrawable = statusDotView?.background as? GradientDrawable
                 dotDrawable?.setColor(
                     when {
-                        runtime.isCheckingNow -> Color.parseColor("#FFB300")
+                        isCheckingNow -> Color.parseColor("#FFB300")
                         isRunning -> Color.parseColor("#00E676")
                         else -> Color.parseColor("#8A909E")
                     }
@@ -590,12 +596,17 @@ class FloatingCounterOverlayService : Service() {
     private fun triggerQuickCheck() {
         val app = application as? RedCounterApp ?: return
         val repo = app.container.repository
+        val targetKey = currentCounterKey
         scope.launch {
             val prefs = repo.preferencesFlow.first()
             if (repo.runtimeState.value.isServiceRunning) {
-                RedMonitorService.triggerImmediateCheck(applicationContext, prefs.showPersistentNotification)
+                RedMonitorService.triggerImmediateCheck(
+                    applicationContext,
+                    prefs.showPersistentNotification,
+                    counterKey = targetKey,
+                )
             } else {
-                repo.performCounterCheck()
+                repo.performCounterCheck(targetCounterKey = targetKey)
             }
         }
     }
@@ -603,18 +614,36 @@ class FloatingCounterOverlayService : Service() {
     private fun toggleMonitoringFromBubble() {
         val app = application as? RedCounterApp ?: return
         val repo = app.container.repository
+        val targetKey = currentCounterKey
         scope.launch {
             val prefs = repo.preferencesFlow.first()
-            val isActive = repo.runtimeState.value.isServiceRunning || prefs.isMonitoringEnabled
+            val counters = repo.countersFlow.first()
+            val targetCounter = counters.firstOrNull { it.key == targetKey }
+            val isActive = targetCounter?.isMonitoringEnabled ?: prefs.isMonitoringEnabled
             if (isActive) {
-                repo.setServiceRunning(false)
-                RedMonitorService.cancelWatchdog(applicationContext)
-                RedMonitorService.stop(applicationContext)
-                repo.setMonitoringEnabled(false)
-                app.container.notificationHelper.cancelServiceStatusNotification()
+                repo.setCounterMonitoringEnabled(targetKey, false)
+                val remaining = repo.getCountersSnapshot().filter { it.isMonitoringEnabled }
+                if (remaining.isEmpty()) {
+                    repo.setServiceRunning(false)
+                    RedMonitorService.cancelWatchdog(applicationContext)
+                    RedMonitorService.stop(applicationContext)
+                    app.container.notificationHelper.cancelServiceStatusNotification()
+                } else {
+                    RedMonitorService.stopCounter(
+                        applicationContext,
+                        targetKey,
+                        prefs.showPersistentNotification,
+                    )
+                    app.container.notificationHelper.cancelCounterStatusNotification(targetKey)
+                }
             } else {
+                repo.setCounterMonitoringEnabled(targetKey, true)
                 repo.setServiceRunning(true)
-                RedMonitorService.start(applicationContext, prefs.showPersistentNotification)
+                RedMonitorService.start(
+                    applicationContext,
+                    prefs.showPersistentNotification,
+                    counterKey = targetKey,
+                )
             }
         }
     }

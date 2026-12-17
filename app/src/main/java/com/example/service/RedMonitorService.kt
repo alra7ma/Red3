@@ -36,8 +36,10 @@ class RedMonitorService : Service() {
     companion object {
         const val ACTION_START = "com.example.action.START_MONITOR"
         const val ACTION_STOP = "com.example.action.STOP_MONITOR"
+        const val ACTION_STOP_COUNTER = "com.example.action.STOP_COUNTER_MONITOR"
         const val ACTION_CHECK_NOW = "com.example.action.CHECK_NOW"
         const val ACTION_SYNC_NOTIFICATION = "com.example.action.SYNC_NOTIFICATION"
+        const val EXTRA_COUNTER_KEY = "extra_counter_key"
         private const val EXTRA_USE_FOREGROUND = "extra_use_foreground"
         private const val WATCHDOG_REQUEST_CODE = 404
         private const val CYCLE_LOCK_TIMEOUT_MS = 1_860_000L
@@ -57,11 +59,18 @@ class RedMonitorService : Service() {
             return hasTransport && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
         }
 
-        fun start(context: Context, showPersistentNotification: Boolean = true): Boolean {
+        fun start(
+            context: Context,
+            showPersistentNotification: Boolean = true,
+            counterKey: String? = null,
+        ): Boolean {
             intentionalStopRequested = false
             val intent = Intent(context, RedMonitorService::class.java).apply {
                 action = ACTION_START
                 putExtra(EXTRA_USE_FOREGROUND, showPersistentNotification)
+                if (!counterKey.isNullOrBlank()) {
+                    putExtra(EXTRA_COUNTER_KEY, counterKey)
+                }
             }
             return runCatching {
                 if (showPersistentNotification && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -89,6 +98,22 @@ class RedMonitorService : Service() {
             }.getOrDefault(false)
         }
 
+        fun stopCounter(
+            context: Context,
+            counterKey: String,
+            showPersistentNotification: Boolean = true,
+        ): Boolean {
+            val intent = Intent(context, RedMonitorService::class.java).apply {
+                action = ACTION_STOP_COUNTER
+                putExtra(EXTRA_COUNTER_KEY, counterKey)
+                putExtra(EXTRA_USE_FOREGROUND, showPersistentNotification)
+            }
+            return runCatching {
+                context.startService(intent)
+                true
+            }.getOrDefault(false)
+        }
+
         fun stop(context: Context) {
             intentionalStopRequested = true
             cancelWatchdog(context.applicationContext)
@@ -97,11 +122,18 @@ class RedMonitorService : Service() {
             }
         }
 
-        fun triggerImmediateCheck(context: Context, showPersistentNotification: Boolean = true): Boolean {
+        fun triggerImmediateCheck(
+            context: Context,
+            showPersistentNotification: Boolean = true,
+            counterKey: String? = null,
+        ): Boolean {
             intentionalStopRequested = false
             val intent = Intent(context, RedMonitorService::class.java).apply {
                 action = ACTION_CHECK_NOW
                 putExtra(EXTRA_USE_FOREGROUND, showPersistentNotification)
+                if (!counterKey.isNullOrBlank()) {
+                    putExtra(EXTRA_COUNTER_KEY, counterKey)
+                }
             }
             return runCatching {
                 if (showPersistentNotification && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -168,6 +200,9 @@ class RedMonitorService : Service() {
     @Volatile
     private var latestStartId: Int = 0
 
+    @Volatile
+    private var currentForegroundNotifId: Int = 0
+
     private val networkAvailableFlow = MutableStateFlow(true)
 
     private var wakeLock: PowerManager.WakeLock? = null
@@ -190,10 +225,32 @@ class RedMonitorService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         latestStartId = startId
         val startedAsForeground = intent?.getBooleanExtra(EXTRA_USE_FOREGROUND, false) == true
+        val targetCounterKey = intent?.getStringExtra(EXTRA_COUNTER_KEY)?.takeIf { it.isNotBlank() }
         when (intent?.action) {
             ACTION_STOP -> {
                 stopMonitoring()
                 return START_NOT_STICKY
+            }
+            ACTION_STOP_COUNTER -> {
+                serviceScope.launch {
+                    if (targetCounterKey != null) {
+                        repository.setCounterMonitoringEnabled(targetCounterKey, false)
+                    }
+                    val (prefs, counters) = repository.prefsAndCountersFlow.first()
+                    val monitored = counters.filter { it.isMonitoringEnabled }
+                    if (monitored.isEmpty()) {
+                        stopMonitoring()
+                    } else {
+                        syncNotificationsAndForeground(
+                            showPersistent = prefs.showPersistentNotification,
+                            counters = counters,
+                            globalIntervalSeconds = prefs.intervalSeconds,
+                            pausedNoInternet = isPausedForNoInternet,
+                        )
+                        val delayMs = repository.computeNextLoopDelayMs()
+                        scheduleWatchdog(applicationContext, delayMs + 45_000L)
+                    }
+                }
             }
             ACTION_SYNC_NOTIFICATION -> {
                 intentionalStopRequested = false
@@ -203,26 +260,21 @@ class RedMonitorService : Service() {
                 isPausedForNoInternet = !online
                 repository.setPausedNoInternet(!online)
                 if (startedAsForeground) {
-                    ensureForegroundStarted(isPausedNoInternet = !online)
+                    ensureForegroundPlaceholder(isPausedNoInternet = !online, preferredCounterKey = targetCounterKey)
                 }
                 if (!online) releaseLocks()
                 serviceScope.launch {
                     val (prefs, counters) = repository.prefsAndCountersFlow.first()
-                    if (prefs.showPersistentNotification && keepRunning) {
-                        ensureForegroundStarted(
-                            isPausedNoInternet = isPausedForNoInternet,
-                            counters = counters,
-                            globalIntervalSeconds = prefs.intervalSeconds,
-                        )
-                        notificationHelper.updatePerCounterStatusNotifications(
-                            counters = counters,
-                            globalIntervalSeconds = prefs.intervalSeconds,
-                            isPausedNoInternet = isPausedForNoInternet,
-                        )
-                    } else {
-                        stopForeground(STOP_FOREGROUND_REMOVE)
-                        notificationHelper.cancelServiceStatusNotification()
+                    if (counters.none { it.isMonitoringEnabled }) {
+                        stopMonitoring()
+                        return@launch
                     }
+                    syncNotificationsAndForeground(
+                        showPersistent = prefs.showPersistentNotification,
+                        counters = counters,
+                        globalIntervalSeconds = prefs.intervalSeconds,
+                        pausedNoInternet = isPausedForNoInternet,
+                    )
                     if (monitorLoopJob?.isActive != true) {
                         startMonitoringLoop()
                     }
@@ -235,7 +287,7 @@ class RedMonitorService : Service() {
                 networkAvailableFlow.value = online
                 if (!online) {
                     if (startedAsForeground) {
-                        ensureForegroundStarted(isPausedNoInternet = true)
+                        ensureForegroundPlaceholder(isPausedNoInternet = true, preferredCounterKey = targetCounterKey)
                     }
                     serviceScope.launch { enterOfflinePauseState() }
                     if (monitorLoopJob?.isActive != true) {
@@ -246,18 +298,24 @@ class RedMonitorService : Service() {
                 isPausedForNoInternet = false
                 repository.setPausedNoInternet(false)
                 if (startedAsForeground) {
-                    ensureForegroundStarted(isPausedNoInternet = false)
+                    ensureForegroundPlaceholder(isPausedNoInternet = false, preferredCounterKey = targetCounterKey)
                 }
-                if (monitorLoopJob?.isActive == true) {
-                    serviceScope.launch {
-                        runSingleCycleSafely(respectPerCounterIntervals = false)
-                        if (!isPausedForNoInternet) {
-                            val delayMs = repository.computeNextLoopDelayMs()
-                            repository.updateNextCheckTimestamp(System.currentTimeMillis() + delayMs)
-                        }
+                serviceScope.launch {
+                    runSingleCycleSafely(
+                        respectPerCounterIntervals = false,
+                        targetCounterKey = targetCounterKey,
+                    )
+                    if (!isPausedForNoInternet) {
+                        repository.computeNextLoopDelayMs()
                     }
-                } else {
-                    startMonitoringLoop()
+                    val (_, postCounters) = repository.prefsAndCountersFlow.first()
+                    if (postCounters.any { it.isMonitoringEnabled }) {
+                        if (monitorLoopJob?.isActive != true) {
+                            startMonitoringLoop()
+                        }
+                    } else {
+                        stopMonitoring(clearCounterFlags = false)
+                    }
                 }
             }
             else -> {
@@ -267,10 +325,15 @@ class RedMonitorService : Service() {
                 networkAvailableFlow.value = online
                 isPausedForNoInternet = !online
                 if (startedAsForeground) {
-                    ensureForegroundStarted(isPausedNoInternet = !online)
+                    ensureForegroundPlaceholder(isPausedNoInternet = !online, preferredCounterKey = targetCounterKey)
                 }
                 if (!online) releaseLocks()
-                startMonitoringLoop()
+                serviceScope.launch {
+                    if (targetCounterKey != null) {
+                        repository.setCounterMonitoringEnabled(targetCounterKey, true)
+                    }
+                    startMonitoringLoop()
+                }
             }
         }
         return START_STICKY
@@ -348,21 +411,12 @@ class RedMonitorService : Service() {
         repository.setPausedNoInternet(true)
         releaseLocks()
         val (prefs, counters) = repository.prefsAndCountersFlow.first()
-        if (prefs.showPersistentNotification && keepRunning) {
-            ensureForegroundStarted(
-                isPausedNoInternet = true,
-                counters = counters,
-                globalIntervalSeconds = prefs.intervalSeconds,
-            )
-            notificationHelper.updatePerCounterStatusNotifications(
-                counters = counters,
-                globalIntervalSeconds = prefs.intervalSeconds,
-                isPausedNoInternet = true,
-            )
-        } else {
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            notificationHelper.cancelServiceStatusNotification()
-        }
+        syncNotificationsAndForeground(
+            showPersistent = prefs.showPersistentNotification,
+            counters = counters,
+            globalIntervalSeconds = prefs.intervalSeconds,
+            pausedNoInternet = true,
+        )
     }
 
     private fun unregisterNetworkRecoveryCallback() {
@@ -412,25 +466,70 @@ class RedMonitorService : Service() {
         }
     }
 
-    private fun ensureForegroundStarted(
+    private fun ensureForegroundPlaceholder(
         isPausedNoInternet: Boolean = false,
-        counters: List<CounterProfile> = emptyList(),
-        globalIntervalSeconds: Int = 60,
+        preferredCounterKey: String? = null,
     ) {
+        val targetId = when {
+            preferredCounterKey != null -> NotificationHelper.statusNotificationIdFor(preferredCounterKey)
+            currentForegroundNotifId != 0 -> currentForegroundNotifId
+            else -> NotificationHelper.STATUS_COUNTER_BASE_ID
+        }
         val notification = notificationHelper.buildCounterStatusNotification(
-            counter = counters.firstOrNull(),
-            globalIntervalSeconds = globalIntervalSeconds,
+            counter = null,
+            globalIntervalSeconds = 60,
             isPausedNoInternet = isPausedNoInternet,
-            requestCodeOffset = 0,
         )
+        startForegroundCompat(targetId, notification)
+        currentForegroundNotifId = targetId
+    }
+
+    private fun startForegroundCompat(notifId: Int, notification: android.app.Notification) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(
-                NotificationHelper.STATUS_COUNTER_BASE_ID,
+                notifId,
                 notification,
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
             )
         } else {
-            startForeground(NotificationHelper.STATUS_COUNTER_BASE_ID, notification)
+            startForeground(notifId, notification)
+        }
+    }
+
+    private fun syncNotificationsAndForeground(
+        showPersistent: Boolean,
+        counters: List<CounterProfile>,
+        globalIntervalSeconds: Int,
+        pausedNoInternet: Boolean,
+    ) {
+        val monitored = counters.filter { it.isMonitoringEnabled }
+        if (monitored.isEmpty()) {
+            currentForegroundNotifId = 0
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            notificationHelper.cancelServiceStatusNotification()
+            return
+        }
+        if (showPersistent && keepRunning) {
+            val preferredFg = monitored.firstOrNull {
+                NotificationHelper.statusNotificationIdFor(it.key) == currentForegroundNotifId
+            } ?: monitored.first()
+            val fgId = NotificationHelper.statusNotificationIdFor(preferredFg.key)
+            val fgNotif = notificationHelper.buildCounterStatusNotification(
+                counter = preferredFg,
+                globalIntervalSeconds = globalIntervalSeconds,
+                isPausedNoInternet = pausedNoInternet,
+            )
+            startForegroundCompat(fgId, fgNotif)
+            currentForegroundNotifId = fgId
+            notificationHelper.updatePerCounterStatusNotifications(
+                counters = monitored,
+                globalIntervalSeconds = globalIntervalSeconds,
+                isPausedNoInternet = pausedNoInternet,
+            )
+        } else {
+            currentForegroundNotifId = 0
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            notificationHelper.cancelServiceStatusNotification()
         }
     }
 
@@ -439,8 +538,13 @@ class RedMonitorService : Service() {
         repository.setServiceRunning(true)
 
         monitorLoopJob = serviceScope.launch {
-            repository.setMonitoringEnabled(true)
             while (keepRunning) {
+                val (_, currentCounters) = repository.prefsAndCountersFlow.first()
+                if (currentCounters.none { it.isMonitoringEnabled }) {
+                    stopMonitoring(clearCounterFlags = false)
+                    break
+                }
+
                 if (!hasActiveNetwork(this@RedMonitorService)) {
                     enterOfflinePauseState()
                     networkAvailableFlow.first { it }
@@ -451,6 +555,12 @@ class RedMonitorService : Service() {
 
                 runSingleCycleSafely(respectPerCounterIntervals = true)
 
+                val (_, postCounters) = repository.prefsAndCountersFlow.first()
+                if (postCounters.none { it.isMonitoringEnabled }) {
+                    stopMonitoring(clearCounterFlags = false)
+                    break
+                }
+
                 if (isPausedForNoInternet || !hasActiveNetwork(this@RedMonitorService)) {
                     enterOfflinePauseState()
                     networkAvailableFlow.first { it }
@@ -458,15 +568,16 @@ class RedMonitorService : Service() {
                 }
 
                 val delayMs = repository.computeNextLoopDelayMs()
-                val nextCheckAt = System.currentTimeMillis() + delayMs
-                repository.updateNextCheckTimestamp(nextCheckAt)
                 scheduleWatchdog(applicationContext, delayMs + 45_000L)
                 delay(delayMs)
             }
         }
     }
 
-    private suspend fun runSingleCycleSafely(respectPerCounterIntervals: Boolean = false) {
+    private suspend fun runSingleCycleSafely(
+        respectPerCounterIntervals: Boolean = false,
+        targetCounterKey: String? = null,
+    ) {
         acquireLocks(CYCLE_LOCK_TIMEOUT_MS)
         try {
             if (!hasActiveNetwork(this)) {
@@ -475,23 +586,17 @@ class RedMonitorService : Service() {
             }
 
             val (prePrefs, preCounters) = repository.prefsAndCountersFlow.first()
-            if (prePrefs.showPersistentNotification && keepRunning) {
-                ensureForegroundStarted(
-                    isPausedNoInternet = false,
-                    counters = preCounters,
-                    globalIntervalSeconds = prePrefs.intervalSeconds,
-                )
-                notificationHelper.updatePerCounterStatusNotifications(
-                    counters = preCounters,
-                    globalIntervalSeconds = prePrefs.intervalSeconds,
-                    isPausedNoInternet = false,
-                )
-            } else {
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                notificationHelper.cancelServiceStatusNotification()
-            }
+            syncNotificationsAndForeground(
+                showPersistent = prePrefs.showPersistentNotification,
+                counters = preCounters,
+                globalIntervalSeconds = prePrefs.intervalSeconds,
+                pausedNoInternet = false,
+            )
 
-            repository.performCounterCheck(respectPerCounterIntervals = respectPerCounterIntervals)
+            repository.performCounterCheck(
+                respectPerCounterIntervals = respectPerCounterIntervals,
+                targetCounterKey = targetCounterKey,
+            )
 
             if (!hasActiveNetwork(this)) {
                 enterOfflinePauseState()
@@ -499,21 +604,12 @@ class RedMonitorService : Service() {
             }
 
             val (postPrefs, postCounters) = repository.prefsAndCountersFlow.first()
-            if (postPrefs.showPersistentNotification && keepRunning) {
-                ensureForegroundStarted(
-                    isPausedNoInternet = false,
-                    counters = postCounters,
-                    globalIntervalSeconds = postPrefs.intervalSeconds,
-                )
-                notificationHelper.updatePerCounterStatusNotifications(
-                    counters = postCounters,
-                    globalIntervalSeconds = postPrefs.intervalSeconds,
-                    isPausedNoInternet = false,
-                )
-            } else {
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                notificationHelper.cancelServiceStatusNotification()
-            }
+            syncNotificationsAndForeground(
+                showPersistent = postPrefs.showPersistentNotification,
+                counters = postCounters,
+                globalIntervalSeconds = postPrefs.intervalSeconds,
+                pausedNoInternet = false,
+            )
         } catch (ce: CancellationException) {
             throw ce
         } catch (_: Exception) {
@@ -525,10 +621,11 @@ class RedMonitorService : Service() {
         }
     }
 
-    private fun stopMonitoring() {
+    private fun stopMonitoring(clearCounterFlags: Boolean = true) {
         intentionalStopRequested = true
         keepRunning = false
         isPausedForNoInternet = false
+        currentForegroundNotifId = 0
         cancelWatchdog(applicationContext)
         unregisterNetworkRecoveryCallback()
         monitorLoopJob?.cancel()
@@ -537,7 +634,12 @@ class RedMonitorService : Service() {
         serviceScope.launch {
             withContext(NonCancellable) {
                 repository.setPausedNoInternet(false)
-                repository.setMonitoringEnabled(false)
+                if (clearCounterFlags) {
+                    val allCounters = repository.getCountersSnapshot()
+                    allCounters.filter { it.isMonitoringEnabled }.forEach { counter ->
+                        repository.setCounterMonitoringEnabled(counter.key, false)
+                    }
+                }
                 repository.setServiceRunning(false)
             }
             stopForeground(STOP_FOREGROUND_REMOVE)

@@ -88,15 +88,16 @@ object CounterWidgetUpdater {
         val repo = app.container.repository
         val prefs = repo.preferencesFlow.first()
         val runtime = repo.runtimeState.value
-        val isChecking = isCheckingOverride ?: runtime.isCheckingNow
-        val isMonitoringActive = prefs.isMonitoringEnabled || runtime.isServiceRunning
+        val allProfiles = repo.countersFlow.first()
+        val activeProfile = allProfiles.firstOrNull { it.key == prefs.activeCounterKey }
+        val isChecking = isCheckingOverride ?: runtime.isCounterChecking(prefs.activeCounterKey)
+        val isMonitoringActive = activeProfile?.isMonitoringEnabled ?: prefs.isMonitoringEnabled
         val needSnapshots = xlargeIds.isNotEmpty() || rateIds.isNotEmpty()
         val recentSnapshots = if (needSnapshots) {
             repo.getRecentSnapshotsForWidget(prefs.activeCounterKey)
         } else {
             emptyList()
         }
-        val allProfiles = repo.countersFlow.first()
 
         if (compactIds.isNotEmpty()) {
             val views = buildCompactViews(app, prefs, isMonitoringActive, isChecking, allProfiles)

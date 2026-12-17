@@ -41,23 +41,25 @@ class WidgetActionReceiver : BroadcastReceiver() {
                         ACTION_CHECK_NOW -> {
                             CounterWidgetUpdater.refreshAll(app, isCheckingOverride = true)
                             val prefs = repo.preferencesFlow.first()
+                            val activeKey = prefs.activeCounterKey
                             val triggeredViaService = if (repo.runtimeState.value.isServiceRunning) {
                                 RedMonitorService.triggerImmediateCheck(
                                     app,
                                     showPersistentNotification = prefs.showPersistentNotification,
+                                    counterKey = activeKey,
                                 )
                             } else {
                                 false
                             }
                             if (!triggeredViaService) {
                                 val job = app.runBackgroundWork("RedCounter::WidgetCheck") {
-                                    runCatching { repo.performCounterCheck() }
+                                    runCatching { repo.performCounterCheck(targetCounterKey = activeKey) }
                                     val postPrefs = repo.preferencesFlow.first()
-                                    if (postPrefs.isMonitoringEnabled) {
+                                    if (postPrefs.anyMonitoringEnabled) {
                                         if (postPrefs.showPersistentNotification) {
-                                            val counters = repo.getCountersSnapshot()
+                                            val monitored = repo.getCountersSnapshot().filter { it.isMonitoringEnabled }
                                             app.container.notificationHelper.updatePerCounterStatusNotifications(
-                                                counters = counters,
+                                                counters = monitored,
                                                 globalIntervalSeconds = postPrefs.intervalSeconds,
                                                 isPausedNoInternet = false,
                                             )
@@ -73,17 +75,36 @@ class WidgetActionReceiver : BroadcastReceiver() {
 
                         ACTION_TOGGLE_MONITORING -> {
                             val prefs = repo.preferencesFlow.first()
-                            val currentlyActive = prefs.isMonitoringEnabled || repo.runtimeState.value.isServiceRunning
+                            val counters = repo.getCountersSnapshot()
+                            val activeKey = prefs.activeCounterKey
+                            val activeProfile = counters.firstOrNull { it.key == activeKey }
+                            val currentlyActive = activeProfile?.isMonitoringEnabled ?: prefs.isMonitoringEnabled
                             if (currentlyActive) {
-                                repo.setMonitoringEnabled(false)
-                                RedMonitorService.cancelWatchdog(app)
-                                RedMonitorService.stop(app)
-                                app.container.notificationHelper.cancelServiceStatusNotification()
+                                repo.setCounterMonitoringEnabled(activeKey, false)
+                                val remaining = repo.getCountersSnapshot().filter { it.isMonitoringEnabled }
+                                if (remaining.isEmpty()) {
+                                    RedMonitorService.cancelWatchdog(app)
+                                    RedMonitorService.stop(app)
+                                    app.container.notificationHelper.cancelServiceStatusNotification()
+                                } else {
+                                    RedMonitorService.stopCounter(
+                                        app,
+                                        activeKey,
+                                        prefs.showPersistentNotification,
+                                    )
+                                    app.container.notificationHelper.cancelCounterStatusNotification(activeKey)
+                                }
                             } else {
-                                repo.setMonitoringEnabled(true)
-                                val started = RedMonitorService.start(app, prefs.showPersistentNotification)
+                                repo.setCounterMonitoringEnabled(activeKey, true)
+                                val started = RedMonitorService.start(
+                                    app,
+                                    prefs.showPersistentNotification,
+                                    counterKey = activeKey,
+                                )
                                 if (!started || !prefs.showPersistentNotification) {
-                                    val delayMs = prefs.intervalSeconds.coerceAtLeast(1) * 1000L
+                                    val intervalSec = activeProfile?.effectiveIntervalSeconds(prefs.intervalSeconds)
+                                        ?: prefs.intervalSeconds
+                                    val delayMs = intervalSec.coerceAtLeast(1) * 1000L
                                     RedMonitorService.scheduleWatchdog(app, delayMs)
                                 }
                             }

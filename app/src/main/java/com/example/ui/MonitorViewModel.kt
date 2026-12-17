@@ -154,39 +154,83 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
         initialValue = MonitorUiState(),
     )
 
-    fun startMonitoring() {
-        val showNotif = uiState.value.prefs.showPersistentNotification
-        repository.setServiceRunning(true)
-        RedMonitorService.start(app, showNotif)
-        _messages.tryEmit("تم تفعيل المراقبة")
+    fun startMonitoring(counterKey: String? = null) {
+        val state = uiState.value
+        val targetKey = counterKey ?: state.prefs.activeCounterKey
+        val targetTitle = state.counters.firstOrNull { it.key == targetKey }?.title
+        viewModelScope.launch {
+            repository.setCounterMonitoringEnabled(targetKey, true)
+            repository.setServiceRunning(true)
+            RedMonitorService.start(
+                context = app,
+                showPersistentNotification = state.prefs.showPersistentNotification,
+                counterKey = targetKey,
+            )
+        }
+        _messages.tryEmit(
+            if (targetTitle != null) "تم تفعيل مراقبة $targetTitle" else "تم تفعيل المراقبة"
+        )
     }
 
-    fun stopMonitoring() {
-        repository.setServiceRunning(false)
-        RedMonitorService.cancelWatchdog(app)
-        RedMonitorService.stop(app)
+    fun stopMonitoring(counterKey: String? = null) {
+        val state = uiState.value
+        val targetKey = counterKey ?: state.prefs.activeCounterKey
+        val targetTitle = state.counters.firstOrNull { it.key == targetKey }?.title
         viewModelScope.launch {
-            repository.setMonitoringEnabled(false)
-            app.container.notificationHelper.cancelServiceStatusNotification()
+            repository.setCounterMonitoringEnabled(targetKey, false)
+            val remaining = repository.getCountersSnapshot().filter { it.isMonitoringEnabled }
+            if (remaining.isEmpty()) {
+                repository.setServiceRunning(false)
+                RedMonitorService.cancelWatchdog(app)
+                RedMonitorService.stop(app)
+                app.container.notificationHelper.cancelServiceStatusNotification()
+            } else {
+                val prefs = repository.preferencesFlow.first()
+                if (repository.runtimeState.value.isServiceRunning) {
+                    RedMonitorService.stopCounter(
+                        context = app,
+                        counterKey = targetKey,
+                        showPersistentNotification = prefs.showPersistentNotification,
+                    )
+                } else {
+                    app.container.notificationHelper.cancelCounterStatusNotification(targetKey)
+                }
+            }
         }
-        _messages.tryEmit("تم إيقاف المراقبة")
+        _messages.tryEmit(
+            if (targetTitle != null) "تم إيقاف مراقبة $targetTitle" else "تم إيقاف المراقبة"
+        )
+    }
+
+    fun setCounterMonitoringEnabled(counterKey: String, enabled: Boolean) {
+        if (enabled) {
+            startMonitoring(counterKey)
+        } else {
+            stopMonitoring(counterKey)
+        }
     }
 
     fun ensureServiceRunningIfEnabled() {
         val state = uiState.value
-        if (state.prefs.isMonitoringEnabled && !state.runtime.isServiceRunning) {
+        val anyEnabled = state.prefs.anyMonitoringEnabled || state.counters.any { it.isMonitoringEnabled }
+        if (anyEnabled && !state.runtime.isServiceRunning) {
             RedMonitorService.start(app, state.prefs.showPersistentNotification)
         }
     }
 
     fun checkNow() {
         val state = uiState.value
+        val targetKey = state.prefs.activeCounterKey
         if (state.runtime.isServiceRunning) {
-            RedMonitorService.triggerImmediateCheck(app, state.prefs.showPersistentNotification)
+            RedMonitorService.triggerImmediateCheck(
+                context = app,
+                showPersistentNotification = state.prefs.showPersistentNotification,
+                counterKey = targetKey,
+            )
             _messages.tryEmit("جاري فحص العداد الآن…")
         } else {
             viewModelScope.launch {
-                val outcome = repository.performCounterCheck()
+                val outcome = repository.performCounterCheck(targetCounterKey = targetKey)
                 emitOutcomeMessage(outcome)
             }
         }
@@ -198,13 +242,17 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
         lastOpenCheckTriggerMs = now
         viewModelScope.launch {
             val runtime = repository.runtimeState.value
-            if (runtime.isCheckingNow) return@launch
             val prefs = repository.preferencesFlow.first()
+            if (runtime.isCounterChecking(prefs.activeCounterKey) || runtime.isCheckingNow) return@launch
             val lastCheck = prefs.lastCheckTimestampMs
             if (lastCheck != null && System.currentTimeMillis() - lastCheck < 5_000L) return@launch
 
             if (runtime.isServiceRunning) {
-                RedMonitorService.triggerImmediateCheck(app, prefs.showPersistentNotification)
+                RedMonitorService.triggerImmediateCheck(
+                    context = app,
+                    showPersistentNotification = prefs.showPersistentNotification,
+                    counterKey = prefs.activeCounterKey,
+                )
             } else {
                 repository.performCounterCheck(forceSingleActiveOnly = true)
             }
@@ -327,6 +375,17 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
     fun deleteCustomCounter(counterKey: String) {
         viewModelScope.launch {
             val backup = repository.deleteCustomCounterWithBackup(counterKey)
+            app.container.notificationHelper.cancelCounterStatusNotification(counterKey)
+            val remaining = repository.getCountersSnapshot().filter { it.isMonitoringEnabled }
+            val prefs = repository.preferencesFlow.first()
+            if (remaining.isEmpty() && repository.runtimeState.value.isServiceRunning) {
+                repository.setServiceRunning(false)
+                RedMonitorService.cancelWatchdog(app)
+                RedMonitorService.stop(app)
+                app.container.notificationHelper.cancelServiceStatusNotification()
+            } else if (repository.runtimeState.value.isServiceRunning) {
+                RedMonitorService.syncNotificationMode(app, prefs.showPersistentNotification)
+            }
             if (backup != null) {
                 _undoDeleteEvents.tryEmit(backup)
             } else {
@@ -541,7 +600,7 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
         } else if (!prefs.floatingOverlayEnabled) {
             FloatingCounterOverlayService.stop(app)
         }
-        if (prefs.isMonitoringEnabled) {
+        if (prefs.anyMonitoringEnabled) {
             if (!repository.runtimeState.value.isServiceRunning) {
                 RedMonitorService.start(app, prefs.showPersistentNotification)
             } else {
@@ -655,7 +714,7 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
                 app.container.notificationHelper.cancelServiceStatusNotification()
             }
             val state = uiState.value
-            if (state.prefs.isMonitoringEnabled || state.runtime.isServiceRunning) {
+            if (state.prefs.anyMonitoringEnabled || state.runtime.isServiceRunning) {
                 RedMonitorService.syncNotificationMode(app, enabled)
             }
             _messages.tryEmit(

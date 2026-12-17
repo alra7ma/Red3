@@ -137,6 +137,7 @@ data class CounterProfile(
     val includeInParallel: Boolean,
     val config: CounterConfig = CounterConfig(),
     val stats: CounterStats = CounterStats(),
+    val isMonitoringEnabled: Boolean = false,
 ) {
     fun effectiveIntervalSeconds(globalIntervalSeconds: Int): Int =
         (config.intervalSecondsOverride ?: globalIntervalSeconds).coerceIn(
@@ -252,6 +253,7 @@ data class MonitorPreferences(
     val decreaseEventsCount: Int = 0,
     val minObservedCount: Long? = null,
     val maxObservedCount: Long? = null,
+    val anyMonitoringEnabled: Boolean = false,
 ) {
     val effectiveTargetUrl: String
         get() = when (monitorPreset) {
@@ -273,7 +275,16 @@ data class LiveMonitorRuntimeState(
     val isCheckingNow: Boolean = false,
     val nextCheckTimestampMs: Long? = null,
     val isPausedNoInternet: Boolean = false,
-)
+    val runningCounterKeys: Set<String> = emptySet(),
+    val checkingCounterKeys: Set<String> = emptySet(),
+    val nextCheckTimestampByCounter: Map<String, Long> = emptyMap(),
+) {
+    fun isCounterChecking(counterKey: String): Boolean =
+        counterKey in checkingCounterKeys
+
+    fun nextCheckFor(counterKey: String): Long? =
+        nextCheckTimestampByCounter[counterKey]
+}
 
 sealed class FetchCounterResult {
     data class Success(val reading: CounterReading) : FetchCounterResult()
