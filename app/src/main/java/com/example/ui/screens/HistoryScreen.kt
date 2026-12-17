@@ -45,8 +45,6 @@ import com.example.model.MonitorPreset
 import com.example.model.MonitorTarget
 import com.example.ui.components.SnapshotRowCard
 import com.example.ui.icons.AppIcons
-import com.example.ui.theme.JetBrainsMonoFamily
-import com.example.ui.theme.SignalEmerald
 import com.example.util.CountFormatter
 import com.example.util.TimeFormatter
 
@@ -92,14 +90,6 @@ fun HistoryScreen(
     val counterSnapshots = remember(allSnapshots, selectedCounterKey) {
         allSnapshots.filter { it.counterKey == selectedCounterKey }
     }
-
-    val increaseEvents = remember(counterSnapshots) {
-        counterSnapshots.filter { it.direction == ChangeDirection.INCREASED }
-    }
-    val unchangedCount = remember(counterSnapshots) {
-        counterSnapshots.count { it.direction == ChangeDirection.UNCHANGED }
-    }
-    val lastIncrease = increaseEvents.firstOrNull()
 
     val filtered = remember(counterSnapshots, selectedFilter) {
         when (selectedFilter) {
@@ -274,52 +264,6 @@ fun HistoryScreen(
                                 )
                                 Spacer(modifier = Modifier.size(6.dp))
                                 Text(text = stringResource(R.string.btn_clear_history))
-                            }
-                        }
-                    }
-                }
-            }
-
-            item(key = "history_summary_card") {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.medium,
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, SignalEmerald.copy(alpha = 0.35f)),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Icon(
-                                imageVector = AppIcons.AutoMirrored.Filled.TrendingUp,
-                                contentDescription = null,
-                                tint = SignalEmerald,
-                            )
-                            Column {
-                                Text(
-                                    text = "إجمالي الزيادات: ${CountFormatter.formatCount(increaseEvents.size)} • القراءات الثابتة: ${CountFormatter.formatCount(unchangedCount)}",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                                val lastIncreaseLabel = lastIncrease?.let {
-                                    val t = TimeFormatter.formatArabicDayMonthTime12hSec(it.timestampMs)
-                                    "آخر زيادة: $t (${CountFormatter.formatDelta(it.delta)})"
-                                } ?: "لا توجد زيادات بعد"
-                                Text(
-                                    text = lastIncreaseLabel,
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontFamily = JetBrainsMonoFamily,
-                                    ),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
                             }
                         }
                     }

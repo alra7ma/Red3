@@ -91,6 +91,17 @@ object TimeFormatter {
     }
 
     /**
+     * Compact single-line format e.g. "٥/٣١ - ١٢:٣٤:٥٦م"
+     */
+    fun formatArabicNumericMonthDayTime12hSec(timestampMs: Long): String {
+        val cal = Calendar.getInstance().apply { timeInMillis = timestampMs }
+        val month = formatArabicNumber((cal.get(Calendar.MONTH) + 1).toLong())
+        val day = formatArabicNumber(cal.get(Calendar.DAY_OF_MONTH).toLong())
+        val time = formatArabicTime12hSec(timestampMs)
+        return "$month/$day - $time"
+    }
+
+    /**
      * Relative time matching:
      * - "منذ الآن" (< 1 min)
      * - "منذ ١ دقيقة" .. "منذ ٥ دقائق" .. "منذ ٥٩ دقيقة"

@@ -73,7 +73,9 @@ interface MonitorSnapshotDao {
     @Query("DELETE FROM monitor_snapshots WHERE counterKey = :counterKey AND direction = 'ERROR'")
     suspend fun deleteErrorsByCounterKey(counterKey: String): Int
 
-    @Query("DELETE FROM monitor_snapshots WHERE counterKey = :counterKey AND direction = 'INCREASED' AND delta >= 1 AND delta <= 9")
+    @Query(
+        "DELETE FROM monitor_snapshots WHERE counterKey = :counterKey AND direction = 'INCREASED' AND delta >= 1 AND delta <= 9 AND (previousCount IS NULL OR currentCount IS NULL OR (currentCount - previousCount) <= 9)"
+    )
     suspend fun deleteSmallIncreasesByCounterKey(counterKey: String): Int
 
     @Query("DELETE FROM monitor_snapshots WHERE counterKey = :counterKey")

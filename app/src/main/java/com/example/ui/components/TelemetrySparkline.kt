@@ -393,9 +393,10 @@ fun TelemetrySparklineCard(
                                 window.label
                             }
                             val chipWeight = when {
-                                isCustomChip && activeWindow == ChartTimeWindow.CUSTOM -> 1.35f
-                                window == ChartTimeWindow.LAST_24H -> 1.15f
-                                else -> 0.9f
+                                window == ChartTimeWindow.ALL -> 0.65f
+                                isCustomChip && activeWindow == ChartTimeWindow.CUSTOM -> 1.40f
+                                isCustomChip -> 1.20f
+                                else -> 1.10f
                             }
                             FilterChip(
                                 selected = activeWindow == window,
@@ -721,13 +722,13 @@ private fun PrecisionTelemetryCanvas(
     )
     val xDateTextStyle = TextStyle(
         fontFamily = JetBrainsMonoFamily,
-        fontSize = 7.5.sp,
+        fontSize = 6.5.sp,
         fontWeight = FontWeight.SemiBold,
         color = axisLabelColor,
     )
     val xTimeTextStyle = TextStyle(
         fontFamily = JetBrainsMonoFamily,
-        fontSize = 7.5.sp,
+        fontSize = 6.5.sp,
         fontWeight = FontWeight.Medium,
         color = axisLabelColor.copy(alpha = 0.85f),
     )
@@ -761,7 +762,7 @@ private fun PrecisionTelemetryCanvas(
     val visSpanMs = (visEndMs - visStartMs).coerceAtLeast(0L)
 
     val xTickFractions = remember {
-        listOf(0f, 0.2f, 0.4f, 0.6f, 0.8f, 1f)
+        List(8) { index -> index / 7f }
     }
     val xAxisLayouts = remember(visStartMs, visSpanMs, xTickFractions, xDateTextStyle, xTimeTextStyle) {
         xTickFractions.map { frac ->
@@ -901,7 +902,7 @@ private fun PrecisionTelemetryCanvas(
             }
         }
 
-        // Vertical time gridlines (6 lines total: solid left Y-axis spine + 5 dashed vertical lines)
+        // Vertical time gridlines (8 lines total: solid left Y-axis spine + 7 dashed vertical lines)
         xTickFractions.forEach { frac ->
             val x = leftPad + frac * usableW
             if (frac > 0f) {

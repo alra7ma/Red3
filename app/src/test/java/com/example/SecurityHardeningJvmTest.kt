@@ -89,6 +89,23 @@ class SecurityHardeningJvmTest {
         val dayMonthTime = TimeFormatter.formatArabicDayMonthTime12hSec(now)
         assertTrue(dayMonthTime.contains(" - "))
         assertTrue(dayMonthTime.endsWith("ص") || dayMonthTime.endsWith("م"))
+
+        val calPm = java.util.Calendar.getInstance().apply {
+            set(2026, java.util.Calendar.MAY, 31, 12, 34, 56)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        assertEquals(
+            "٥/٣١ - ١٢:٣٤:٥٦م",
+            TimeFormatter.formatArabicNumericMonthDayTime12hSec(calPm.timeInMillis),
+        )
+        val calAm = java.util.Calendar.getInstance().apply {
+            set(2026, java.util.Calendar.MAY, 31, 0, 55, 32)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        assertEquals(
+            "١٢:٥٥:٣٢ص",
+            TimeFormatter.formatArabicTime12hSec(calAm.timeInMillis),
+        )
     }
 
     @Test

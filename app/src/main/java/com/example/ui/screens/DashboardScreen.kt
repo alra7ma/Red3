@@ -959,15 +959,15 @@ private fun CadenceAndStopwatchStrip(
     val changedLabel = lastChangedTimestampMs?.let {
         DropCadenceAnalyzer.formatDurationCompact((nowMs - it).coerceAtLeast(0L))
     } ?: "—"
-    val changedDateTimeLabel = lastChangedTimestampMs?.let {
-        TimeFormatter.formatArabicDayMonthTime12hSec(it)
+    val changedTimeLabel = lastChangedTimestampMs?.let {
+        TimeFormatter.formatArabicTime12hSec(it)
     } ?: "—"
 
     val increaseLabel = lastSuddenIncreaseTimestampMs?.let {
         DropCadenceAnalyzer.formatDurationCompact((nowMs - it).coerceAtLeast(0L))
     } ?: "—"
     val increaseDateTimeLabel = lastSuddenIncreaseTimestampMs?.let {
-        TimeFormatter.formatArabicDayMonthTime12hSec(it)
+        TimeFormatter.formatArabicNumericMonthDayTime12hSec(it)
     } ?: "—"
 
     Row(
@@ -1017,7 +1017,7 @@ private fun CadenceAndStopwatchStrip(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = changedDateTimeLabel,
+                    text = changedTimeLabel,
                     style = MaterialTheme.typography.titleSmall.copy(
                         fontFamily = JetBrainsMonoFamily,
                         fontWeight = FontWeight.Bold,
@@ -1025,7 +1025,8 @@ private fun CadenceAndStopwatchStrip(
                         lineHeight = 20.sp,
                     ),
                     color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 2,
+                    maxLines = 1,
+                    softWrap = false,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.testTag("last_changed_datetime_text"),
                 )
@@ -1076,17 +1077,24 @@ private fun CadenceAndStopwatchStrip(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                var fittedFontSize by remember(increaseDateTimeLabel) { mutableStateOf(13.5.sp) }
                 Text(
                     text = increaseDateTimeLabel,
                     style = MaterialTheme.typography.titleSmall.copy(
                         fontFamily = JetBrainsMonoFamily,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp,
-                        lineHeight = 20.sp,
+                        fontSize = fittedFontSize,
+                        lineHeight = fittedFontSize * 1.25f,
                     ),
                     color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 2,
+                    maxLines = 1,
+                    softWrap = false,
                     overflow = TextOverflow.Ellipsis,
+                    onTextLayout = { result ->
+                        if (result.hasVisualOverflow && fittedFontSize > 10.sp) {
+                            fittedFontSize = (fittedFontSize.value - 0.5f).sp
+                        }
+                    },
                     modifier = Modifier.testTag("last_sudden_increase_datetime_text"),
                 )
             }

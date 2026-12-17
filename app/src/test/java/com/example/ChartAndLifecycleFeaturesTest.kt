@@ -603,14 +603,15 @@ class ChartAndLifecycleFeaturesTest {
         val settings = SettingsDataStore(context)
         settings.resetStats(MonitorPreset.VODAFONE_RED)
 
-        // Sequence: 100 (baseline) -> 105 (+5, small) -> 130 (+25, sudden) -> 124 (-6, decrease) -> 133 (+9, small)
+        // Sequence: 100 (baseline) -> 101 (+1, small) -> 111 (+10, sudden boundary) -> 106 (-5, decrease) -> 115 (+9, small) -> 140 (+25, sudden)
         val readings = ArrayDeque(
             listOf(
                 FetchCounterResult.Success(CounterReading(100L, "100", "DOM", "#c", "https://example.com")),
-                FetchCounterResult.Success(CounterReading(105L, "105", "DOM", "#c", "https://example.com")),
-                FetchCounterResult.Success(CounterReading(130L, "130", "DOM", "#c", "https://example.com")),
-                FetchCounterResult.Success(CounterReading(124L, "124", "DOM", "#c", "https://example.com")),
-                FetchCounterResult.Success(CounterReading(133L, "133", "DOM", "#c", "https://example.com")),
+                FetchCounterResult.Success(CounterReading(101L, "101", "DOM", "#c", "https://example.com")),
+                FetchCounterResult.Success(CounterReading(111L, "111", "DOM", "#c", "https://example.com")),
+                FetchCounterResult.Success(CounterReading(106L, "106", "DOM", "#c", "https://example.com")),
+                FetchCounterResult.Success(CounterReading(115L, "115", "DOM", "#c", "https://example.com")),
+                FetchCounterResult.Success(CounterReading(140L, "140", "DOM", "#c", "https://example.com")),
             )
         )
         val repo = MonitorRepository(
@@ -623,19 +624,22 @@ class ChartAndLifecycleFeaturesTest {
             notificationHelper = NotificationHelper(context),
         )
 
-        repeat(5) { repo.performCounterCheck() }
+        repeat(6) { repo.performCounterCheck() }
 
         val deletedCount = repo.deleteSmallIncreasesByCounterKey(MonitorTarget.KEY_RED)
         assertEquals(2, deletedCount)
 
         val remaining = repo.snapshotsFlow.first().sortedWith(compareBy({ it.timestampMs }, { it.id }))
-        assertEquals(listOf(100L, 130L, 124L), remaining.map { it.currentCount })
-        // Sudden jump 100 -> 130 (+30) is preserved
-        assertEquals(30L, remaining[1].delta)
+        assertEquals(listOf(100L, 111L, 106L, 140L), remaining.map { it.currentCount })
+        // Sudden jump boundary 100 -> 111 (+11) is preserved
+        assertEquals(11L, remaining[1].delta)
         assertEquals(ChangeDirection.INCREASED, remaining[1].direction)
-        // Subsequent decrease 130 -> 124 (-6) is preserved
-        assertEquals(-6L, remaining[2].delta)
+        // Subsequent decrease 111 -> 106 (-5) is preserved
+        assertEquals(-5L, remaining[2].delta)
         assertEquals(ChangeDirection.DECREASED, remaining[2].direction)
+        // Large sudden jump 106 -> 140 (+34) is preserved
+        assertEquals(34L, remaining[3].delta)
+        assertEquals(ChangeDirection.INCREASED, remaining[3].direction)
 
         db.close()
     }

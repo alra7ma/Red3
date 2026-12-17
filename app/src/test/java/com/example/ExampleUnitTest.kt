@@ -241,6 +241,29 @@ class ExampleUnitTest {
   }
 
   @Test
+  fun packedAxisLabelPositions_keepsAllEightLabelsNonOverlapping() {
+    val left = 40f
+    val usable = 230f
+    val tickXs = List(8) { it / 7f }.map { left + it * usable }
+    val widths = List(8) { 24f }
+    val positions = computePackedAxisLabelPositions(
+      tickXs = tickXs,
+      widths = widths,
+      leftBound = left,
+      rightBound = left + usable + 6f,
+      minGap = 2f,
+    )
+
+    assertEquals(8, positions.size)
+    assertTrue(positions.all { it != null })
+    for (i in 0 until 7) {
+      val cur = positions[i]!!
+      val next = positions[i + 1]!!
+      assertTrue("Label $i overlaps next", cur + widths[i] + 2f <= next + 0.01f)
+    }
+  }
+
+  @Test
   fun chartTimeWindows_containOnlyAllLast24hAndCustom() {
     assertEquals(
       listOf(ChartTimeWindow.ALL, ChartTimeWindow.LAST_24H, ChartTimeWindow.CUSTOM),
