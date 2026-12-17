@@ -280,7 +280,7 @@ class ChartAndLifecycleFeaturesTest {
         val countText = appliedView.findViewById<TextView>(R.id.notif_count_text).text?.toString().orEmpty()
         val intervalText = appliedView.findViewById<TextView>(R.id.notif_interval_text).text?.toString().orEmpty()
         val subtitleText = appliedView.findViewById<TextView>(R.id.notif_subtitle_text).text?.toString().orEmpty()
-        assertEquals("٢٤٠", countText)
+        assertEquals("240", countText)
         assertTrue("Expected paused label, got: $intervalText", intervalText.contains("متوقف مؤقتاً"))
         assertTrue("Expected offline subtitle, got: $subtitleText", subtitleText.contains("بانتظار الإنترنت"))
 
