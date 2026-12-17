@@ -22,10 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -318,8 +315,6 @@ fun TelemetrySparklineCard(
     }
 
     val safeSelectedIndex = selectedIndex?.takeIf { it in chartPoints.indices }
-    val inspectedPoint = safeSelectedIndex?.let { chartPoints[it] }
-    val previousInspectedPoint = safeSelectedIndex?.takeIf { it > 0 }?.let { chartPoints[it - 1] }
 
     Card(
         modifier = modifier
@@ -584,56 +579,16 @@ fun TelemetrySparklineCard(
 
                 Spacer(modifier = Modifier.height(6.dp))
 
-                val currentIdx = safeSelectedIndex
-                if (inspectedPoint != null && currentIdx != null) {
-                    PointInspectorBanner(
-                        point = inspectedPoint,
-                        previousPoint = previousInspectedPoint,
-                        pointIndex = currentIdx,
-                        totalPoints = chartPoints.size,
-                        accentColor = accentColor,
-                        minAlertDelta = minAlertDelta,
-                        onPrevious = {
-                            if (currentIdx > 0) {
-                                val nextIdx = currentIdx - 1
-                                selectedIndex = nextIdx
-                                zoomViewport = ensureIndexVisible(
-                                    chartPoints = chartPoints,
-                                    index = nextIdx,
-                                    minTimeMs = minTimeMs,
-                                    timeSpanMs = timeSpanMs,
-                                    viewport = zoomViewport,
-                                )
-                            }
-                        },
-                        onNext = {
-                            if (currentIdx < chartPoints.lastIndex) {
-                                val nextIdx = currentIdx + 1
-                                selectedIndex = nextIdx
-                                zoomViewport = ensureIndexVisible(
-                                    chartPoints = chartPoints,
-                                    index = nextIdx,
-                                    minTimeMs = minTimeMs,
-                                    timeSpanMs = timeSpanMs,
-                                    viewport = zoomViewport,
-                                )
-                            }
-                        },
-                        onDismiss = { selectedIndex = null },
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                } else {
-                    Text(
-                        text = if (zoomViewport.isZoomed) {
-                            stringResource(R.string.chart_hint_zoomed)
-                        } else {
-                            stringResource(R.string.chart_hint_default)
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                }
+                Text(
+                    text = if (zoomViewport.isZoomed) {
+                        stringResource(R.string.chart_hint_zoomed)
+                    } else {
+                        stringResource(R.string.chart_hint_default)
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(modifier = Modifier.height(6.dp))
 
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                     PrecisionTelemetryCanvas(
@@ -669,23 +624,6 @@ fun TelemetrySparklineCard(
             }
         }
     }
-}
-
-private fun ensureIndexVisible(
-    chartPoints: List<ChartPoint>,
-    index: Int,
-    minTimeMs: Long,
-    timeSpanMs: Long,
-    viewport: ChartZoomViewport,
-): ChartZoomViewport {
-    if (!viewport.isZoomed || index !in chartPoints.indices) return viewport
-    val u = if (timeSpanMs > 0L) {
-        (chartPoints[index].timestampMs - minTimeMs).toFloat() / timeSpanMs.toFloat()
-    } else {
-        index.toFloat() / (chartPoints.size - 1).coerceAtLeast(1)
-    }
-    if (u in viewport.startFraction..viewport.endFraction) return viewport
-    return viewport.copy(centerFraction = u).clamped()
 }
 
 @Composable
@@ -798,7 +736,9 @@ private fun PrecisionTelemetryCanvas(
     val currentOnViewportChange by rememberUpdatedState(onViewportChange)
     val currentOnSelectIndex by rememberUpdatedState(onSelectIndex)
 
-    fun selectNearest(touchX: Float) {
+    val currentSelectedIndex by rememberUpdatedState(selectedIndex)
+
+    fun selectNearest(touchX: Float, toggleIfSame: Boolean = false) {
         if (cachedCoords.isEmpty()) return
         val (plotLeft, plotRight) = cachedPlotBounds
         var bestIdx = -1
@@ -813,7 +753,11 @@ private fun PrecisionTelemetryCanvas(
             }
         }
         if (bestIdx >= 0) {
-            currentOnSelectIndex(bestIdx)
+            if (toggleIfSame && bestIdx == currentSelectedIndex) {
+                currentOnSelectIndex(null)
+            } else {
+                currentOnSelectIndex(bestIdx)
+            }
         }
     }
 
@@ -829,7 +773,7 @@ private fun PrecisionTelemetryCanvas(
                     leftPadPx = { leftPad },
                     rightPadPx = { rightPad },
                     isZoomed = { currentViewport.isZoomed },
-                    onTap = { touchX -> selectNearest(touchX) },
+                    onTap = { touchX -> selectNearest(touchX, toggleIfSame = true) },
                     onDoubleTap = { focalFrac ->
                         currentOnViewportChange(currentViewport.toggleDoubleTap(focalFrac))
                     },
@@ -843,7 +787,7 @@ private fun PrecisionTelemetryCanvas(
                         if (currentViewport.isZoomed) {
                             currentOnViewportChange(currentViewport.pannedByScreenDelta(deltaX, plotW))
                         } else {
-                            selectNearest(touchX)
+                            selectNearest(touchX, toggleIfSame = false)
                         }
                     },
                 )
@@ -1178,152 +1122,6 @@ private fun PrecisionTelemetryCanvas(
             val timeY = dateY + dateLayout.size.height + lineGapPx
             drawText(textLayoutResult = dateLayout, topLeft = Offset(dateX, dateY))
             drawText(textLayoutResult = timeLayout, topLeft = Offset(timeX, timeY))
-        }
-    }
-}
-
-@Composable
-private fun PointInspectorBanner(
-    point: ChartPoint,
-    previousPoint: ChartPoint?,
-    pointIndex: Int,
-    totalPoints: Int,
-    accentColor: Color,
-    minAlertDelta: Long,
-    onPrevious: () -> Unit,
-    onNext: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val deltaText = when {
-        point.isLiveTail && point.delta == 0L -> "آخر فحص (ثابت)"
-        point.direction == ChangeDirection.BASELINE -> "قراءة مرجعية"
-        point.delta > 0L || point.delta < 0L -> CountFormatter.formatDelta(point.delta)
-        else -> "ثابت"
-    }
-    val pctText = previousPoint?.let { prev ->
-        if (point.delta != 0L) formatSignedPercentChange(prev.count, point.count) else null
-    }
-    val elapsedText = previousPoint?.let { prev ->
-        val dt = (point.timestampMs - prev.timestampMs).coerceAtLeast(0L)
-        if (dt > 0L) "بعد ${formatElapsedDurationArabic(dt)} من السابقة" else null
-    }
-    val deltaColor = when {
-        point.delta >= minAlertDelta -> accentColor
-        point.delta > 0L -> SignalEmerald
-        point.delta < 0L -> SignalAmber
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
-    }
-
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("chart_point_inspector"),
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        border = BorderStroke(1.dp, deltaColor.copy(alpha = 0.45f)),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text(
-                        text = CountFormatter.formatCount(point.count),
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            fontFamily = JetBrainsMonoFamily,
-                            fontWeight = FontWeight.Bold,
-                        ),
-                    )
-                    Surface(
-                        shape = MaterialTheme.shapes.small,
-                        color = deltaColor.copy(alpha = 0.16f),
-                    ) {
-                        val badgeLabel = if (pctText != null) "$deltaText ($pctText)" else deltaText
-                        Text(
-                            text = badgeLabel,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontFamily = JetBrainsMonoFamily,
-                                fontWeight = FontWeight.Bold,
-                            ),
-                            color = deltaColor,
-                        )
-                    }
-                }
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(
-                        onClick = onPrevious,
-                        enabled = pointIndex > 0,
-                        modifier = Modifier.testTag("chart_inspect_prev"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                            contentDescription = stringResource(R.string.chart_prev_point),
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                    Text(
-                        text = "${pointIndex + 1}/$totalPoints",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = JetBrainsMonoFamily,
-                        ),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    IconButton(
-                        onClick = onNext,
-                        enabled = pointIndex < totalPoints - 1,
-                        modifier = Modifier.testTag("chart_inspect_next"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                            contentDescription = stringResource(R.string.chart_next_point),
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                    IconButton(onClick = onDismiss) {
-                        Icon(
-                            imageVector = Icons.Filled.Close,
-                            contentDescription = "إغلاق المعاينة",
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
-            }
-
-            val detailLine = buildString {
-                append(TimeFormatter.formatDateTime12h(point.timestampMs))
-                if (previousPoint != null) {
-                    append(" • من ")
-                    append(CountFormatter.formatCount(previousPoint.count))
-                    append(" ← ")
-                    append(CountFormatter.formatCount(point.count))
-                }
-                if (elapsedText != null) {
-                    append(" • ")
-                    append(elapsedText)
-                }
-            }
-            Text(
-                text = detailLine,
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontFamily = JetBrainsMonoFamily,
-                ),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
     }
 }
