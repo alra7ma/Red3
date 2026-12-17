@@ -15,7 +15,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,7 +36,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
@@ -55,7 +53,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -127,7 +124,8 @@ fun DashboardScreen(
     onCheckNow: () -> Unit,
     onSelectCounter: (String) -> Unit,
     onAddCustomCounter: (name: String, url: String, initialConfig: CounterConfig) -> Unit,
-    onDeleteCustomCounter: (String) -> Unit,
+    @Suppress("UNUSED_PARAMETER")
+    onDeleteCustomCounter: (String) -> Unit = {},
     onDeleteUnchangedSnapshots: (counterKey: String, label: String) -> Unit,
     onDeleteErrorSnapshots: (counterKey: String, label: String) -> Unit,
     onDeleteSmallIncreases: (counterKey: String, label: String) -> Unit,
@@ -232,7 +230,6 @@ fun DashboardScreen(
                     counters = state.counters,
                     activeCounterKey = prefs.activeCounterKey,
                     onSelectCounter = onSelectCounter,
-                    onDeleteCustomCounter = onDeleteCustomCounter,
                     onAddCustomClick = { showAddCustomDialog = true },
                 )
             }
@@ -427,7 +424,6 @@ private fun CounterSwitcherBar(
     counters: List<CounterProfile>,
     activeCounterKey: String,
     onSelectCounter: (String) -> Unit,
-    onDeleteCustomCounter: (String) -> Unit,
     onAddCustomClick: () -> Unit,
 ) {
     LazyRow(
@@ -451,33 +447,6 @@ private fun CounterSwitcherBar(
                         modifier = Modifier.size(16.dp),
                     )
                 },
-                trailingIcon = if (!counter.isBuiltIn) {
-                    {
-                        Box(
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .clip(CircleShape)
-                                .clickable { onDeleteCustomCounter(counter.key) }
-                                .testTag("dashboard_delete_custom_chip_${counter.key}"),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(28.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.error.copy(alpha = 0.14f)),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Close,
-                                    contentDescription = "حذف ${counter.shortTitle}",
-                                    tint = MaterialTheme.colorScheme.error,
-                                    modifier = Modifier.size(15.dp),
-                                )
-                            }
-                        }
-                    }
-                } else null,
                 label = {
                     Text(
                         text = "${counter.shortTitle}$countText",
