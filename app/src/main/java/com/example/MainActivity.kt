@@ -795,7 +795,6 @@ fun RedCounterMonitorRoot(
                                 customCssSelector = state.prefs.effectiveCssSelector,
                                 autoEnablePickerOnLoad = autoEnablePickerForCustom,
                                 onAutoPickerConsumed = { autoEnablePickerForCustom = false },
-                                onBackToApp = { currentTab = AppTab.DASHBOARD },
                                 onLiveReadingDetected = viewModel::onLivePageReading,
                                 onElementPicked = viewModel::onCustomElementPicked,
                                 onResetToAuto = viewModel::resetToAutoDetection,

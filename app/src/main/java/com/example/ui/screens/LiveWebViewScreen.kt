@@ -19,7 +19,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -31,7 +30,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -95,7 +93,6 @@ fun LiveWebViewScreen(
     customCssSelector: String,
     autoEnablePickerOnLoad: Boolean = false,
     onAutoPickerConsumed: () -> Unit = {},
-    onBackToApp: () -> Unit = {},
     onLiveReadingDetected: (totalCount: Long, rawText: String, source: String) -> Unit,
     onElementPicked: (cssSelector: String, text: String, onResult: (Boolean) -> Unit) -> Unit,
     onResetToAuto: () -> Unit,
@@ -446,79 +443,6 @@ fun LiveWebViewScreen(
                     .align(Alignment.TopCenter)
                     .statusBarsPadding(),
             )
-        }
-
-        // Top-left floating bar in RTL layout (Alignment.TopEnd = Top-Left visually)
-        Surface(
-            shape = MaterialTheme.shapes.large,
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
-            tonalElevation = 6.dp,
-            shadowElevation = 6.dp,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .statusBarsPadding()
-                .padding(12.dp)
-                .testTag("webview_top_left_controls"),
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                OutlinedButton(
-                    onClick = {
-                        mainFrameError = null
-                        if (webViewAlive) {
-                            isLoading = true
-                            detectedCount = null
-                            webView.reload()
-                        } else {
-                            webViewGeneration += 1
-                        }
-                    },
-                    shape = MaterialTheme.shapes.medium,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag("webview_reload_button"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Refresh,
-                        contentDescription = stringResource(R.string.btn_reload_page),
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.width(5.dp))
-                    Text(
-                        text = stringResource(R.string.btn_reload_page),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                    )
-                }
-
-                Button(
-                    onClick = onBackToApp,
-                    shape = MaterialTheme.shapes.medium,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag("webview_back_to_app_button"),
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = stringResource(R.string.btn_back_to_app),
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.width(5.dp))
-                    Text(
-                        text = stringResource(R.string.btn_back_to_app),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                    )
-                }
-            }
         }
 
         if (mainFrameError != null) {
