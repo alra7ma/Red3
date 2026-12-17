@@ -37,6 +37,11 @@ interface MonitorSnapshotDao {
     )
     suspend fun getAllByCounterKeyAscOnce(counterKey: String): List<MonitorSnapshotEntity>
 
+    @Query(
+        "SELECT * FROM monitor_snapshots WHERE counterKey = :counterKey ORDER BY timestampMs ASC, id ASC"
+    )
+    fun observeAllByCounterKeyAsc(counterKey: String): Flow<List<MonitorSnapshotEntity>>
+
     @Query("SELECT * FROM monitor_snapshots WHERE id = :snapshotId LIMIT 1")
     suspend fun getSnapshotById(snapshotId: Long): MonitorSnapshotEntity?
 
@@ -67,6 +72,9 @@ interface MonitorSnapshotDao {
 
     @Query("DELETE FROM monitor_snapshots WHERE counterKey = :counterKey AND direction = 'ERROR'")
     suspend fun deleteErrorsByCounterKey(counterKey: String): Int
+
+    @Query("DELETE FROM monitor_snapshots WHERE counterKey = :counterKey AND direction = 'INCREASED' AND delta >= 1 AND delta <= 9")
+    suspend fun deleteSmallIncreasesByCounterKey(counterKey: String): Int
 
     @Query("DELETE FROM monitor_snapshots WHERE counterKey = :counterKey")
     suspend fun clearByCounterKey(counterKey: String)

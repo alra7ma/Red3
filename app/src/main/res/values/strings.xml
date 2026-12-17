@@ -5,6 +5,7 @@
     <!-- Navigation & TopBar -->
     <string name="nav_dashboard">الرئيسية</string>
     <string name="nav_live_page">الصفحة</string>
+    <string name="nav_vip">المميزة</string>
     <string name="nav_history">السجل</string>
     <string name="nav_settings">الإعدادات</string>
 
@@ -27,6 +28,7 @@
 
     <!-- Stats -->
     <string name="stat_checks">الفحوصات</string>
+    <string name="stat_decreased_since_sudden">النقص منذ آخر ضخ مفاجئ</string>
     <string name="stat_max_reading">الأعلى</string>
     <string name="stat_min_reading">الأدنى</string>
     <string name="stat_last_check">آخر فحص</string>
@@ -74,15 +76,22 @@
     <string name="mode_locked_label">محدد يدوياً</string>
     <string name="btn_fullscreen_page">ملء الشاشة</string>
     <string name="btn_exit_fullscreen_page">إنهاء ملء الشاشة</string>
+    <string name="btn_reload_page">إعادة التحميل</string>
+    <string name="btn_back_to_app">الرجوع للتطبيق</string>
 
     <!-- History -->
     <string name="history_title">سجل التغيرات</string>
     <string name="history_clear_confirm_title">مسح السجل</string>
     <string name="history_clear_confirm_body">حذف جميع قراءات %1$s نهائياً؟</string>
     <string name="history_delete_unchanged_title">حذف القراءات الثابتة</string>
-    <string name="history_delete_unchanged_body">هل تريد حذف جميع القراءات الثابتة من سجل %1$s نهائياً؟</string>
+    <string name="history_delete_unchanged_body">هل تريد حذف جميع القراءات الثابتة (%1$s) من سجل %2$s نهائياً؟</string>
     <string name="history_delete_errors_title">حذف قراءات الأخطاء</string>
-    <string name="history_delete_errors_body">هل تريد حذف جميع قراءات الأخطاء من سجل %1$s نهائياً؟</string>
+    <string name="history_delete_errors_body">هل تريد حذف جميع قراءات الأخطاء (%1$s) من سجل %2$s نهائياً؟</string>
+    <string name="dashboard_delete_unchanged">حذف الثابت</string>
+    <string name="dashboard_delete_errors">حذف الأخطاء</string>
+    <string name="dashboard_delete_small_increases">حذف الزيادات</string>
+    <string name="dashboard_delete_small_increases_title">حذف الزيادات البسيطة (١ إلى ٩)</string>
+    <string name="dashboard_delete_small_increases_body">هل تريد حذف جميع الزيادات البسيطة بمقدار ١ إلى ٩ (%1$s) من سجل %2$s؟ ستظل زيادات الضخ المفاجئ (١٠ فأكثر) محفوظة ولن تُمس.</string>
     <string name="history_empty_for_filter">لا توجد سجلات مطابقة</string>
     <string name="filter_all">الكل</string>
     <string name="filter_alert_increase">تنبيهات (%1$s+)</string>

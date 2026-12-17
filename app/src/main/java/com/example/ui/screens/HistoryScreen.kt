@@ -3,8 +3,6 @@ package com.example.ui.screens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -24,7 +22,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -60,23 +57,18 @@ private enum class HistoryFilter {
     ERROR,
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun HistoryScreen(
     allSnapshots: List<MonitorSnapshotEntity>,
     counters: List<CounterProfile>,
     activeCounterKey: String,
     onClearHistory: (counterKey: String, label: String) -> Unit,
-    onDeleteUnchangedSnapshots: (counterKey: String, label: String) -> Unit,
-    onDeleteErrorSnapshots: (counterKey: String, label: String) -> Unit,
     onDeleteSnapshot: (snapshotId: Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var selectedCounterKey by remember { mutableStateOf(activeCounterKey) }
     var selectedFilter by remember { mutableStateOf(HistoryFilter.ALL) }
     var showConfirmClear by remember { mutableStateOf(false) }
-    var showConfirmDeleteUnchanged by remember { mutableStateOf(false) }
-    var showConfirmDeleteErrors by remember { mutableStateOf(false) }
     var pendingDeleteSnapshot by remember { mutableStateOf<MonitorSnapshotEntity?>(null) }
 
     LaunchedEffect(activeCounterKey, counters) {
@@ -106,9 +98,6 @@ fun HistoryScreen(
     }
     val unchangedCount = remember(counterSnapshots) {
         counterSnapshots.count { it.direction == ChangeDirection.UNCHANGED }
-    }
-    val errorCount = remember(counterSnapshots) {
-        counterSnapshots.count { it.direction == ChangeDirection.ERROR }
     }
     val lastIncrease = increaseEvents.firstOrNull()
 
@@ -141,76 +130,6 @@ fun HistoryScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showConfirmClear = false }) {
-                    Text("إلغاء")
-                }
-            },
-        )
-    }
-
-    if (showConfirmDeleteUnchanged) {
-        AlertDialog(
-            onDismissRequest = { showConfirmDeleteUnchanged = false },
-            title = { Text(stringResource(R.string.history_delete_unchanged_title)) },
-            text = {
-                Text(
-                    stringResource(
-                        R.string.history_delete_unchanged_body,
-                        CountFormatter.formatCount(unchangedCount),
-                        selectedCounterLabel,
-                    ),
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showConfirmDeleteUnchanged = false
-                        onDeleteUnchangedSnapshots(selectedCounterKey, selectedCounterLabel)
-                    },
-                    colors = ButtonDefaults.textButtonColors(
-                        contentColor = MaterialTheme.colorScheme.error,
-                    ),
-                    modifier = Modifier.testTag("confirm_delete_unchanged_button"),
-                ) {
-                    Text(stringResource(R.string.btn_delete_forever))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showConfirmDeleteUnchanged = false }) {
-                    Text("إلغاء")
-                }
-            },
-        )
-    }
-
-    if (showConfirmDeleteErrors) {
-        AlertDialog(
-            onDismissRequest = { showConfirmDeleteErrors = false },
-            title = { Text(stringResource(R.string.history_delete_errors_title)) },
-            text = {
-                Text(
-                    stringResource(
-                        R.string.history_delete_errors_body,
-                        CountFormatter.formatCount(errorCount),
-                        selectedCounterLabel,
-                    ),
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showConfirmDeleteErrors = false
-                        onDeleteErrorSnapshots(selectedCounterKey, selectedCounterLabel)
-                    },
-                    colors = ButtonDefaults.textButtonColors(
-                        contentColor = MaterialTheme.colorScheme.error,
-                    ),
-                    modifier = Modifier.testTag("confirm_delete_errors_button"),
-                ) {
-                    Text(stringResource(R.string.btn_delete_forever))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showConfirmDeleteErrors = false }) {
                     Text("إلغاء")
                 }
             },
@@ -355,49 +274,6 @@ fun HistoryScreen(
                                 )
                                 Spacer(modifier = Modifier.size(6.dp))
                                 Text(text = stringResource(R.string.btn_clear_history))
-                            }
-                        }
-                    }
-
-                    if (unchangedCount > 0 || errorCount > 0) {
-                        FlowRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            if (unchangedCount > 0) {
-                                OutlinedButton(
-                                    onClick = { showConfirmDeleteUnchanged = true },
-                                    modifier = Modifier.testTag("delete_unchanged_history_button"),
-                                    colors = ButtonDefaults.outlinedButtonColors(
-                                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    ),
-                                ) {
-                                    Icon(
-                                        imageVector = AppIcons.Filled.DeleteOutline,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                    Spacer(modifier = Modifier.size(6.dp))
-                                    Text("حذف الثابت (${CountFormatter.formatCount(unchangedCount)})")
-                                }
-                            }
-                            if (errorCount > 0) {
-                                OutlinedButton(
-                                    onClick = { showConfirmDeleteErrors = true },
-                                    modifier = Modifier.testTag("delete_errors_history_button"),
-                                    colors = ButtonDefaults.outlinedButtonColors(
-                                        contentColor = MaterialTheme.colorScheme.error,
-                                    ),
-                                ) {
-                                    Icon(
-                                        imageVector = AppIcons.Filled.DeleteOutline,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                    Spacer(modifier = Modifier.size(6.dp))
-                                    Text("حذف الأخطاء (${CountFormatter.formatCount(errorCount)})")
-                                }
                             }
                         }
                     }

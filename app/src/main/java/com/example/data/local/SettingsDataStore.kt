@@ -695,6 +695,7 @@ class SettingsDataStore(private val context: Context) {
         rawText: String,
         source: String,
         timestampMs: Long,
+        minAlertDelta: Long = MonitorTarget.INCREASE_ALERT_MIN_DELTA.toLong(),
     ) {
         if (newCount <= 0L) return
         context.monitorDataStore.edit { prefs ->
@@ -728,9 +729,10 @@ class SettingsDataStore(private val context: Context) {
             ) {
                 prefs[longStatKey(counterKey, "last_changed_ms")] = timestampMs
             }
+            val effectiveThreshold = minAlertDelta.coerceAtLeast(1L)
             if (direction == ChangeDirection.INCREASED &&
                 validPrev != null &&
-                (newCount - validPrev) >= MonitorTarget.INCREASE_ALERT_MIN_DELTA.toLong()
+                (newCount - validPrev) >= effectiveThreshold
             ) {
                 prefs[longStatKey(counterKey, "last_sudden_increase_ms")] = timestampMs
             }

@@ -30,19 +30,50 @@ object VodafoneCounterScript {
             }
             function buildCssPath(el) {
                 if (!el || el.nodeType !== 1) return "";
-                if (el.id) return "#" + CSS.escape(el.id);
+                function isUsableClass(c) {
+                    return c && !c.startsWith("ng-") && !c.startsWith("_") &&
+                        c.indexOf(":") === -1 && c.indexOf("[") === -1 && c.indexOf("/") === -1 &&
+                        c.length < 28;
+                }
+                function exactNthPath(targetEl) {
+                    var segs = [];
+                    var cur = targetEl;
+                    while (cur && cur.nodeType === 1 && cur !== document.body && segs.length < 14) {
+                        var tag = cur.tagName.toLowerCase();
+                        var parent = cur.parentElement;
+                        if (parent) {
+                            var siblings = Array.prototype.filter.call(parent.children, function(ch) {
+                                return ch.tagName === cur.tagName;
+                            });
+                            if (siblings.length > 1) {
+                                tag += ":nth-of-type(" + (siblings.indexOf(cur) + 1) + ")";
+                            }
+                        }
+                        segs.unshift(tag);
+                        cur = parent;
+                    }
+                    return segs.length ? ("body > " + segs.join(" > ")) : "";
+                }
+                if (el.id) {
+                    var byId = "#" + CSS.escape(el.id);
+                    try {
+                        if (document.querySelector(byId) === el) return byId;
+                    } catch (e) {}
+                }
                 var parts = [];
                 var cur = el;
-                while (cur && cur.nodeType === 1 && cur !== document.body && parts.length < 5) {
+                while (cur && cur.nodeType === 1 && cur !== document.body && parts.length < 8) {
                     var tag = cur.tagName.toLowerCase();
                     if (cur.id) {
-                        parts.unshift("#" + CSS.escape(cur.id));
-                        break;
+                        var anchor = "#" + CSS.escape(cur.id);
+                        var testAnchor = [anchor].concat(parts).join(" > ");
+                        try {
+                            if (parts.length === 0 && document.querySelector(anchor) === el) return anchor;
+                            if (document.querySelector(testAnchor) === el) return testAnchor;
+                        } catch (e) {}
                     }
                     var cls = (cur.className && typeof cur.className === "string")
-                        ? cur.className.trim().split(/\s+/).filter(function(c) {
-                            return c && !c.startsWith("ng-") && !c.startsWith("_") && c.length < 32;
-                        }).slice(0, 2)
+                        ? cur.className.trim().split(/\s+/).filter(isUsableClass).slice(0, 2)
                         : [];
                     var seg = tag + (cls.length ? "." + cls.map(function(c) { return CSS.escape(c); }).join(".") : "");
                     var parent = cur.parentElement;
@@ -58,7 +89,13 @@ object VodafoneCounterScript {
                     parts.unshift(seg);
                     cur = parent;
                 }
-                return parts.join(" > ");
+                var candidate = parts.join(" > ");
+                try {
+                    if (candidate && document.querySelector(candidate) === el) {
+                        return candidate;
+                    }
+                } catch (e) {}
+                return exactNthPath(el) || candidate;
             }
             function isVisible(el) {
                 if (!el) return false;
@@ -389,21 +426,60 @@ object VodafoneCounterScript {
         return """
         (function() {
             window.__vfPickerActive = $flag;
+            function normalizeTxt(t) {
+                return (t || "").replace(/[\u00a0\u2009\u202f]/g, " ").replace(/\s+/g, " ").trim();
+            }
+            function toLatinDigits(t) {
+                return t.replace(/[٠-٩]/g, function(d) { return String(d.charCodeAt(0) - 1632); })
+                        .replace(/[۰-۹]/g, function(d) { return String(d.charCodeAt(0) - 1776); })
+                        .replace(/\u066c/g, ",");
+            }
             function buildCssPath(el) {
                 if (!el || el.nodeType !== 1) return "";
-                if (el.id) return "#" + CSS.escape(el.id);
+                function isUsableClass(c) {
+                    return c && !c.startsWith("ng-") && !c.startsWith("_") &&
+                        c.indexOf(":") === -1 && c.indexOf("[") === -1 && c.indexOf("/") === -1 &&
+                        c.length < 28;
+                }
+                function exactNthPath(targetEl) {
+                    var segs = [];
+                    var cur = targetEl;
+                    while (cur && cur.nodeType === 1 && cur !== document.body && segs.length < 14) {
+                        var tag = cur.tagName.toLowerCase();
+                        var parent = cur.parentElement;
+                        if (parent) {
+                            var siblings = Array.prototype.filter.call(parent.children, function(ch) {
+                                return ch.tagName === cur.tagName;
+                            });
+                            if (siblings.length > 1) {
+                                tag += ":nth-of-type(" + (siblings.indexOf(cur) + 1) + ")";
+                            }
+                        }
+                        segs.unshift(tag);
+                        cur = parent;
+                    }
+                    return segs.length ? ("body > " + segs.join(" > ")) : "";
+                }
+                if (el.id) {
+                    var byId = "#" + CSS.escape(el.id);
+                    try {
+                        if (document.querySelector(byId) === el) return byId;
+                    } catch (e) {}
+                }
                 var parts = [];
                 var cur = el;
-                while (cur && cur.nodeType === 1 && cur !== document.body && parts.length < 5) {
+                while (cur && cur.nodeType === 1 && cur !== document.body && parts.length < 8) {
                     var tag = cur.tagName.toLowerCase();
                     if (cur.id) {
-                        parts.unshift("#" + CSS.escape(cur.id));
-                        break;
+                        var anchor = "#" + CSS.escape(cur.id);
+                        var testAnchor = [anchor].concat(parts).join(" > ");
+                        try {
+                            if (parts.length === 0 && document.querySelector(anchor) === el) return anchor;
+                            if (document.querySelector(testAnchor) === el) return testAnchor;
+                        } catch (e) {}
                     }
                     var cls = (cur.className && typeof cur.className === "string")
-                        ? cur.className.trim().split(/\s+/).filter(function(c) {
-                            return c && !c.startsWith("ng-") && !c.startsWith("_") && c.length < 32;
-                        }).slice(0, 2)
+                        ? cur.className.trim().split(/\s+/).filter(isUsableClass).slice(0, 2)
                         : [];
                     var seg = tag + (cls.length ? "." + cls.map(function(c) { return CSS.escape(c); }).join(".") : "");
                     var parent = cur.parentElement;
@@ -418,7 +494,13 @@ object VodafoneCounterScript {
                     parts.unshift(seg);
                     cur = parent;
                 }
-                return parts.join(" > ");
+                var candidate = parts.join(" > ");
+                try {
+                    if (candidate && document.querySelector(candidate) === el) {
+                        return candidate;
+                    }
+                } catch (e) {}
+                return exactNthPath(el) || candidate;
             }
             if (!window.__vfPickerInstalled) {
                 window.__vfPickerInstalled = true;
@@ -427,15 +509,31 @@ object VodafoneCounterScript {
                     ev.preventDefault();
                     ev.stopPropagation();
                     var el = ev.target;
-                    var rawTxt = (el.textContent || el.innerText || "").replace(/\s+/g, " ").trim();
-                    if (rawTxt.length <= 2 && el.parentElement) {
-                        var pTxt = (el.parentElement.textContent || el.parentElement.innerText || "").replace(/\s+/g, " ").trim();
-                        if (/^[\d,\s٬٠-٩]{4,28}$/.test(pTxt)) {
-                            el = el.parentElement;
+                    if (!el || el.nodeType !== 1) return;
+                    var rawTxt = toLatinDigits(normalizeTxt(el.textContent || el.innerText || ""));
+                    var phoneRegex = /\b01[0125][\s-]?\d{4}[\s-]?\d{4}\b|\b01[0125]\d{8}\b/;
+                    if (!/\d/.test(rawTxt) || rawTxt.length <= 3) {
+                        var depth = 0;
+                        var probe = el.parentElement;
+                        while (probe && probe !== document.body && depth < 5) {
+                            var pTxt = toLatinDigits(normalizeTxt(probe.textContent || probe.innerText || ""));
+                            if (pTxt.length > 48 || phoneRegex.test(pTxt)) break;
+                            if (/\d/.test(pTxt)) {
+                                if (/^[\d,\.\s]{2,32}$/.test(pTxt)) {
+                                    el = probe;
+                                    rawTxt = pTxt;
+                                } else if (!/\d/.test(rawTxt)) {
+                                    el = probe;
+                                    rawTxt = pTxt;
+                                    break;
+                                }
+                            }
+                            probe = probe.parentElement;
+                            depth++;
                         }
                     }
                     var sel = buildCssPath(el);
-                    var txt = (el.textContent || el.innerText || "").replace(/\s+/g, " ").trim();
+                    var txt = normalizeTxt(el.textContent || el.innerText || "");
                     var prev = document.querySelector("[data-vf-highlighted='1']");
                     if (prev) {
                         prev.style.outline = "";

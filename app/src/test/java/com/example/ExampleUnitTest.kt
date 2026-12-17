@@ -1,8 +1,10 @@
 package com.example
 
+import com.example.data.MonitorRepository
 import com.example.data.local.MonitorSnapshotEntity
 import com.example.model.ChangeDirection
 import com.example.model.MonitorPreset
+import com.example.model.MonitorTarget
 import com.example.ui.components.ChartTimeWindow
 import com.example.ui.components.CustomChartFilter
 import com.example.ui.components.CustomChartFilterUnit
@@ -236,5 +238,49 @@ class ExampleUnitTest {
       val next = positions[i + 1]!!
       assertTrue("Label $i overlaps next", cur + widths[i] + 2f <= next + 0.01f)
     }
+  }
+
+  @Test
+  fun chartTimeWindows_containOnlyAllLast24hAndCustom() {
+    assertEquals(
+      listOf(ChartTimeWindow.ALL, ChartTimeWindow.LAST_24H, ChartTimeWindow.CUSTOM),
+      ChartTimeWindow.entries,
+    )
+  }
+
+  @Test
+  fun computeActiveCounterMetrics_tracksDecreasesSinceLastSuddenIncrease() {
+    val base = 1_700_000_000_000L
+    fun snap(id: Long, prev: Long?, count: Long?, delta: Long, dir: ChangeDirection) = MonitorSnapshotEntity(
+      id = id,
+      monitorPreset = MonitorPreset.VODAFONE_RED,
+      counterKey = MonitorTarget.KEY_RED,
+      timestampMs = base + id * 1000L,
+      previousCount = prev,
+      currentCount = count,
+      delta = delta,
+      direction = dir,
+      rawCounterText = count?.toString().orEmpty(),
+      extractionSource = "JS",
+    )
+
+    val metrics = MonitorRepository.computeActiveCounterMetrics(
+      snapshotsAsc = listOf(
+        snap(1L, null, 100L, 0L, ChangeDirection.BASELINE),
+        snap(2L, 100L, 92L, -8L, ChangeDirection.DECREASED),
+        snap(3L, 92L, 120L, 28L, ChangeDirection.INCREASED),
+        snap(4L, 120L, 117L, -3L, ChangeDirection.DECREASED),
+        snap(5L, 117L, 117L, 0L, ChangeDirection.UNCHANGED),
+        snap(6L, 117L, 122L, 5L, ChangeDirection.INCREASED),
+        snap(7L, 122L, 116L, -6L, ChangeDirection.DECREASED),
+        snap(8L, 116L, null, 0L, ChangeDirection.ERROR),
+      ),
+      suddenThreshold = 10L,
+    )
+
+    assertEquals(9L, metrics.decreasedSinceLastSuddenIncrease)
+    assertEquals(1, metrics.unchangedCount)
+    assertEquals(1, metrics.errorCount)
+    assertEquals(1, metrics.smallIncreasesCount)
   }
 }

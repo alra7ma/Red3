@@ -1,6 +1,5 @@
 package com.example.ui.screens
 
-import com.example.ui.icons.AppIcons
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.net.Uri
@@ -8,6 +7,8 @@ import android.os.Build
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
 import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
@@ -18,21 +19,24 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -62,7 +66,10 @@ import com.example.data.parser.CounterTextParser
 import com.example.data.web.VodafoneCounterScript
 import com.example.data.web.WebResourceBlocker
 import com.example.model.MonitorPreset
+import com.example.ui.icons.AppIcons
+import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.SignalEmerald
+import com.example.util.CountFormatter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -87,11 +94,10 @@ fun LiveWebViewScreen(
     targetUrl: String,
     customCssSelector: String,
     autoEnablePickerOnLoad: Boolean = false,
-    isFullscreen: Boolean = false,
-    onToggleFullscreen: () -> Unit = {},
     onAutoPickerConsumed: () -> Unit = {},
+    onBackToApp: () -> Unit = {},
     onLiveReadingDetected: (totalCount: Long, rawText: String, source: String) -> Unit,
-    onElementPicked: (cssSelector: String, text: String) -> Unit,
+    onElementPicked: (cssSelector: String, text: String, onResult: (Boolean) -> Unit) -> Unit,
     onResetToAuto: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -100,12 +106,14 @@ fun LiveWebViewScreen(
     val isCustomMode = monitorPreset == MonitorPreset.CUSTOM
 
     var isLoading by remember { mutableStateOf(true) }
+    var loadProgress by remember { mutableIntStateOf(0) }
     var pickerMode by remember { mutableStateOf(false) }
     var detectedRawText by remember { mutableStateOf("") }
     var detectedCount by remember { mutableStateOf<Long?>(null) }
     var detectedSelector by remember { mutableStateOf("") }
     var lastSyncedCount by remember { mutableStateOf<Long?>(null) }
     var lastSyncAtMs by remember { mutableStateOf(0L) }
+    var mainFrameError by remember { mutableStateOf<String?>(null) }
     var webViewGeneration by remember { mutableIntStateOf(0) }
     var webViewAlive by remember(webViewGeneration) { mutableStateOf(true) }
     var currentPageTrusted by remember(targetUrl, webViewGeneration) { mutableStateOf(false) }
@@ -113,18 +121,26 @@ fun LiveWebViewScreen(
     val expectedHost = remember(targetUrl) {
         runCatching { Uri.parse(targetUrl).host?.lowercase() }.getOrNull()
     }
+    val trustedCustomHosts = remember(targetUrl) {
+        mutableSetOf<String>().apply {
+            expectedHost?.let { add(it) }
+        }
+    }
 
     fun isTrustedTargetPageUrl(url: String?): Boolean {
         if (url.isNullOrBlank()) return false
         val parsed = runCatching { Uri.parse(url) }.getOrNull() ?: return false
         val schemeOk = parsed.scheme?.equals("https", ignoreCase = true) == true
-        val host = parsed.host?.lowercase()
-        val hostOk = !expectedHost.isNullOrBlank() && host == expectedHost
-        return schemeOk && hostOk
+        if (!schemeOk) return false
+        val host = parsed.host?.lowercase() ?: return false
+        if (WebResourceBlocker.isSameRegistrableDomain(host, expectedHost)) return true
+        return isCustomMode && trustedCustomHosts.any { WebResourceBlocker.isSameRegistrableDomain(host, it) }
     }
 
     LaunchedEffect(monitorPreset, targetUrl) {
         isLoading = true
+        loadProgress = 0
+        mainFrameError = null
         currentPageTrusted = false
         pickerMode = false
         detectedRawText = ""
@@ -227,6 +243,16 @@ fun LiveWebViewScreen(
         }
     }
 
+    LaunchedEffect(isCustomMode, autoEnablePickerOnLoad, currentPageTrusted, isLoading, webViewAlive) {
+        if (isCustomMode && autoEnablePickerOnLoad && webViewAlive && currentPageTrusted && !isLoading) {
+            pickerMode = true
+            runCatching {
+                webView.evaluateJavascript(VodafoneCounterScript.buildPickerModeJs(true), null)
+            }
+            onAutoPickerConsumed()
+        }
+    }
+
     DisposableEffect(webView, targetUrl) {
         webViewAlive = true
         currentPageTrusted = false
@@ -238,36 +264,73 @@ fun LiveWebViewScreen(
         ) { selector, text ->
             webView.post {
                 if (!webViewAlive || !currentPageTrusted) return@post
-                pickerMode = false
-                runCatching {
-                    webView.evaluateJavascript(VodafoneCounterScript.buildPickerModeJs(false), null)
+                onElementPicked(selector, text) { accepted ->
+                    if (!webViewAlive) return@onElementPicked
+                    if (accepted) {
+                        pickerMode = false
+                        detectedRawText = text
+                        detectedSelector = selector
+                        detectedCount = CounterTextParser.parseTotalCount(
+                            rawText = text,
+                            allowStandaloneInteger = true,
+                        )?.takeIf { it > 0L }
+                        runCatching {
+                            webView.evaluateJavascript(
+                                VodafoneCounterScript.buildPickerModeJs(false),
+                                null,
+                            )
+                            if (selector.isNotBlank()) {
+                                webView.evaluateJavascript(
+                                    VodafoneCounterScript.buildHighlightJs(selector),
+                                    null,
+                                )
+                            }
+                        }
+                    } else {
+                        pickerMode = true
+                    }
                 }
-                detectedRawText = text
-                detectedSelector = selector
-                detectedCount = CounterTextParser.parseTotalCount(text, allowStandaloneInteger = true)
-                    ?.takeIf { it > 0L }
-                onElementPicked(selector, text)
             }
         }
         var pollJob: Job? = null
         val pageHost = expectedHost
         webView.onResume()
         webView.addJavascriptInterface(bridge, "AndroidCounterBridge")
+        webView.webChromeClient = object : WebChromeClient() {
+            override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                loadProgress = newProgress.coerceIn(0, 100)
+            }
+        }
         webView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(
                 view: WebView?,
                 request: WebResourceRequest?,
             ): Boolean {
-                val scheme = request?.url?.scheme?.lowercase()
-                return scheme != "https"
+                val uri = request?.url ?: return true
+                val scheme = uri.scheme?.lowercase()
+                if (scheme == "http") {
+                    if (request.isForMainFrame) {
+                        val upgraded = uri.buildUpon().scheme("https").build().toString()
+                        uri.host?.lowercase()?.let { if (isCustomMode) trustedCustomHosts.add(it) }
+                        view?.loadUrl(upgraded)
+                    }
+                    return true
+                }
+                if (scheme != "https") return true
+                if (request.isForMainFrame && isCustomMode) {
+                    uri.host?.lowercase()?.let { trustedCustomHosts.add(it) }
+                }
+                return false
             }
 
             override fun shouldInterceptRequest(
                 view: WebView?,
                 request: WebResourceRequest?,
             ): WebResourceResponse? {
+                val activeHost = runCatching { Uri.parse(view?.url).host?.lowercase() }.getOrNull()
+                    ?: pageHost
                 if (request?.isForMainFrame == false &&
-                    WebResourceBlocker.isTrackerOrFont(request.url, pageHost)
+                    WebResourceBlocker.isTrackerOrFont(request.url, activeHost)
                 ) {
                     return WebResourceBlocker.emptyResponse()
                 }
@@ -276,28 +339,30 @@ fun LiveWebViewScreen(
 
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 if (!webViewAlive) return
+                mainFrameError = null
+                if (isCustomMode && url?.startsWith("https://", ignoreCase = true) == true) {
+                    runCatching { Uri.parse(url).host?.lowercase() }.getOrNull()?.let {
+                        trustedCustomHosts.add(it)
+                    }
+                }
                 currentPageTrusted = isTrustedTargetPageUrl(url)
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 if (!webViewAlive) return
                 isLoading = false
+                loadProgress = 100
+                if (isCustomMode && url?.startsWith("https://", ignoreCase = true) == true) {
+                    runCatching { Uri.parse(url).host?.lowercase() }.getOrNull()?.let {
+                        trustedCustomHosts.add(it)
+                    }
+                }
                 val trusted = isTrustedTargetPageUrl(url)
                 currentPageTrusted = trusted
                 if (!trusted) {
                     pollJob?.cancel()
                     pickerMode = false
                     return
-                }
-                if (isCustomMode && autoEnablePickerOnLoad) {
-                    pickerMode = true
-                    runCatching {
-                        webView.evaluateJavascript(
-                            VodafoneCounterScript.buildPickerModeJs(true),
-                            null,
-                        )
-                    }
-                    onAutoPickerConsumed()
                 }
                 pollJob?.cancel()
                 pollJob = scope.launch {
@@ -318,6 +383,17 @@ fun LiveWebViewScreen(
                         }
                     }
                 }
+            }
+
+            override fun onReceivedError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                error: WebResourceError?,
+            ) {
+                if (!webViewAlive || request?.isForMainFrame != true) return
+                isLoading = false
+                val desc = error?.description?.toString()?.takeIf { it.isNotBlank() }
+                mainFrameError = desc ?: "تعذر تحميل الصفحة"
             }
 
             override fun onRenderProcessGone(
@@ -357,251 +433,239 @@ fun LiveWebViewScreen(
     }
 
     Box(modifier = modifier.fillMaxSize()) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            if (!isFullscreen) {
-                Surface(
-                    color = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 2.dp,
+        AndroidView(
+            factory = { containerLayout },
+            modifier = Modifier.fillMaxSize(),
+        )
+
+        if (isLoading) {
+            LinearProgressIndicator(
+                progress = { if (loadProgress in 1..99) loadProgress / 100f else 0.2f },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding(),
+            )
+        }
+
+        // Top-left floating bar in RTL layout (Alignment.TopEnd = Top-Left visually)
+        Surface(
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+            tonalElevation = 6.dp,
+            shadowElevation = 6.dp,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .statusBarsPadding()
+                .padding(12.dp)
+                .testTag("webview_top_left_controls"),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        mainFrameError = null
+                        if (webViewAlive) {
+                            isLoading = true
+                            detectedCount = null
+                            webView.reload()
+                        } else {
+                            webViewGeneration += 1
+                        }
+                    },
+                    shape = MaterialTheme.shapes.medium,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("webview_reload_button"),
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        if (isCustomMode && customCssSelector.isNotBlank()) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.End,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                OutlinedButton(
-                                    onClick = {
-                                        onResetToAuto()
-                                        detectedCount = null
-                                        runInspectAndHighlight("")
-                                    },
-                                    modifier = Modifier.height(48.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = AppIcons.Filled.RestartAlt,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text("تلقائي")
-                                }
-                            }
-                        }
+                    Icon(
+                        imageVector = Icons.Filled.Refresh,
+                        contentDescription = stringResource(R.string.btn_reload_page),
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(
+                        text = stringResource(R.string.btn_reload_page),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                    )
+                }
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            FilledTonalButton(
-                                onClick = {
-                                    if (webViewAlive) {
-                                        isLoading = true
-                                        detectedCount = null
-                                        webView.reload()
-                                    } else {
-                                        webViewGeneration += 1
-                                    }
-                                },
-                                modifier = Modifier
-                                    .height(48.dp)
-                                    .testTag("webview_reload_button"),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Refresh,
-                                    contentDescription = "تحديث الصفحة",
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-
-                            FilledTonalButton(
-                                onClick = {
-                                    runInspectAndHighlight(
-                                        activeSelector = customCssSelector,
-                                        forceSyncReading = true,
-                                        highlightElement = true,
-                                    )
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp)
-                                    .testTag("webview_autodetect_button"),
-                            ) {
-                                Icon(
-                                    imageVector = AppIcons.Filled.AutoAwesome,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = stringResource(R.string.btn_auto_detect),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-
-                            if (isCustomMode) {
-                                Button(
-                                    onClick = {
-                                        if (!webViewAlive || !currentPageTrusted) return@Button
-                                        val next = !pickerMode
-                                        pickerMode = next
-                                        runCatching {
-                                            webView.evaluateJavascript(
-                                                VodafoneCounterScript.buildPickerModeJs(next),
-                                                null,
-                                            )
-                                        }
-                                    },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(48.dp)
-                                        .testTag("webview_pick_element_button"),
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = if (pickerMode) SignalEmerald
-                                        else MaterialTheme.colorScheme.primary,
-                                    ),
-                                ) {
-                                    Icon(
-                                        imageVector = AppIcons.Filled.TouchApp,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = if (pickerMode) {
-                                            stringResource(R.string.btn_cancel_pick)
-                                        } else {
-                                            stringResource(R.string.btn_pick_element)
-                                        },
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-
-                            OutlinedButton(
-                                onClick = onToggleFullscreen,
-                                modifier = Modifier
-                                    .height(48.dp)
-                                    .testTag("webview_fullscreen_button"),
-                            ) {
-                                Icon(
-                                    imageVector = AppIcons.Filled.Fullscreen,
-                                    contentDescription = stringResource(R.string.btn_fullscreen_page),
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = stringResource(R.string.btn_fullscreen_page),
-                                    maxLines = 1,
-                                )
-                            }
-                        }
-
-                        if (isCustomMode && (pickerMode || autoEnablePickerOnLoad)) {
-                            Card(
-                                colors = CardDefaults.cardColors(
-                                    containerColor = SignalEmerald.copy(alpha = 0.14f),
-                                ),
-                                border = BorderStroke(1.dp, SignalEmerald),
-                            ) {
-                                Text(
-                                    text = if (autoEnablePickerOnLoad && !pickerMode) {
-                                        "المس العداد على الصفحة"
-                                    } else {
-                                        stringResource(R.string.picker_instruction)
-                                    },
-                                    modifier = Modifier.padding(10.dp),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
-                            }
-                        }
-                    }
+                Button(
+                    onClick = onBackToApp,
+                    shape = MaterialTheme.shapes.medium,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("webview_back_to_app_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = stringResource(R.string.btn_back_to_app),
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(
+                        text = stringResource(R.string.btn_back_to_app),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                    )
                 }
             }
+        }
 
-            if (isLoading) {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-            }
-
-            Box(modifier = Modifier.weight(1f)) {
-                AndroidView(
-                    factory = { containerLayout },
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-
-            if (!isFullscreen && isCustomMode) {
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    tonalElevation = 4.dp,
+        if (mainFrameError != null) {
+            Card(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(24.dp),
+                shape = MaterialTheme.shapes.large,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f)),
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.Start,
-                        verticalAlignment = Alignment.CenterVertically,
+                    Text(
+                        text = "تعذر فتح الصفحة",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = mainFrameError.orEmpty(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Button(
+                        onClick = {
+                            mainFrameError = null
+                            isLoading = true
+                            if (webViewAlive) webView.loadUrl(targetUrl) else webViewGeneration += 1
+                        },
+                        modifier = Modifier.heightIn(min = 48.dp),
                     ) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            Text(
-                                text = "اختر «تحديد يدوي» ثم المس العداد على الصفحة",
-                                style = MaterialTheme.typography.labelSmall,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            if (detectedSelector.isNotBlank()) {
-                                Text(
-                                    text = detectedSelector,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
+                        Icon(imageVector = Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(stringResource(R.string.btn_reload_page))
                     }
                 }
             }
         }
 
-        if (isFullscreen) {
+        if (isCustomMode) {
             Surface(
-                onClick = onToggleFullscreen,
                 shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
                 tonalElevation = 6.dp,
                 shadowElevation = 6.dp,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+                border = BorderStroke(
+                    width = 1.dp,
+                    color = if (pickerMode) SignalEmerald else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
+                ),
                 modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(12.dp)
-                    .height(48.dp)
-                    .testTag("webview_exit_fullscreen_button"),
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 12.dp)
+                    .fillMaxWidth()
+                    .testTag("webview_custom_picker_bar"),
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                Column(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Icon(
-                        imageVector = AppIcons.Filled.FullscreenExit,
-                        contentDescription = stringResource(R.string.btn_exit_fullscreen_page),
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Text(
-                        text = stringResource(R.string.btn_exit_fullscreen_page),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                    )
+                    if (pickerMode || autoEnablePickerOnLoad) {
+                        Text(
+                            text = stringResource(R.string.picker_instruction),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = SignalEmerald,
+                        )
+                    } else if (detectedCount != null) {
+                        Text(
+                            text = "القراءة الحالية: ${CountFormatter.formatCount(detectedCount!!)}",
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontFamily = JetBrainsMonoFamily,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            color = SignalEmerald,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Button(
+                            onClick = {
+                                if (!webViewAlive || !currentPageTrusted) return@Button
+                                val next = !pickerMode
+                                pickerMode = next
+                                runCatching {
+                                    webView.evaluateJavascript(
+                                        VodafoneCounterScript.buildPickerModeJs(next),
+                                        null,
+                                    )
+                                }
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("webview_pick_element_button"),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (pickerMode) SignalEmerald
+                                else MaterialTheme.colorScheme.primary,
+                            ),
+                        ) {
+                            Icon(
+                                imageVector = AppIcons.Filled.TouchApp,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (pickerMode) {
+                                    stringResource(R.string.btn_cancel_pick)
+                                } else {
+                                    stringResource(R.string.btn_pick_element)
+                                },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+
+                        if (customCssSelector.isNotBlank()) {
+                            OutlinedButton(
+                                onClick = {
+                                    onResetToAuto()
+                                    detectedCount = null
+                                    runInspectAndHighlight("")
+                                },
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("webview_reset_auto_button"),
+                            ) {
+                                Icon(
+                                    imageVector = AppIcons.Filled.RestartAlt,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("تلقائي", maxLines = 1)
+                            }
+                        }
+                    }
                 }
             }
         }

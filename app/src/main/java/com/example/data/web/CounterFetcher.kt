@@ -127,9 +127,26 @@ internal object WebResourceBlocker {
         }
     }
 
+    fun isSameRegistrableDomain(hostA: String?, hostB: String?): Boolean {
+        val a = hostA?.trim()?.lowercase()?.removePrefix("www.") ?: return false
+        val b = hostB?.trim()?.lowercase()?.removePrefix("www.") ?: return false
+        if (a == b) return true
+        val rootA = registrableDomain(a)
+        val rootB = registrableDomain(b)
+        return rootA.isNotEmpty() && rootA == rootB
+    }
+
+    private fun registrableDomain(host: String): String {
+        val parts = host.split('.').filter { it.isNotEmpty() }
+        if (parts.size <= 2) return host
+        val secondLast = parts[parts.size - 2]
+        val take = if (secondLast in setOf("co", "com", "org", "net", "edu", "gov") && parts.size >= 3) 3 else 2
+        return parts.takeLast(take).joinToString(".")
+    }
+
     fun isTrackerOrFont(uri: Uri?, pageHost: String?): Boolean {
         val host = uri?.host?.lowercase() ?: return false
-        if (!pageHost.isNullOrBlank() && (host == pageHost || host.endsWith(".$pageHost"))) {
+        if (isSameRegistrableDomain(host, pageHost)) {
             return false
         }
         return hostMatchesBlocked(host)
@@ -449,9 +466,13 @@ class WebViewCounterFetcher(private val context: Context) : CounterFetcher {
         }
 
         val hint = if (lastDiagSource == "ZERO_COUNT") {
-            "أظهر الموقع القيمة (0) ويُرجح أنه خطأ مؤقت في خادم فودافون — لم تُحتسب كقراءة صحيحة."
+            if (url.contains("vodafone", ignoreCase = true)) {
+                "أظهر الموقع القيمة (0) ويُرجح أنه خطأ مؤقت في خادم فودافون — لم تُحتسب كقراءة صحيحة."
+            } else {
+                "أظهر الموقع القيمة (0) ويُرجح أنه خطأ مؤقت في الخادم — لم تُحتسب كقراءة صحيحة."
+            }
         } else if (customSelector.isNotBlank()) {
-            "تعذر العثور على عداد الأرقام في الصفحة حالياً. تأكد من اكتمال تحميل الصفحة ثم أعد المحاولة."
+            "تعذر العثور على عداد الأرقام المحدد في الصفحة حالياً. تأكد من اكتمال التحميل أو أعد التحديد اليدوي."
         } else if (lastDiagSource == "NUMBERS_LOADED_NO_COUNTER") {
             "تم تحميل الصفحة لكن تعذر قراءة نص العداد."
         } else {

@@ -64,6 +64,13 @@ data class DeletedCustomCounterBackup(
     val wasActive: Boolean,
 )
 
+data class ActiveCounterSnapshotMetrics(
+    val decreasedSinceLastSuddenIncrease: Long? = null,
+    val unchangedCount: Int = 0,
+    val errorCount: Int = 0,
+    val smallIncreasesCount: Int = 0,
+)
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class MonitorRepository(
     private val snapshotDao: MonitorSnapshotDao,
@@ -141,6 +148,16 @@ class MonitorRepository(
         .flatMapLatest { key ->
             snapshotDao.observeChartSeriesByCounterKey(key).map { it.asReversed() }
         }
+
+    val activeCounterMetricsFlow: Flow<ActiveCounterSnapshotMetrics> = preferencesFlow
+        .map { it.activeCounterKey }
+        .distinctUntilChanged()
+        .flatMapLatest { key ->
+            snapshotDao.observeAllByCounterKeyAsc(key).map { list ->
+                computeActiveCounterMetrics(list)
+            }
+        }
+        .distinctUntilChanged()
 
     private fun buildCounterProfiles(
         rawPrefs: androidx.datastore.preferences.core.Preferences,
@@ -329,7 +346,11 @@ class MonitorRepository(
                     val latestStats = freshTarget.stats
                     val validLastKnown = latestStats.lastKnownCount?.takeIf { it > 0L }
                     if (reading.totalCount <= 0L) {
-                        val zeroReason = "قراءة غير صالحة (0) — يُرجح خطأ مؤقت في خادم فودافون"
+                        val zeroReason = if (freshTarget.preset == MonitorPreset.CUSTOM) {
+                            "قراءة غير صالحة (0) من الصفحة المخصصة"
+                        } else {
+                            "قراءة غير صالحة (0) — يُرجح خطأ مؤقت في خادم فودافون"
+                        }
                         settingsStore.recordCheckFailure(freshTarget.key, zeroReason, reading.timestampMs)
                         snapshotDao.insertSnapshot(
                             MonitorSnapshotEntity(
@@ -376,6 +397,7 @@ class MonitorRepository(
                         rawText = reading.rawCounterText,
                         source = reading.extractionSource,
                         timestampMs = reading.timestampMs,
+                        minAlertDelta = freshTarget.effectiveMinAlertDelta,
                     )
 
                     snapshotDao.insertSnapshot(
@@ -485,6 +507,7 @@ class MonitorRepository(
             direction = direction,
             delta = delta,
             previousReadingWasZero = previousReadingWasZero,
+            minAlertDelta = target.effectiveMinAlertDelta,
         )
         if (!isSuddenIncrease) return
 
@@ -538,9 +561,14 @@ class MonitorRepository(
         val active = countersFlow.first().firstOrNull { it.key == prefs.activeCounterKey }
             ?: return@withLock
         if (totalCount <= 0L) {
+            val zeroReason = if (active.preset == MonitorPreset.CUSTOM) {
+                "قراءة غير صالحة (0) من الصفحة المخصصة"
+            } else {
+                "قراءة غير صالحة (0) — يُرجح خطأ مؤقت في خادم فودافون"
+            }
             settingsStore.recordCheckFailure(
                 counterKey = active.key,
-                errorMessage = "قراءة غير صالحة (0) — يُرجح خطأ مؤقت في خادم فودافون",
+                errorMessage = zeroReason,
                 timestampMs = System.currentTimeMillis(),
             )
             return@withLock
@@ -566,6 +594,7 @@ class MonitorRepository(
             rawText = rawText,
             source = source,
             timestampMs = now,
+            minAlertDelta = active.effectiveMinAlertDelta,
         )
 
         snapshotDao.insertSnapshot(
@@ -1321,7 +1350,7 @@ class MonitorRepository(
                     runStore.replaceAll(combinedRuns)
                 }
             }
-            sorted.lastNotNullOfOrNull { it.vipSpecPreferences }?.let { sp ->
+            sorted.asReversed().firstNotNullOfOrNull { it.vipSpecPreferences }?.let { sp ->
                 vipSpecPrefsStore?.replaceAll(
                     com.example.vip.VipSpecPreferences(
                         targetUrl = sp.targetUrl,
@@ -1438,6 +1467,21 @@ class MonitorRepository(
         val rawPrefs = settingsStore.rawDataFlow.first()
         val currentStats = settingsStore.readCounterStats(rawPrefs, counterKey)
         val deletedCount = snapshotDao.deleteErrorsByCounterKey(counterKey)
+        if (deletedCount > 0) {
+            recalculateCounterChainAndStatsLocked(
+                counterKey = counterKey,
+                currentStats = currentStats,
+                deletedTimestampMs = null,
+            )
+            onStateChanged()
+        }
+        deletedCount
+    }
+
+    suspend fun deleteSmallIncreasesByCounterKey(counterKey: String): Int = stateWriteMutex.withLock {
+        val rawPrefs = settingsStore.rawDataFlow.first()
+        val currentStats = settingsStore.readCounterStats(rawPrefs, counterKey)
+        val deletedCount = snapshotDao.deleteSmallIncreasesByCounterKey(counterKey)
         if (deletedCount > 0) {
             recalculateCounterChainAndStatsLocked(
                 counterKey = counterKey,
@@ -1618,6 +1662,54 @@ class MonitorRepository(
     }
 
     companion object {
+        fun computeActiveCounterMetrics(
+            snapshotsAsc: List<MonitorSnapshotEntity>,
+            suddenThreshold: Long = MonitorTarget.INCREASE_ALERT_MIN_DELTA.toLong(),
+        ): ActiveCounterSnapshotMetrics {
+            val safeThreshold = suddenThreshold.coerceAtLeast(1L)
+            var unchangedCount = 0
+            var errorCount = 0
+            var smallIncreasesCount = 0
+            var hasSuddenIncrease = false
+            var decreasedAfterSudden = 0L
+
+            for (snap in snapshotsAsc) {
+                when (snap.direction) {
+                    ChangeDirection.UNCHANGED -> unchangedCount++
+                    ChangeDirection.ERROR -> errorCount++
+                    ChangeDirection.INCREASED -> if (snap.delta in 1L..9L) {
+                        smallIncreasesCount++
+                    }
+                    else -> Unit
+                }
+                if (snap.direction == ChangeDirection.ERROR ||
+                    snap.currentCount == null ||
+                    snap.currentCount <= 0L
+                ) {
+                    continue
+                }
+                val isSudden = snap.direction == ChangeDirection.INCREASED &&
+                    (snap.previousCount == null || snap.previousCount > 0L) &&
+                    snap.delta >= safeThreshold
+                if (isSudden) {
+                    hasSuddenIncrease = true
+                    decreasedAfterSudden = 0L
+                } else if (hasSuddenIncrease &&
+                    snap.direction == ChangeDirection.DECREASED &&
+                    snap.delta < 0L
+                ) {
+                    decreasedAfterSudden += kotlin.math.abs(snap.delta)
+                }
+            }
+
+            return ActiveCounterSnapshotMetrics(
+                decreasedSinceLastSuddenIncrease = if (hasSuddenIncrease) decreasedAfterSudden else null,
+                unchangedCount = unchangedCount,
+                errorCount = errorCount,
+                smallIncreasesCount = smallIncreasesCount,
+            )
+        }
+
         fun isAlertAllowedByCooldown(
             lastAlertTimestampMs: Long?,
             nowMs: Long,
@@ -1634,11 +1726,12 @@ class MonitorRepository(
             direction: ChangeDirection,
             delta: Long,
             previousReadingWasZero: Boolean = false,
+            minAlertDelta: Long = MonitorTarget.INCREASE_ALERT_MIN_DELTA.toLong(),
         ): Boolean {
             if (!prefs.flashDropAlertEnabled || previousCount == null || previousCount <= 0L) return false
             if (previousReadingWasZero) return false
             if (direction != ChangeDirection.INCREASED) return false
-            return delta >= MonitorTarget.INCREASE_ALERT_MIN_DELTA.toLong()
+            return delta >= minAlertDelta.coerceAtLeast(1L)
         }
 
         fun isZeroReadingFailure(errorMessage: String?): Boolean {

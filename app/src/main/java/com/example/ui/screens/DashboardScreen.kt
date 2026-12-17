@@ -40,6 +40,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -53,6 +54,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -78,6 +80,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -85,6 +88,7 @@ import com.example.R
 import com.example.data.local.MonitorSnapshotEntity
 import com.example.model.CounterAccentPalette
 import com.example.model.CounterCategory
+import com.example.model.CounterConfig
 import com.example.model.CounterProfile
 import com.example.model.MonitorPreset
 import com.example.model.MonitorTarget
@@ -92,9 +96,9 @@ import com.example.ui.MonitorUiState
 import com.example.ui.components.ChartTimeWindow
 import com.example.ui.components.CustomChartFilter
 import com.example.ui.components.CustomChartFilterUnit
+import com.example.ui.components.CustomCounterEditDialog
 import com.example.ui.components.DropHeatmapCard
 import com.example.ui.components.TelemetrySparklineCard
-import com.example.ui.components.computeTelemetryChartPointsCount
 import com.example.ui.screens.settings.iconVector
 import com.example.ui.theme.GeminiCosmicDark
 import com.example.ui.theme.GeminiSapphire
@@ -122,9 +126,11 @@ fun DashboardScreen(
     onStopMonitoring: () -> Unit,
     onCheckNow: () -> Unit,
     onSelectCounter: (String) -> Unit,
+    onAddCustomCounter: (name: String, url: String, initialConfig: CounterConfig) -> Unit,
     onDeleteCustomCounter: (String) -> Unit,
-    onOpenVipNumbers: (MonitorPreset) -> Unit,
-    onOpenSettingsTab: () -> Unit,
+    onDeleteUnchangedSnapshots: (counterKey: String, label: String) -> Unit,
+    onDeleteErrorSnapshots: (counterKey: String, label: String) -> Unit,
+    onDeleteSmallIncreases: (counterKey: String, label: String) -> Unit,
     onOpenLivePickerTab: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -179,20 +185,18 @@ fun DashboardScreen(
         CustomChartFilter(unit = unit, value = customFilterValue).clamped()
     }
     var hideChartDots by rememberSaveable { mutableStateOf(false) }
+    var showAddCustomDialog by remember { mutableStateOf(false) }
 
-    val chartReadingsCount = remember(
-        state.chartPoints,
-        prefs.lastKnownCount,
-        prefs.lastCheckTimestampMs,
-        selectedChartWindow,
-        customChartFilter,
-    ) {
-        computeTelemetryChartPointsCount(
-            points = state.chartPoints,
-            lastKnownCount = prefs.lastKnownCount,
-            lastCheckTimestampMs = prefs.lastCheckTimestampMs,
-            window = selectedChartWindow,
-            customFilter = customChartFilter,
+    if (showAddCustomDialog) {
+        CustomCounterEditDialog(
+            isEditing = false,
+            initialName = "",
+            initialUrl = "",
+            onDismiss = { showAddCustomDialog = false },
+            onConfirm = { name, url, initialConfig ->
+                showAddCustomDialog = false
+                onAddCustomCounter(name, url, initialConfig)
+            },
         )
     }
 
@@ -229,7 +233,7 @@ fun DashboardScreen(
                     activeCounterKey = prefs.activeCounterKey,
                     onSelectCounter = onSelectCounter,
                     onDeleteCustomCounter = onDeleteCustomCounter,
-                    onAddCustomClick = onOpenSettingsTab,
+                    onAddCustomClick = { showAddCustomDialog = true },
                 )
             }
         }
@@ -267,7 +271,6 @@ fun DashboardScreen(
                 onStopMonitoring = onStopMonitoring,
                 onCheckNow = onCheckNow,
                 onOpenLivePickerTab = onOpenLivePickerTab,
-                onOpenVipNumbers = { onOpenVipNumbers(prefs.monitorPreset) },
             )
         }
 
@@ -284,10 +287,8 @@ fun DashboardScreen(
 
         item {
             TelemetryStatsGrid(
-                totalChecks = chartReadingsCount,
+                decreasedSinceLastSuddenIncrease = state.decreasedSinceLastSuddenIncrease,
                 lastCheckMs = prefs.lastCheckTimestampMs,
-                minCount = prefs.minObservedCount,
-                maxCount = prefs.maxObservedCount,
             )
         }
 
@@ -308,6 +309,21 @@ fun DashboardScreen(
                 },
                 hideDots = hideChartDots,
                 onToggleHideDots = { hideChartDots = it },
+            )
+        }
+
+        item(key = "dashboard_snapshot_cleanup") {
+            val activeKey = activeProfile?.key ?: prefs.activeCounterKey
+            val activeTitle = activeProfile?.title ?: prefs.activeCounterName
+            SnapshotCleanupCard(
+                counterKey = activeKey,
+                counterLabel = activeTitle,
+                unchangedCount = state.unchangedCount,
+                errorCount = state.errorCount,
+                smallIncreasesCount = state.smallIncreasesCount,
+                onDeleteUnchanged = onDeleteUnchangedSnapshots,
+                onDeleteErrors = onDeleteErrorSnapshots,
+                onDeleteSmallIncreases = onDeleteSmallIncreases,
             )
         }
 
@@ -517,7 +533,6 @@ private fun HeroCounterCard(
     onStopMonitoring: () -> Unit,
     onCheckNow: () -> Unit,
     onOpenLivePickerTab: () -> Unit,
-    onOpenVipNumbers: () -> Unit,
 ) {
     val pulseTransition = rememberInfiniteTransition(label = "radarPulse")
     val pulseScale by pulseTransition.animateFloat(
@@ -943,42 +958,6 @@ private fun HeroCounterCard(
                         )
                     }
                 }
-
-                if (!isCustomMode) {
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Button(
-                        onClick = onOpenVipNumbers,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp)
-                            .clip(MaterialTheme.shapes.medium)
-                            .background(
-                                Brush.linearGradient(
-                                    colors = listOf(GeminiSapphire, GeminiViolet)
-                                )
-                            )
-                            .testTag("hero_vip_numbers_button"),
-                        shape = MaterialTheme.shapes.medium,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color.Transparent,
-                            contentColor = Color.White,
-                        ),
-                    ) {
-                        Icon(
-                            imageVector = AppIcons.Filled.AutoAwesome,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "فرز الأرقام المميزة",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
             }
         }
     }
@@ -994,15 +973,15 @@ private fun CadenceAndStopwatchStrip(
     val changedLabel = lastChangedTimestampMs?.let {
         DropCadenceAnalyzer.formatDurationCompact((nowMs - it).coerceAtLeast(0L))
     } ?: "—"
-    val changedTimeLabel = lastChangedTimestampMs?.let {
-        TimeFormatter.formatArabicTime12hSec(it)
+    val changedDateTimeLabel = lastChangedTimestampMs?.let {
+        TimeFormatter.formatArabicDayMonthTime12hSec(it)
     } ?: "—"
 
     val increaseLabel = lastSuddenIncreaseTimestampMs?.let {
         DropCadenceAnalyzer.formatDurationCompact((nowMs - it).coerceAtLeast(0L))
     } ?: "—"
-    val increaseTimeLabel = lastSuddenIncreaseTimestampMs?.let {
-        TimeFormatter.formatArabicTime12hSec(it)
+    val increaseDateTimeLabel = lastSuddenIncreaseTimestampMs?.let {
+        TimeFormatter.formatArabicDayMonthTime12hSec(it)
     } ?: "—"
 
     Row(
@@ -1021,7 +1000,7 @@ private fun CadenceAndStopwatchStrip(
         ) {
             Column(
                 modifier = Modifier.padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -1052,11 +1031,17 @@ private fun CadenceAndStopwatchStrip(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = changedTimeLabel,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    text = changedDateTimeLabel,
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontFamily = JetBrainsMonoFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp,
+                        lineHeight = 20.sp,
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("last_changed_datetime_text"),
                 )
             }
         }
@@ -1071,7 +1056,7 @@ private fun CadenceAndStopwatchStrip(
         ) {
             Column(
                 modifier = Modifier.padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -1106,11 +1091,17 @@ private fun CadenceAndStopwatchStrip(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = increaseTimeLabel,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    text = increaseDateTimeLabel,
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontFamily = JetBrainsMonoFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp,
+                        lineHeight = 20.sp,
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("last_sudden_increase_datetime_text"),
                 )
             }
         }
@@ -1119,56 +1110,246 @@ private fun CadenceAndStopwatchStrip(
 
 @Composable
 private fun TelemetryStatsGrid(
-    totalChecks: Int,
+    decreasedSinceLastSuddenIncrease: Long?,
     lastCheckMs: Long?,
-    minCount: Long?,
-    maxCount: Long?,
 ) {
     val lastTimeLabel = lastCheckMs?.let {
         TimeFormatter.formatArabicTime12hSec(it)
     } ?: "—"
 
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        StatTile(
+            title = stringResource(R.string.stat_decreased_since_sudden),
+            value = decreasedSinceLastSuddenIncrease?.let { CountFormatter.formatCount(it) } ?: "—",
+            accent = if ((decreasedSinceLastSuddenIncrease ?: 0L) > 0L) {
+                SignalAmber
+            } else {
+                MaterialTheme.colorScheme.primary
+            },
+            modifier = Modifier
+                .weight(1f)
+                .testTag("stat_decreased_since_sudden_tile"),
+        )
+        StatTile(
+            title = stringResource(R.string.stat_last_check),
+            value = lastTimeLabel,
+            accent = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier
+                .weight(1f)
+                .testTag("stat_last_check_tile"),
+        )
+    }
+}
+
+@Composable
+private fun SnapshotCleanupCard(
+    counterKey: String,
+    counterLabel: String,
+    unchangedCount: Int,
+    errorCount: Int,
+    smallIncreasesCount: Int,
+    onDeleteUnchanged: (counterKey: String, label: String) -> Unit,
+    onDeleteErrors: (counterKey: String, label: String) -> Unit,
+    onDeleteSmallIncreases: (counterKey: String, label: String) -> Unit,
+) {
+    var showConfirmUnchanged by remember { mutableStateOf(false) }
+    var showConfirmErrors by remember { mutableStateOf(false) }
+    var showConfirmSmallIncreases by remember { mutableStateOf(false) }
+
+    if (showConfirmUnchanged) {
+        AlertDialog(
+            onDismissRequest = { showConfirmUnchanged = false },
+            title = { Text(stringResource(R.string.history_delete_unchanged_title)) },
+            text = {
+                Text(
+                    stringResource(
+                        R.string.history_delete_unchanged_body,
+                        CountFormatter.formatCount(unchangedCount),
+                        counterLabel,
+                    ),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showConfirmUnchanged = false
+                        onDeleteUnchanged(counterKey, counterLabel)
+                    },
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error,
+                    ),
+                    modifier = Modifier.testTag("confirm_delete_unchanged_button"),
+                ) {
+                    Text(stringResource(R.string.btn_delete_forever))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showConfirmUnchanged = false }) {
+                    Text("إلغاء")
+                }
+            },
+        )
+    }
+
+    if (showConfirmErrors) {
+        AlertDialog(
+            onDismissRequest = { showConfirmErrors = false },
+            title = { Text(stringResource(R.string.history_delete_errors_title)) },
+            text = {
+                Text(
+                    stringResource(
+                        R.string.history_delete_errors_body,
+                        CountFormatter.formatCount(errorCount),
+                        counterLabel,
+                    ),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showConfirmErrors = false
+                        onDeleteErrors(counterKey, counterLabel)
+                    },
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error,
+                    ),
+                    modifier = Modifier.testTag("confirm_delete_errors_button"),
+                ) {
+                    Text(stringResource(R.string.btn_delete_forever))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showConfirmErrors = false }) {
+                    Text("إلغاء")
+                }
+            },
+        )
+    }
+
+    if (showConfirmSmallIncreases) {
+        AlertDialog(
+            onDismissRequest = { showConfirmSmallIncreases = false },
+            title = { Text(stringResource(R.string.dashboard_delete_small_increases_title)) },
+            text = {
+                Text(
+                    stringResource(
+                        R.string.dashboard_delete_small_increases_body,
+                        CountFormatter.formatCount(smallIncreasesCount),
+                        counterLabel,
+                    ),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showConfirmSmallIncreases = false
+                        onDeleteSmallIncreases(counterKey, counterLabel)
+                    },
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error,
+                    ),
+                    modifier = Modifier.testTag("confirm_delete_small_increases_button"),
+                ) {
+                    Text(stringResource(R.string.btn_delete_forever))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showConfirmSmallIncreases = false }) {
+                    Text("إلغاء")
+                }
+            },
+        )
+    }
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("dashboard_cleanup_card"),
+        shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+    ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            StatTile(
-                title = stringResource(R.string.stat_max_reading),
-                value = maxCount?.let { CountFormatter.formatCount(it) } ?: "—",
-                accent = SignalEmerald,
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("stat_max_reading_tile"),
+            CleanupActionButton(
+                label = stringResource(R.string.dashboard_delete_unchanged),
+                count = unchangedCount,
+                enabled = unchangedCount > 0,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                testTag = "dashboard_delete_unchanged_button",
+                onClick = { showConfirmUnchanged = true },
+                modifier = Modifier.weight(1f),
             )
-            StatTile(
-                title = stringResource(R.string.stat_min_reading),
-                value = minCount?.let { CountFormatter.formatCount(it) } ?: "—",
-                accent = SignalAmber,
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("stat_min_reading_tile"),
+            CleanupActionButton(
+                label = stringResource(R.string.dashboard_delete_errors),
+                count = errorCount,
+                enabled = errorCount > 0,
+                tint = MaterialTheme.colorScheme.error,
+                testTag = "dashboard_delete_errors_button",
+                onClick = { showConfirmErrors = true },
+                modifier = Modifier.weight(1f),
+            )
+            CleanupActionButton(
+                label = stringResource(R.string.dashboard_delete_small_increases),
+                count = smallIncreasesCount,
+                enabled = smallIncreasesCount > 0,
+                tint = SignalAmber,
+                testTag = "dashboard_delete_small_increases_button",
+                onClick = { showConfirmSmallIncreases = true },
+                modifier = Modifier.weight(1f),
             )
         }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+    }
+}
+
+@Composable
+private fun CleanupActionButton(
+    label: String,
+    count: Int,
+    enabled: Boolean,
+    tint: Color,
+    testTag: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    OutlinedButton(
+        onClick = onClick,
+        enabled = enabled,
+        shape = MaterialTheme.shapes.medium,
+        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
+        colors = ButtonDefaults.outlinedButtonColors(
+            contentColor = tint,
+        ),
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .testTag(testTag),
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            StatTile(
-                title = stringResource(R.string.stat_checks),
-                value = CountFormatter.formatCount(totalChecks),
-                accent = MaterialTheme.colorScheme.primary,
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("stat_checks_tile"),
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
             )
-            StatTile(
-                title = stringResource(R.string.stat_last_check),
-                value = lastTimeLabel,
-                accent = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("stat_last_check_tile"),
+            Text(
+                text = "(${CountFormatter.formatCount(count)})",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontFamily = JetBrainsMonoFamily,
+                ),
+                maxLines = 1,
             )
         }
     }
@@ -1197,7 +1378,7 @@ private fun StatTile(
                 text = title,
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             Spacer(modifier = Modifier.height(6.dp))

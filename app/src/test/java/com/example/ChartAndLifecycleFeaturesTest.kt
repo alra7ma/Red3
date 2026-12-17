@@ -593,4 +593,108 @@ class ChartAndLifecycleFeaturesTest {
         composeRule.waitForIdle()
         assertEquals(FloatingOverlayConfig(), currentConfig)
     }
+
+    @Test
+    fun `deleteSmallIncreasesByCounterKey deletes only 1 to 9 increases and preserves sudden jumps`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        val settings = SettingsDataStore(context)
+        settings.resetStats(MonitorPreset.VODAFONE_RED)
+
+        // Sequence: 100 (baseline) -> 105 (+5, small) -> 130 (+25, sudden) -> 124 (-6, decrease) -> 133 (+9, small)
+        val readings = ArrayDeque(
+            listOf(
+                FetchCounterResult.Success(CounterReading(100L, "100", "DOM", "#c", "https://example.com")),
+                FetchCounterResult.Success(CounterReading(105L, "105", "DOM", "#c", "https://example.com")),
+                FetchCounterResult.Success(CounterReading(130L, "130", "DOM", "#c", "https://example.com")),
+                FetchCounterResult.Success(CounterReading(124L, "124", "DOM", "#c", "https://example.com")),
+                FetchCounterResult.Success(CounterReading(133L, "133", "DOM", "#c", "https://example.com")),
+            )
+        )
+        val repo = MonitorRepository(
+            snapshotDao = db.monitorSnapshotDao(),
+            settingsStore = settings,
+            counterFetcher = object : CounterFetcher {
+                override suspend fun fetchCounter(url: String, customSelector: String): FetchCounterResult =
+                    readings.removeFirst()
+            },
+            notificationHelper = NotificationHelper(context),
+        )
+
+        repeat(5) { repo.performCounterCheck() }
+
+        val deletedCount = repo.deleteSmallIncreasesByCounterKey(MonitorTarget.KEY_RED)
+        assertEquals(2, deletedCount)
+
+        val remaining = repo.snapshotsFlow.first().sortedWith(compareBy({ it.timestampMs }, { it.id }))
+        assertEquals(listOf(100L, 130L, 124L), remaining.map { it.currentCount })
+        // Sudden jump 100 -> 130 (+30) is preserved
+        assertEquals(30L, remaining[1].delta)
+        assertEquals(ChangeDirection.INCREASED, remaining[1].direction)
+        // Subsequent decrease 130 -> 124 (-6) is preserved
+        assertEquals(-6L, remaining[2].delta)
+        assertEquals(ChangeDirection.DECREASED, remaining[2].direction)
+
+        db.close()
+    }
+
+    @Test
+    fun `computeActiveCounterMetrics counts decreases only since last sudden increase`() {
+        val baseTime = 1_700_000_000_000L
+        fun snap(id: Long, prev: Long?, count: Long?, delta: Long, dir: ChangeDirection) =
+            com.example.data.local.MonitorSnapshotEntity(
+                id = id,
+                monitorPreset = MonitorPreset.VODAFONE_RED,
+                counterKey = MonitorTarget.KEY_RED,
+                timestampMs = baseTime + id * 1000L,
+                previousCount = prev,
+                currentCount = count,
+                delta = delta,
+                direction = dir,
+                rawCounterText = count?.toString().orEmpty(),
+                extractionSource = "JS",
+            )
+
+        val snapshots = listOf(
+            snap(1L, null, 100L, 0L, ChangeDirection.BASELINE),
+            snap(2L, 100L, 90L, -10L, ChangeDirection.DECREASED), // before sudden jump -> ignored
+            snap(3L, 90L, 120L, 30L, ChangeDirection.INCREASED),  // last sudden jump (>= 10)
+            snap(4L, 120L, 117L, -3L, ChangeDirection.DECREASED), // -3
+            snap(5L, 117L, 117L, 0L, ChangeDirection.UNCHANGED),
+            snap(6L, 117L, 121L, 4L, ChangeDirection.INCREASED),  // small increase (+4)
+            snap(7L, 121L, 115L, -6L, ChangeDirection.DECREASED), // -6
+            snap(8L, 115L, null, 0L, ChangeDirection.ERROR),
+        )
+
+        val metrics = MonitorRepository.computeActiveCounterMetrics(
+            snapshotsAsc = snapshots,
+            suddenThreshold = 10L,
+        )
+        assertEquals(9L, metrics.decreasedSinceLastSuddenIncrease)
+        assertEquals(1, metrics.unchangedCount)
+        assertEquals(1, metrics.errorCount)
+        assertEquals(1, metrics.smallIncreasesCount)
+    }
+
+    @Test
+    fun `normalizeCustomHttpsUrl upgrades http and bare domains and rejects unsafe schemes`() {
+        assertEquals(
+            "https://example.com/counter",
+            com.example.ui.components.normalizeCustomHttpsUrl("example.com/counter"),
+        )
+        assertEquals(
+            "https://example.com/live",
+            com.example.ui.components.normalizeCustomHttpsUrl("http://example.com/live"),
+        )
+        assertEquals(
+            "https://sub.domain.org:8443/path",
+            com.example.ui.components.normalizeCustomHttpsUrl("https://sub.domain.org:8443/path"),
+        )
+        assertNull(com.example.ui.components.normalizeCustomHttpsUrl("javascript:alert(1)"))
+        assertNull(com.example.ui.components.normalizeCustomHttpsUrl("file:///etc/passwd"))
+        assertNull(com.example.ui.components.normalizeCustomHttpsUrl("   "))
+        assertNull(com.example.ui.components.normalizeCustomHttpsUrl("not a url"))
+    }
 }

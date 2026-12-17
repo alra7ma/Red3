@@ -22,20 +22,26 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -43,10 +49,12 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -59,16 +67,19 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.web.WebResourceBlocker
+import com.example.model.MonitorTarget
 import com.example.vip.AnalyzedNumber
 import com.example.vip.VipNumbersViewModel
 import com.example.vip.VipTab
@@ -86,7 +97,10 @@ fun VipNumbersOverlay(
     autoStartOnOpen: Boolean,
     launchNonce: Long,
     expectedTargetCount: Long? = null,
-    onClose: () -> Unit,
+    redTargetCount: Long? = null,
+    flexTargetCount: Long? = null,
+    isEmbeddedTab: Boolean = false,
+    onClose: () -> Unit = {},
     vipViewModel: VipNumbersViewModel = viewModel(),
 ) {
     val context = LocalContext.current
@@ -254,15 +268,21 @@ fun VipNumbersOverlay(
     }
 
     LaunchedEffect(launchNonce) {
-        vipViewModel.prepareLaunch(
+        vipViewModel.prepareLaunchIfNeeded(
+            launchNonce = launchNonce,
             initialUrl = initialUrl,
             autoStartOnOpen = autoStartOnOpen,
             targetCount = expectedTargetCount,
         )
     }
 
-    LaunchedEffect(expectedTargetCount) {
-        vipViewModel.updateExpectedTargetCount(expectedTargetCount)
+    LaunchedEffect(expectedTargetCount, redTargetCount, flexTargetCount, uiState.targetUrl) {
+        val resolvedTarget = when (uiState.targetUrl) {
+            MonitorTarget.RED_URL -> redTargetCount ?: expectedTargetCount
+            MonitorTarget.FLEX_URL -> flexTargetCount ?: expectedTargetCount
+            else -> expectedTargetCount
+        }
+        vipViewModel.updateExpectedTargetCount(resolvedTarget)
     }
 
     LaunchedEffect(uiState.targetUrl, uiState.webReloadToken, webViewGeneration) {
@@ -272,7 +292,7 @@ fun VipNumbersOverlay(
         }
     }
 
-    BackHandler {
+    BackHandler(enabled = !isEmbeddedTab || uiState.activeTab != VipTab.EXTRACT) {
         if (uiState.activeTab != VipTab.EXTRACT) {
             vipViewModel.setActiveTab(VipTab.EXTRACT)
         } else {
@@ -307,54 +327,154 @@ fun VipNumbersOverlay(
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val useRail = maxWidth >= 680.dp
+        val useRail = !isEmbeddedTab && maxWidth >= 680.dp
+        val acceptedBadge = uiState.analysisResult?.acceptedCount ?: 0
+        val vaultBadge = uiState.vaultEntries.size
 
         Scaffold(
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("vip_numbers_overlay_screen"),
-            contentWindowInsets = WindowInsets.safeDrawing,
+            contentWindowInsets = if (isEmbeddedTab) WindowInsets(0.dp) else WindowInsets.safeDrawing,
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             topBar = {
-                CenterAlignedTopAppBar(
-                    title = {
-                        Text(
-                            text = counterTitle,
-                            fontWeight = FontWeight.Bold,
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                    },
-                    navigationIcon = {
-                        IconButton(
-                            onClick = onClose,
-                            modifier = Modifier.testTag("vip_close_button"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "رجوع",
-                            )
+                if (isEmbeddedTab) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surface,
+                        tonalElevation = 1.dp,
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    FilterChip(
+                                        selected = uiState.targetUrl == MonitorTarget.RED_URL,
+                                        onClick = {
+                                            if (uiState.targetUrl != MonitorTarget.RED_URL) {
+                                                vipViewModel.prepareLaunch(
+                                                    initialUrl = MonitorTarget.RED_URL,
+                                                    autoStartOnOpen = false,
+                                                    targetCount = redTargetCount,
+                                                )
+                                            }
+                                        },
+                                        label = { Text("فودافون ريد", maxLines = 1) },
+                                        modifier = Modifier.testTag("vip_source_red_chip"),
+                                    )
+                                    FilterChip(
+                                        selected = uiState.targetUrl == MonitorTarget.FLEX_URL,
+                                        onClick = {
+                                            if (uiState.targetUrl != MonitorTarget.FLEX_URL) {
+                                                vipViewModel.prepareLaunch(
+                                                    initialUrl = MonitorTarget.FLEX_URL,
+                                                    autoStartOnOpen = false,
+                                                    targetCount = flexTargetCount,
+                                                )
+                                            }
+                                        },
+                                        label = { Text("فودافون فليكس", maxLines = 1) },
+                                        modifier = Modifier.testTag("vip_source_flex_chip"),
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { showReferenceSheet = true },
+                                    modifier = Modifier.testTag("vip_spec_reference_button"),
+                                ) {
+                                    Icon(
+                                        imageVector = AppIcons.AutoMirrored.Filled.MenuBook,
+                                        contentDescription = "مرجع المواصفة",
+                                    )
+                                }
+                            }
+
+                            PrimaryTabRow(
+                                selectedTabIndex = VipTab.entries.indexOf(uiState.activeTab).coerceAtLeast(0),
+                                containerColor = MaterialTheme.colorScheme.surface,
+                            ) {
+                                VipTab.entries.forEach { tab ->
+                                    val badgeCount = when (tab) {
+                                        VipTab.REGISTRY -> acceptedBadge
+                                        VipTab.VAULT -> vaultBadge
+                                        else -> 0
+                                    }
+                                    Tab(
+                                        selected = uiState.activeTab == tab,
+                                        onClick = { vipViewModel.setActiveTab(tab) },
+                                        text = {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                            ) {
+                                                Text(
+                                                    text = tab.arabicTitle,
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                                if (badgeCount > 0) {
+                                                    Badge {
+                                                        Text(
+                                                            text = if (badgeCount > 999) "999+" else badgeCount.toString(),
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        modifier = Modifier.testTag("vip_tab_${tab.name}"),
+                                    )
+                                }
+                            }
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
                         }
-                    },
-                    actions = {
-                        IconButton(
-                            onClick = { showReferenceSheet = true },
-                            modifier = Modifier.testTag("vip_spec_reference_button"),
-                        ) {
-                            Icon(
-                                imageVector = AppIcons.AutoMirrored.Filled.MenuBook,
-                                contentDescription = "مرجع المواصفة",
+                    }
+                } else {
+                    CenterAlignedTopAppBar(
+                        title = {
+                            Text(
+                                text = counterTitle,
+                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.titleMedium,
                             )
-                        }
-                    },
-                    colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                    ),
-                )
+                        },
+                        navigationIcon = {
+                            IconButton(
+                                onClick = onClose,
+                                modifier = Modifier.testTag("vip_close_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = "رجوع",
+                                )
+                            }
+                        },
+                        actions = {
+                            IconButton(
+                                onClick = { showReferenceSheet = true },
+                                modifier = Modifier.testTag("vip_spec_reference_button"),
+                            ) {
+                                Icon(
+                                    imageVector = AppIcons.AutoMirrored.Filled.MenuBook,
+                                    contentDescription = "مرجع المواصفة",
+                                )
+                            }
+                        },
+                        colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                            containerColor = MaterialTheme.colorScheme.surface,
+                        ),
+                    )
+                }
             },
             bottomBar = {
-                if (!useRail) {
-                    val acceptedBadge = uiState.analysisResult?.acceptedCount ?: 0
-                    val vaultBadge = uiState.vaultEntries.size
+                if (!isEmbeddedTab && !useRail) {
                     NavigationBar {
                         VipTab.entries.forEach { tab ->
                             val badgeCount = when (tab) {
@@ -399,9 +519,7 @@ fun VipNumbersOverlay(
                     .fillMaxSize()
                     .padding(innerPadding),
             ) {
-                if (useRail) {
-                    val acceptedBadge = uiState.analysisResult?.acceptedCount ?: 0
-                    val vaultBadge = uiState.vaultEntries.size
+                if (!isEmbeddedTab && useRail) {
                     NavigationRail(modifier = Modifier.fillMaxHeight()) {
                         VipTab.entries.forEach { tab ->
                             val badgeCount = when (tab) {

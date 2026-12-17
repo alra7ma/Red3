@@ -111,6 +111,7 @@ import com.example.ui.theme.SignalAmber
 import com.example.ui.theme.SignalEmerald
 import com.example.ui.vip.VipNumbersOverlay
 import com.example.util.InternalLaunchGuard
+import com.example.vip.VipNumbersViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -133,6 +134,12 @@ enum class AppTab(
         selectedIcon = AppIcons.Filled.Public,
         unselectedIcon = AppIcons.Outlined.Public,
         testTag = "nav_tab_live_page",
+    ),
+    VIP(
+        titleRes = R.string.nav_vip,
+        selectedIcon = AppIcons.Filled.AutoAwesome,
+        unselectedIcon = AppIcons.Outlined.AutoAwesome,
+        testTag = "nav_tab_vip",
     ),
     HISTORY(
         titleRes = R.string.nav_history,
@@ -296,12 +303,22 @@ fun RedCounterMonitorRoot(
     val lifecycleOwner = LocalLifecycleOwner.current
     val coroutineScope = rememberCoroutineScope()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val vipViewModel: VipNumbersViewModel = viewModel()
     val snackbarHostState = remember { SnackbarHostState() }
     var currentTab by rememberSaveable { mutableStateOf(AppTab.DASHBOARD) }
     var autoEnablePickerForCustom by rememberSaveable { mutableStateOf(false) }
-    var isLivePageFullscreen by rememberSaveable { mutableStateOf(false) }
     var pendingOverlayEnableAfterGrant by remember { mutableStateOf(false) }
-    var activeVipLaunch by remember { mutableStateOf<VipNumbersLaunch?>(null) }
+    var vipTabLaunch by remember {
+        mutableStateOf(
+            VipNumbersLaunch(
+                url = MonitorTarget.RED_URL,
+                title = "فودافون ريد",
+                preset = MonitorPreset.VODAFONE_RED,
+                autoStartOnOpen = false,
+                launchNonce = 0L,
+            )
+        )
+    }
     val survivalGuidePrefs = remember(context) {
         context.getSharedPreferences("survival_guide_prefs", Context.MODE_PRIVATE)
     }
@@ -319,7 +336,8 @@ fun RedCounterMonitorRoot(
         val incomingVip by pendingVipLaunch.collectAsStateWithLifecycle()
         LaunchedEffect(incomingVip) {
             incomingVip?.let { req ->
-                activeVipLaunch = req
+                vipTabLaunch = req
+                currentTab = AppTab.VIP
                 onClearPendingVipLaunch()
             }
         }
@@ -543,28 +561,6 @@ fun RedCounterMonitorRoot(
         runCatching { context.startActivity(intent) }
     }
 
-    fun openVipNumbersFor(preset: MonitorPreset) {
-        val (vipUrl, vipTitle) = when (preset) {
-            MonitorPreset.VODAFONE_FLEX -> MonitorTarget.FLEX_URL to "فودافون فليكس"
-            else -> MonitorTarget.RED_URL to "فودافون ريد"
-        }
-        val counterTarget = state.counters
-            .firstOrNull { it.preset == preset }
-            ?.stats
-            ?.lastKnownCount
-            ?.takeIf { it > 0L }
-            ?: state.prefs.lastKnownCount?.takeIf {
-                it > 0L && state.prefs.monitorPreset == preset
-            }
-        activeVipLaunch = VipNumbersLaunch(
-            url = vipUrl,
-            title = vipTitle,
-            preset = preset,
-            targetCount = counterTarget,
-            autoStartOnOpen = true,
-        )
-    }
-
     LaunchedEffect(Unit) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasNotificationPermission) {
             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -607,23 +603,9 @@ fun RedCounterMonitorRoot(
         )
     }
 
-    var previousTab by rememberSaveable { mutableStateOf(AppTab.DASHBOARD) }
-    LaunchedEffect(currentTab) {
-        if (currentTab == AppTab.LIVE_PAGE && previousTab != AppTab.LIVE_PAGE) {
-            isLivePageFullscreen = !autoEnablePickerForCustom
-        } else if (currentTab != AppTab.LIVE_PAGE && isLivePageFullscreen) {
-            isLivePageFullscreen = false
-        }
-        previousTab = currentTab
-    }
+    val isLiveFullscreenActive = currentTab == AppTab.LIVE_PAGE
 
-    val isLiveFullscreenActive = currentTab == AppTab.LIVE_PAGE && isLivePageFullscreen
-
-    BackHandler(enabled = isLiveFullscreenActive) {
-        isLivePageFullscreen = false
-    }
-
-    BackHandler(enabled = currentTab != AppTab.DASHBOARD && !isLiveFullscreenActive) {
+    BackHandler(enabled = currentTab != AppTab.DASHBOARD) {
         currentTab = AppTab.DASHBOARD
     }
 
@@ -689,7 +671,14 @@ fun RedCounterMonitorRoot(
                                         contentDescription = stringResource(tab.titleRes),
                                     )
                                 },
-                                label = { Text(stringResource(tab.titleRes)) },
+                                label = {
+                                    Text(
+                                        text = stringResource(tab.titleRes),
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
                                 modifier = Modifier.testTag(tab.testTag),
                             )
                         }
@@ -715,7 +704,14 @@ fun RedCounterMonitorRoot(
                                         contentDescription = stringResource(tab.titleRes),
                                     )
                                 },
-                                label = { Text(stringResource(tab.titleRes)) },
+                                label = {
+                                    Text(
+                                        text = stringResource(tab.titleRes),
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
                                 modifier = Modifier.testTag(tab.testTag),
                             )
                         }
@@ -777,10 +773,20 @@ fun RedCounterMonitorRoot(
                                 onStopMonitoring = viewModel::stopMonitoring,
                                 onCheckNow = viewModel::checkNow,
                                 onSelectCounter = viewModel::selectCounter,
+                                onAddCustomCounter = { name, url, initialConfig ->
+                                    viewModel.addCustomCounter(name, url, initialConfig) {
+                                        autoEnablePickerForCustom = true
+                                        currentTab = AppTab.LIVE_PAGE
+                                    }
+                                },
                                 onDeleteCustomCounter = viewModel::deleteCustomCounter,
-                                onOpenVipNumbers = ::openVipNumbersFor,
-                                onOpenSettingsTab = { currentTab = AppTab.SETTINGS },
-                                onOpenLivePickerTab = { currentTab = AppTab.LIVE_PAGE },
+                                onDeleteUnchangedSnapshots = viewModel::deleteUnchangedSnapshots,
+                                onDeleteErrorSnapshots = viewModel::deleteErrorSnapshots,
+                                onDeleteSmallIncreases = viewModel::deleteSmallIncreases,
+                                onOpenLivePickerTab = {
+                                    autoEnablePickerForCustom = true
+                                    currentTab = AppTab.LIVE_PAGE
+                                },
                             )
 
                             AppTab.LIVE_PAGE -> LiveWebViewScreen(
@@ -788,21 +794,59 @@ fun RedCounterMonitorRoot(
                                 targetUrl = state.prefs.effectiveTargetUrl,
                                 customCssSelector = state.prefs.effectiveCssSelector,
                                 autoEnablePickerOnLoad = autoEnablePickerForCustom,
-                                isFullscreen = isLivePageFullscreen,
-                                onToggleFullscreen = { isLivePageFullscreen = !isLivePageFullscreen },
                                 onAutoPickerConsumed = { autoEnablePickerForCustom = false },
+                                onBackToApp = { currentTab = AppTab.DASHBOARD },
                                 onLiveReadingDetected = viewModel::onLivePageReading,
                                 onElementPicked = viewModel::onCustomElementPicked,
                                 onResetToAuto = viewModel::resetToAutoDetection,
                             )
+
+                            AppTab.VIP -> {
+                                val redTargetCount = state.counters
+                                    .firstOrNull { it.key == MonitorTarget.KEY_RED }
+                                    ?.stats
+                                    ?.lastKnownCount
+                                    ?.takeIf { it > 0L }
+                                val flexTargetCount = state.counters
+                                    .firstOrNull { it.key == MonitorTarget.KEY_FLEX }
+                                    ?.stats
+                                    ?.lastKnownCount
+                                    ?.takeIf { it > 0L }
+                                val preferredUrl = if (vipTabLaunch.launchNonce > 0L) {
+                                    vipTabLaunch.url
+                                } else if (state.prefs.monitorPreset == MonitorPreset.VODAFONE_FLEX) {
+                                    MonitorTarget.FLEX_URL
+                                } else {
+                                    MonitorTarget.RED_URL
+                                }
+                                val preferredTitle = if (preferredUrl == MonitorTarget.FLEX_URL) {
+                                    "فودافون فليكس"
+                                } else {
+                                    "فودافون ريد"
+                                }
+                                val preferredTarget = if (preferredUrl == MonitorTarget.FLEX_URL) {
+                                    flexTargetCount ?: vipTabLaunch.targetCount
+                                } else {
+                                    redTargetCount ?: vipTabLaunch.targetCount
+                                }
+                                VipNumbersOverlay(
+                                    initialUrl = preferredUrl,
+                                    counterTitle = preferredTitle,
+                                    autoStartOnOpen = vipTabLaunch.autoStartOnOpen,
+                                    launchNonce = vipTabLaunch.launchNonce,
+                                    expectedTargetCount = preferredTarget,
+                                    redTargetCount = redTargetCount,
+                                    flexTargetCount = flexTargetCount,
+                                    isEmbeddedTab = true,
+                                    vipViewModel = vipViewModel,
+                                )
+                            }
 
                             AppTab.HISTORY -> HistoryScreen(
                                 allSnapshots = state.allHistory,
                                 counters = state.counters,
                                 activeCounterKey = state.prefs.activeCounterKey,
                                 onClearHistory = viewModel::clearHistoryByCounterKey,
-                                onDeleteUnchangedSnapshots = viewModel::deleteUnchangedSnapshots,
-                                onDeleteErrorSnapshots = viewModel::deleteErrorSnapshots,
                                 onDeleteSnapshot = viewModel::deleteSnapshot,
                             )
 
@@ -834,16 +878,18 @@ fun RedCounterMonitorRoot(
                                 onSelectCounter = viewModel::selectCounter,
                                 onUpdateCounterConfig = viewModel::updateCounterConfig,
                                 onAddCustomCounter = { name, url, initialConfig ->
-                                    viewModel.addCustomCounter(name, url, initialConfig)
-                                    autoEnablePickerForCustom = true
-                                    currentTab = AppTab.LIVE_PAGE
+                                    viewModel.addCustomCounter(name, url, initialConfig) {
+                                        autoEnablePickerForCustom = true
+                                        currentTab = AppTab.LIVE_PAGE
+                                    }
                                 },
                                 onUpdateCustomCounter = viewModel::updateCustomCounterDetails,
                                 onDeleteCustomCounter = viewModel::deleteCustomCounter,
                                 onOpenLivePickerForCounter = { key ->
-                                    viewModel.selectCounter(key)
-                                    autoEnablePickerForCustom = true
-                                    currentTab = AppTab.LIVE_PAGE
+                                    viewModel.selectCounter(key) {
+                                        autoEnablePickerForCustom = true
+                                        currentTab = AppTab.LIVE_PAGE
+                                    }
                                 },
                                 onClearCustomSelector = viewModel::resetToAutoDetection,
                                 onReplayOnboarding = viewModel::replayOnboarding,
@@ -864,27 +910,6 @@ fun RedCounterMonitorRoot(
                     }
                 }
             }
-        }
-
-        // Full-screen VIP Numbers Extraction & Classification window
-        activeVipLaunch?.let { vip ->
-            val liveCounterTarget = state.counters
-                .firstOrNull { it.preset == vip.preset }
-                ?.stats
-                ?.lastKnownCount
-                ?.takeIf { it > 0L }
-                ?: state.prefs.lastKnownCount?.takeIf {
-                    it > 0L && state.prefs.monitorPreset == vip.preset
-                }
-                ?: vip.targetCount
-            VipNumbersOverlay(
-                initialUrl = vip.url,
-                counterTitle = vip.title,
-                autoStartOnOpen = vip.autoStartOnOpen,
-                launchNonce = vip.launchNonce,
-                expectedTargetCount = liveCounterTarget,
-                onClose = { activeVipLaunch = null },
-            )
         }
 
         if (showBackgroundSurvivalDialog) {

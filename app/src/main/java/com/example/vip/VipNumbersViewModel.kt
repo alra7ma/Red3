@@ -69,6 +69,7 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
     private var watchdogRetryCount: Int = 0
 
     private var hasPreparedLaunch: Boolean = false
+    private var lastHandledLaunchNonce: Long? = null
     private var expectedTargetCount: Long? = null
     @Volatile
     private var userStoppedManually: Boolean = false
@@ -125,6 +126,24 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
                 }
             }
         }
+    }
+
+    fun prepareLaunchIfNeeded(
+        launchNonce: Long,
+        initialUrl: String?,
+        autoStartOnOpen: Boolean,
+        targetCount: Long? = null,
+    ) {
+        if (lastHandledLaunchNonce == launchNonce) {
+            updateExpectedTargetCount(targetCount)
+            return
+        }
+        lastHandledLaunchNonce = launchNonce
+        prepareLaunch(
+            initialUrl = initialUrl,
+            autoStartOnOpen = autoStartOnOpen,
+            targetCount = targetCount,
+        )
     }
 
     fun prepareLaunch(

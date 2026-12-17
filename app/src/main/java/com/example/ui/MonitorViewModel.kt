@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.RedCounterApp
+import com.example.data.ActiveCounterSnapshotMetrics
 import com.example.data.CheckOutcome
 import com.example.data.DeletedCustomCounterBackup
 import com.example.data.MonitorRepository
@@ -71,6 +72,10 @@ data class MonitorUiState(
     val allHistory: List<MonitorSnapshotEntity> = emptyList(),
     val chartPoints: List<MonitorSnapshotEntity> = emptyList(),
     val cadenceReport: DropCadenceReport? = null,
+    val decreasedSinceLastSuddenIncrease: Long? = null,
+    val unchangedCount: Int = 0,
+    val errorCount: Int = 0,
+    val smallIncreasesCount: Int = 0,
     val pendingBackupPreview: PendingBackupPreview? = null,
     val pendingBatchBackupPreview: PendingBatchBackupPreview? = null,
 )
@@ -114,13 +119,20 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
         .map { history -> DropCadenceAnalyzer.analyze(history) }
         .flowOn(Dispatchers.Default)
 
+    private val cadenceAndMetricsFlow = combine(
+        cadenceReportFlow,
+        repository.activeCounterMetricsFlow,
+    ) { cadence, metrics ->
+        cadence to metrics
+    }
+
     val uiState: StateFlow<MonitorUiState> = combine(
         baseFlow,
         repository.snapshotsFlow,
         repository.allSnapshotsFlow,
         repository.chartSeriesFlow,
-        cadenceReportFlow,
-    ) { base, history, allHistory, chart, cadence ->
+        cadenceAndMetricsFlow,
+    ) { base, history, allHistory, chart, (cadence, metrics) ->
         MonitorUiState(
             prefs = base.prefs,
             runtime = base.runtime,
@@ -129,6 +141,10 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
             allHistory = allHistory,
             chartPoints = chart,
             cadenceReport = cadence,
+            decreasedSinceLastSuddenIncrease = metrics.decreasedSinceLastSuddenIncrease,
+            unchangedCount = metrics.unchangedCount,
+            errorCount = metrics.errorCount,
+            smallIncreasesCount = metrics.smallIncreasesCount,
             pendingBackupPreview = base.pendingBackupPreview,
             pendingBatchBackupPreview = base.pendingBatchBackupPreview,
         )
@@ -226,7 +242,11 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun onCustomElementPicked(cssSelector: String, elementText: String) {
+    fun onCustomElementPicked(
+        cssSelector: String,
+        elementText: String,
+        onResult: (Boolean) -> Unit = {},
+    ) {
         viewModelScope.launch {
             val parsed = CounterTextParser.parseTotalCount(
                 rawText = elementText,
@@ -240,8 +260,11 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
                     source = "CUSTOM_SELECTOR",
                 )
                 _messages.tryEmit("تم قفل العداد يدوياً (${CountFormatter.formatCount(parsed)}) من النص: \"$elementText\"")
+                onResult(true)
             } else {
-                _messages.tryEmit("العنصر المختار لا يحتوي على رقم صحيح أكبر من الصفر: \"$elementText\"")
+                val preview = elementText.trim().take(28).ifEmpty { "عنصر فارغ" }
+                _messages.tryEmit("العنصر المختار لا يحتوي على رقم صحيح أكبر من الصفر: \"$preview\" — المس الرقم مباشرة")
+                onResult(false)
             }
         }
     }
@@ -253,13 +276,14 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun selectCounter(counterKey: String) {
+    fun selectCounter(counterKey: String, onSelected: () -> Unit = {}) {
         val chosenTitle = uiState.value.counters.firstOrNull { it.key == counterKey }?.title
         viewModelScope.launch {
             repository.selectCounter(counterKey)
-        }
-        if (chosenTitle != null) {
-            _messages.tryEmit("العداد النشط: $chosenTitle")
+            if (chosenTitle != null) {
+                _messages.tryEmit("العداد النشط: $chosenTitle")
+            }
+            onSelected()
         }
     }
 
@@ -279,15 +303,17 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
         name: String,
         url: String,
         initialConfig: CounterConfig = CounterConfig(),
+        onCreated: (String) -> Unit = {},
     ) {
         viewModelScope.launch {
-            repository.addCustomCounter(
+            val createdKey = repository.addCustomCounter(
                 name = name,
                 url = url,
                 initialConfig = initialConfig,
                 selectAsActive = true,
             )
-            _messages.tryEmit("تم حفظ «$name». المس العداد داخل الصفحة لتحديده")
+            _messages.tryEmit("تم حفظ «${name.trim().ifEmpty { "عداد مخصص" }}». المس العداد داخل الصفحة لتحديده")
+            onCreated(createdKey)
         }
     }
 
@@ -680,6 +706,17 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
             _messages.tryEmit(
                 if (deletedCount > 0) "تم حذف $deletedCount قراءة خطأ من سجل $label"
                 else "لا توجد قراءات خطأ لحذفها في سجل $label"
+            )
+        }
+    }
+
+    fun deleteSmallIncreases(counterKey: String, counterLabel: String? = null) {
+        viewModelScope.launch {
+            val deletedCount = repository.deleteSmallIncreasesByCounterKey(counterKey)
+            val label = counterLabel ?: "العداد"
+            _messages.tryEmit(
+                if (deletedCount > 0) "تم حذف $deletedCount زيادة بسيطة (١–٩) من سجل $label"
+                else "لا توجد زيادات بسيطة (١–٩) لحذفها في سجل $label"
             )
         }
     }

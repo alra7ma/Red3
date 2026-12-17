@@ -90,9 +90,7 @@ import kotlin.math.abs
 
 enum class ChartTimeWindow(val label: String) {
     ALL("الكل"),
-    LAST_24H("٢٤ ساعة"),
-    LAST_1H("آخر ساعة"),
-    LAST_20("آخر ٢٠"),
+    LAST_24H("آخر ٢٤ ساعة"),
     CUSTOM("مخصص"),
 }
 
@@ -378,98 +376,125 @@ fun TelemetrySparklineCard(
             if (validSnapshots.size >= 2) {
                 Spacer(modifier = Modifier.height(10.dp))
 
-                FlowRow(
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    ChartTimeWindow.entries.forEach { window ->
-                        val isCustomChip = window == ChartTimeWindow.CUSTOM
-                        val chipLabel = if (isCustomChip && activeWindow == ChartTimeWindow.CUSTOM) {
-                            "${window.label} (${activeCustomFilter.formatValueUnit()})"
-                        } else {
-                            window.label
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ChartTimeWindow.entries.forEach { window ->
+                            val isCustomChip = window == ChartTimeWindow.CUSTOM
+                            val chipLabel = if (isCustomChip && activeWindow == ChartTimeWindow.CUSTOM) {
+                                "${window.label} (${activeCustomFilter.formatValueUnit()})"
+                            } else {
+                                window.label
+                            }
+                            val chipWeight = when {
+                                isCustomChip && activeWindow == ChartTimeWindow.CUSTOM -> 1.35f
+                                window == ChartTimeWindow.LAST_24H -> 1.15f
+                                else -> 0.9f
+                            }
+                            FilterChip(
+                                selected = activeWindow == window,
+                                onClick = {
+                                    if (isCustomChip) {
+                                        showCustomFilterDialog = true
+                                    } else {
+                                        if (onSelectWindow != null) {
+                                            onSelectWindow(window)
+                                        } else {
+                                            internalSelectedWindow = window
+                                        }
+                                        selectedIndex = null
+                                        zoomViewport = zoomViewport.reset()
+                                    }
+                                },
+                                leadingIcon = if (isCustomChip) {
+                                    {
+                                        Icon(
+                                            imageVector = AppIcons.Filled.Tune,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(15.dp),
+                                        )
+                                    }
+                                } else {
+                                    null
+                                },
+                                label = {
+                                    Text(
+                                        text = chipLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                modifier = Modifier
+                                    .weight(chipWeight)
+                                    .testTag("chart_window_${window.name.lowercase()}"),
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ChartPlotStyle.entries.forEach { style ->
+                            FilterChip(
+                                selected = plotStyle == style,
+                                onClick = { plotStyle = style },
+                                label = {
+                                    Text(
+                                        text = stringResource(style.labelRes),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                modifier = Modifier
+                                    .weight(0.9f)
+                                    .testTag("chart_style_${style.name.lowercase()}"),
+                            )
                         }
                         FilterChip(
-                            selected = activeWindow == window,
+                            selected = activeHideDots,
                             onClick = {
-                                if (isCustomChip) {
-                                    showCustomFilterDialog = true
+                                val next = !activeHideDots
+                                if (onToggleHideDots != null) {
+                                    onToggleHideDots(next)
                                 } else {
-                                    if (onSelectWindow != null) {
-                                        onSelectWindow(window)
-                                    } else {
-                                        internalSelectedWindow = window
-                                    }
-                                    selectedIndex = null
-                                    zoomViewport = zoomViewport.reset()
+                                    internalHideDots = next
                                 }
                             },
-                            leadingIcon = if (isCustomChip) {
-                                {
-                                    Icon(
-                                        imageVector = AppIcons.Filled.Tune,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                }
-                            } else {
-                                null
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = AppIcons.AutoMirrored.Filled.ShowChart,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(15.dp),
+                                )
                             },
                             label = {
                                 Text(
-                                    text = chipLabel,
+                                    text = stringResource(R.string.chart_hide_dots),
                                     style = MaterialTheme.typography.labelSmall,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             },
-                            modifier = Modifier.testTag("chart_window_${window.name.lowercase()}"),
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = accentColor.copy(alpha = 0.14f),
+                                selectedLabelColor = accentColor,
+                                selectedLeadingIconColor = accentColor,
+                            ),
+                            modifier = Modifier
+                                .weight(1.2f)
+                                .testTag("chart_toggle_hide_dots"),
                         )
                     }
-                    ChartPlotStyle.entries.forEach { style ->
-                        FilterChip(
-                            selected = plotStyle == style,
-                            onClick = { plotStyle = style },
-                            label = {
-                                Text(
-                                    text = stringResource(style.labelRes),
-                                    style = MaterialTheme.typography.labelSmall,
-                                )
-                            },
-                            modifier = Modifier.testTag("chart_style_${style.name.lowercase()}"),
-                        )
-                    }
-                    FilterChip(
-                        selected = activeHideDots,
-                        onClick = {
-                            val next = !activeHideDots
-                            if (onToggleHideDots != null) {
-                                onToggleHideDots(next)
-                            } else {
-                                internalHideDots = next
-                            }
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = AppIcons.AutoMirrored.Filled.ShowChart,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                            )
-                        },
-                        label = {
-                            Text(
-                                text = stringResource(R.string.chart_hide_dots),
-                                style = MaterialTheme.typography.labelSmall,
-                            )
-                        },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = accentColor.copy(alpha = 0.14f),
-                            selectedLabelColor = accentColor,
-                            selectedLeadingIconColor = accentColor,
-                        ),
-                        modifier = Modifier.testTag("chart_toggle_hide_dots"),
-                    )
                 }
             }
 
@@ -1541,9 +1566,7 @@ private fun filterSnapshotsByWindow(
     if (sorted.isEmpty()) return emptyList()
     return when (window) {
         ChartTimeWindow.ALL -> sorted
-        ChartTimeWindow.LAST_20 -> sorted.takeLast(20)
         ChartTimeWindow.LAST_24H -> filterSinceWithAnchor(sorted, nowMs - 24L * 3600_000L)
-        ChartTimeWindow.LAST_1H -> filterSinceWithAnchor(sorted, nowMs - 3600_000L)
         ChartTimeWindow.CUSTOM -> {
             val safeVal = customFilter.value.coerceIn(1, customFilter.unit.maxValue)
             when (customFilter.unit) {
