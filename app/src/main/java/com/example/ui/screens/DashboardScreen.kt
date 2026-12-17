@@ -1091,6 +1091,14 @@ private fun TelemetryStatsGrid(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         StatTile(
+            title = stringResource(R.string.stat_last_check),
+            value = lastTimeLabel,
+            accent = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier
+                .weight(1f)
+                .testTag("stat_last_check_tile"),
+        )
+        StatTile(
             title = stringResource(R.string.stat_decreased_since_sudden),
             value = decreasedSinceLastSuddenIncrease?.let { CountFormatter.formatCount(it) } ?: "—",
             accent = if ((decreasedSinceLastSuddenIncrease ?: 0L) > 0L) {
@@ -1101,14 +1109,6 @@ private fun TelemetryStatsGrid(
             modifier = Modifier
                 .weight(1f)
                 .testTag("stat_decreased_since_sudden_tile"),
-        )
-        StatTile(
-            title = stringResource(R.string.stat_last_check),
-            value = lastTimeLabel,
-            accent = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier
-                .weight(1f)
-                .testTag("stat_last_check_tile"),
         )
     }
 }
