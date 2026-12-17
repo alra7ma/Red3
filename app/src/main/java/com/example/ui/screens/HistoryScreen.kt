@@ -44,6 +44,7 @@ import com.example.R
 import com.example.data.local.MonitorSnapshotEntity
 import com.example.model.ChangeDirection
 import com.example.model.CounterProfile
+import com.example.model.MonitorPreset
 import com.example.model.MonitorTarget
 import com.example.ui.components.DropHeatmapCard
 import com.example.ui.components.SnapshotRowCard
@@ -91,8 +92,11 @@ fun HistoryScreen(
         MonitorTarget.KEY_FLEX -> "فودافون فليكس"
         else -> "العداد المخصص"
     }
-    val minAlertDelta = selectedCounter?.effectiveMinAlertDelta
-        ?: MonitorTarget.INCREASE_ALERT_MIN_DELTA.toLong()
+    val minAlertDelta = if (selectedCounter?.preset == MonitorPreset.CUSTOM) {
+        selectedCounter.effectiveMinAlertDelta
+    } else {
+        MonitorTarget.INCREASE_ALERT_MIN_DELTA.toLong()
+    }
 
     val counterSnapshots = remember(allSnapshots, selectedCounterKey) {
         allSnapshots.filter { it.counterKey == selectedCounterKey }

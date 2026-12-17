@@ -538,7 +538,7 @@ fun LiveWebViewScreen(
                 )
             }
 
-            if (!isFullscreen) {
+            if (!isFullscreen && isCustomMode) {
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceVariant,
                     tonalElevation = 4.dp,
@@ -552,18 +552,12 @@ fun LiveWebViewScreen(
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             Text(
-                                text = if (detectedRawText.isNotBlank()) {
-                                    "العداد: \"$detectedRawText\""
-                                } else if (isCustomMode) {
-                                    "اختر «تحديد يدوي» ثم المس العداد"
-                                } else {
-                                    "جاري القراءة…"
-                                },
+                                text = "اختر «تحديد يدوي» ثم المس العداد على الصفحة",
                                 style = MaterialTheme.typography.labelSmall,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            if (isCustomMode && detectedSelector.isNotBlank()) {
+                            if (detectedSelector.isNotBlank()) {
                                 Text(
                                     text = detectedSelector,
                                     style = MaterialTheme.typography.labelSmall,

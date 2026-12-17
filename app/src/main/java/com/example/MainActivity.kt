@@ -312,6 +312,12 @@ fun RedCounterMonitorRoot(
     var isLivePageFullscreen by rememberSaveable { mutableStateOf(false) }
     var pendingOverlayEnableAfterGrant by remember { mutableStateOf(false) }
     var activeVipLaunch by remember { mutableStateOf<VipNumbersLaunch?>(null) }
+    val survivalGuidePrefs = remember(context) {
+        context.getSharedPreferences("survival_guide_prefs", Context.MODE_PRIVATE)
+    }
+    var hasAcknowledgedSurvivalGuide by remember {
+        mutableStateOf(survivalGuidePrefs.getBoolean("acknowledged_v1", false))
+    }
     var showBackgroundSurvivalDialog by remember { mutableStateOf(false) }
 
     val activeCounter = state.counters.firstOrNull { it.key == state.prefs.activeCounterKey }
@@ -724,7 +730,8 @@ fun RedCounterMonitorRoot(
                                     if (!isIgnoringBatteryOptimizations) {
                                         requestBatteryOptimizationExemption()
                                     }
-                                    if (!hasNotificationPermission ||
+                                    if (!hasAcknowledgedSurvivalGuide ||
+                                        !hasNotificationPermission ||
                                         !isIgnoringBatteryOptimizations ||
                                         !isBackgroundDataUnrestricted
                                     ) {
@@ -863,7 +870,11 @@ fun RedCounterMonitorRoot(
                 onRequestBatteryExemption = ::requestBatteryOptimizationExemption,
                 onRequestUnrestrictedData = ::openUnrestrictedDataSettings,
                 onOpenAppDetails = ::openAppDetailsSettings,
-                onDismiss = { showBackgroundSurvivalDialog = false },
+                onDismiss = {
+                    hasAcknowledgedSurvivalGuide = true
+                    survivalGuidePrefs.edit().putBoolean("acknowledged_v1", true).apply()
+                    showBackgroundSurvivalDialog = false
+                },
             )
         }
 

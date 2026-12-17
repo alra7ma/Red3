@@ -233,41 +233,43 @@ fun CounterConfigDialog(
                     }
                 }
 
-                Text(
-                    text = stringResource(R.string.counter_config_min_delta),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                )
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    listOf(1L, 5L, 25L, 50L).forEach { presetVal ->
-                        FilterChip(
-                            selected = minDeltaText == presetVal.toString(),
-                            onClick = {
-                                minDeltaText = presetVal.toString()
-                                deltaError = null
-                            },
-                            label = { Text("+$presetVal", style = MaterialTheme.typography.labelSmall) },
-                        )
+                if (counter.preset == MonitorPreset.CUSTOM) {
+                    Text(
+                        text = stringResource(R.string.counter_config_min_delta),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        listOf(1L, 5L, 25L, 50L).forEach { presetVal ->
+                            FilterChip(
+                                selected = minDeltaText == presetVal.toString(),
+                                onClick = {
+                                    minDeltaText = presetVal.toString()
+                                    deltaError = null
+                                },
+                                label = { Text("+$presetVal", style = MaterialTheme.typography.labelSmall) },
+                            )
+                        }
                     }
+                    OutlinedTextField(
+                        value = minDeltaText,
+                        onValueChange = { raw ->
+                            minDeltaText = raw.filter { it.isDigit() }
+                            deltaError = null
+                        },
+                        label = { Text("قيمة مخصصة لأقل زيادة تُطلق التنبيه") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        isError = deltaError != null,
+                        supportingText = deltaError?.let { err -> { Text(err) } },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("config_min_delta_input"),
+                    )
                 }
-                OutlinedTextField(
-                    value = minDeltaText,
-                    onValueChange = { raw ->
-                        minDeltaText = raw.filter { it.isDigit() }
-                        deltaError = null
-                    },
-                    label = { Text("قيمة مخصصة لأقل زيادة تُطلق التنبيه") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
-                    isError = deltaError != null,
-                    supportingText = deltaError?.let { err -> { Text(err) } },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("config_min_delta_input"),
-                )
 
                 Text(
                     text = stringResource(R.string.counter_config_cooldown),
@@ -312,10 +314,15 @@ fun CounterConfigDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    val parsedDelta = minDeltaText.toLongOrNull()
-                    if (parsedDelta == null || parsedDelta < 1L) {
-                        deltaError = "أدخل رقماً صحيحاً أكبر من صفر"
-                        return@Button
+                    val parsedDelta = if (counter.preset == MonitorPreset.CUSTOM) {
+                        val candidate = minDeltaText.toLongOrNull()
+                        if (candidate == null || candidate < 1L) {
+                            deltaError = "أدخل رقماً صحيحاً أكبر من صفر"
+                            return@Button
+                        }
+                        candidate
+                    } else {
+                        defaultDeltaForPreset
                     }
                     val normalizedCategory = if (counter.preset == MonitorPreset.CUSTOM) {
                         selectedCategory

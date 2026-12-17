@@ -196,7 +196,7 @@ class WebViewCounterFetcher(private val context: Context) : CounterFetcher {
         private const val MOBILE_USER_AGENT =
             "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
         internal const val TOTAL_TIMEOUT_MS = 96_000L
-        internal const val VIP_CAPTURE_MAX_WAIT_MS = 600_000L
+        internal const val VIP_CAPTURE_MAX_WAIT_MS = 1_800_000L
         internal const val MAX_POLL_ATTEMPTS = 136
 
         private fun adaptivePollDelayMs(attempt: Int): Long = when {

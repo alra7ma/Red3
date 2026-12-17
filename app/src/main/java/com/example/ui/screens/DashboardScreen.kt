@@ -163,8 +163,11 @@ fun DashboardScreen(
     val activeAccentColor = Color(
         activeProfile?.effectiveAccentColorArgb ?: CounterAccentPalette.CRIMSON_ARGB
     )
-    val minAlertDelta = activeProfile?.effectiveMinAlertDelta
-        ?: MonitorTarget.INCREASE_ALERT_MIN_DELTA.toLong()
+    val minAlertDelta = if (activeProfile?.preset == MonitorPreset.CUSTOM) {
+        activeProfile.effectiveMinAlertDelta
+    } else {
+        MonitorTarget.INCREASE_ALERT_MIN_DELTA.toLong()
+    }
     val ratePerMinute = remember(state.chartPoints) {
         computeRatePerMinute(state.chartPoints)
     }

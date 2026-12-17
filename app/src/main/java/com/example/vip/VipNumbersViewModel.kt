@@ -473,6 +473,7 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
                 VipBatchScrollScript.buildBatch28ScrollJs(
                     targetCount = targetSnapshot,
                     liteMode = _uiState.value.liteExtractionMode,
+                    preScrollDelayMs = if (isAutoTrigger) 0L else 400L,
                 ),
                 null,
             )
