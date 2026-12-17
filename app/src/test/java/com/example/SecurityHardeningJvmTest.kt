@@ -55,6 +55,26 @@ class SecurityHardeningJvmTest {
     }
 
     @Test
+    fun `gradual zoom steps smoothly increase from 1x and return cleanly to 1x`() {
+        var viewport = ChartZoomViewport()
+        assertFalse(viewport.isZoomed)
+
+        repeat(15) {
+            val prev = viewport.safeZoom
+            viewport = viewport.zoomedBy(1.05f, 0.5f)
+            assertTrue(viewport.safeZoom > prev)
+        }
+        assertTrue(viewport.isZoomed)
+        assertTrue(viewport.safeZoom > 2.0f)
+
+        repeat(20) {
+            viewport = viewport.zoomedBy(1f / 1.05f, 0.5f)
+        }
+        assertFalse(viewport.isZoomed)
+        assertEquals(ChartZoomViewport.MIN_ZOOM, viewport.safeZoom, 0.001f)
+    }
+
+    @Test
     fun `arabic relative time and snapshot timestamp formatting follow exact rules`() {
         val now = 1_700_000_000_000L
         assertEquals("منذ الآن", TimeFormatter.formatArabicRelativeTime(now - 20_000L, now))

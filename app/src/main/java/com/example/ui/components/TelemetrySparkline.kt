@@ -549,23 +549,33 @@ fun TelemetrySparklineCard(
                     label = "telemetryChartHeight",
                 )
 
+                fun computeZoomFocalFraction(): Float =
+                    safeSelectedIndex?.let { idx ->
+                        val u = if (timeSpanMs > 0L) {
+                            (chartPoints[idx].timestampMs - minTimeMs).toFloat() / timeSpanMs.toFloat()
+                        } else {
+                            idx.toFloat() / (chartPoints.size - 1).coerceAtLeast(1)
+                        }
+                        ((u - zoomViewport.startFraction) / zoomViewport.visibleSpanFraction).coerceIn(0f, 1f)
+                    } ?: 0.5f
+
                 ChartZoomControlBar(
                     viewport = zoomViewport,
                     isExpanded = isChartExpanded,
                     accentColor = accentColor,
                     tagPrefix = "telemetry_chart",
                     onZoomIn = {
-                        val focal = safeSelectedIndex?.let { idx ->
-                            val u = if (timeSpanMs > 0L) {
-                                (chartPoints[idx].timestampMs - minTimeMs).toFloat() / timeSpanMs.toFloat()
-                            } else {
-                                idx.toFloat() / (chartPoints.size - 1).coerceAtLeast(1)
-                            }
-                            ((u - zoomViewport.startFraction) / zoomViewport.visibleSpanFraction).coerceIn(0f, 1f)
-                        } ?: 0.5f
-                        zoomViewport = zoomViewport.zoomedBy(1.5f, focalScreenFraction = focal)
+                        zoomViewport = zoomViewport.zoomedBy(1.5f, focalScreenFraction = computeZoomFocalFraction())
                     },
-                    onZoomOut = { zoomViewport = zoomViewport.zoomedBy(1f / 1.5f, focalScreenFraction = 0.5f) },
+                    onZoomOut = {
+                        zoomViewport = zoomViewport.zoomedBy(1f / 1.5f, focalScreenFraction = computeZoomFocalFraction())
+                    },
+                    onZoomInStep = {
+                        zoomViewport = zoomViewport.zoomedBy(1.05f, focalScreenFraction = computeZoomFocalFraction())
+                    },
+                    onZoomOutStep = {
+                        zoomViewport = zoomViewport.zoomedBy(1f / 1.05f, focalScreenFraction = computeZoomFocalFraction())
+                    },
                     onResetZoom = { zoomViewport = zoomViewport.reset() },
                     onPanProgressChange = { progress -> zoomViewport = zoomViewport.withPanProgress(progress) },
                     onToggleExpanded = { isChartExpanded = !isChartExpanded },

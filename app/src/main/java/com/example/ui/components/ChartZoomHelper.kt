@@ -8,35 +8,56 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -44,6 +65,9 @@ import com.example.R
 import com.example.ui.theme.JetBrainsMonoFamily
 import java.util.Locale
 import kotlin.math.abs
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 
 data class ChartZoomViewport(
     val zoomScale: Float = MIN_ZOOM,
@@ -83,7 +107,13 @@ data class ChartZoomViewport(
         val clampedFocal = focalScreenFraction.coerceIn(0f, 1f)
         val focalDataU = startFraction + clampedFocal * visibleSpanFraction
         val rawNextZoom = (safeZoom * factor).coerceIn(MIN_ZOOM, MAX_ZOOM)
-        val nextZoom = if (rawNextZoom <= 1.04f) MIN_ZOOM else rawNextZoom
+        val nextZoom = if (factor < 1f && rawNextZoom <= 1.04f) {
+            MIN_ZOOM
+        } else if (rawNextZoom <= 1.02f) {
+            MIN_ZOOM
+        } else {
+            rawNextZoom
+        }
         if (nextZoom == MIN_ZOOM) {
             return ChartZoomViewport(zoomScale = MIN_ZOOM, centerFraction = 0.5f)
         }
@@ -223,6 +253,8 @@ fun ChartZoomControlBar(
     onPanProgressChange: (Float) -> Unit,
     onToggleExpanded: () -> Unit,
     modifier: Modifier = Modifier,
+    onZoomInStep: () -> Unit = onZoomIn,
+    onZoomOutStep: () -> Unit = onZoomOut,
 ) {
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -250,19 +282,14 @@ fun ChartZoomControlBar(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.padding(horizontal = 2.dp),
                     ) {
-                        IconButton(
-                            onClick = onZoomOut,
+                        HoldRepeatableZoomButton(
                             enabled = viewport.isZoomed,
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("${tagPrefix}_zoom_out"),
-                        ) {
-                            Icon(
-                                imageVector = AppIcons.Filled.ZoomOut,
-                                contentDescription = stringResource(R.string.chart_zoom_out),
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
+                            onTap = onZoomOut,
+                            onHoldStep = onZoomOutStep,
+                            contentDescription = stringResource(R.string.chart_zoom_out),
+                            testTag = "${tagPrefix}_zoom_out",
+                            icon = AppIcons.Filled.ZoomOut,
+                        )
 
                         Text(
                             text = viewport.formattedScale(),
@@ -279,19 +306,14 @@ fun ChartZoomControlBar(
                                 .testTag("${tagPrefix}_zoom_reset"),
                         )
 
-                        IconButton(
-                            onClick = onZoomIn,
+                        HoldRepeatableZoomButton(
                             enabled = viewport.safeZoom < ChartZoomViewport.MAX_ZOOM - 0.05f,
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("${tagPrefix}_zoom_in"),
-                        ) {
-                            Icon(
-                                imageVector = AppIcons.Filled.ZoomIn,
-                                contentDescription = stringResource(R.string.chart_zoom_in),
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
+                            onTap = onZoomIn,
+                            onHoldStep = onZoomInStep,
+                            contentDescription = stringResource(R.string.chart_zoom_in),
+                            testTag = "${tagPrefix}_zoom_in",
+                            icon = AppIcons.Filled.ZoomIn,
+                        )
                     }
                 }
 
@@ -367,5 +389,95 @@ fun ChartZoomControlBar(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun HoldRepeatableZoomButton(
+    enabled: Boolean,
+    onTap: () -> Unit,
+    onHoldStep: () -> Unit,
+    contentDescription: String,
+    testTag: String,
+    icon: ImageVector,
+    modifier: Modifier = Modifier,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val currentEnabled by rememberUpdatedState(enabled)
+    val currentOnTap by rememberUpdatedState(onTap)
+    val currentOnHoldStep by rememberUpdatedState(onHoldStep)
+    val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+    val contentColor = if (enabled) {
+        LocalContentColor.current
+    } else {
+        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+    }
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .size(48.dp)
+            .clip(CircleShape)
+            .indication(interactionSource, ripple(bounded = false, radius = 24.dp))
+            .semantics(mergeDescendants = true) {
+                role = Role.Button
+                this.contentDescription = contentDescription
+                if (!enabled) {
+                    disabled()
+                }
+                onClick(label = contentDescription) {
+                    if (currentEnabled) {
+                        currentOnTap()
+                        true
+                    } else {
+                        false
+                    }
+                }
+            }
+            .testTag(testTag)
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    if (!currentEnabled) return@awaitEachGesture
+                    val press = PressInteraction.Press(down.position)
+                    scope.launch { interactionSource.emit(press) }
+
+                    var didRepeat = false
+                    val repeatJob = scope.launch {
+                        delay(220L)
+                        if (!currentEnabled) return@launch
+                        didRepeat = true
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        while (isActive && currentEnabled) {
+                            currentOnHoldStep()
+                            delay(35L)
+                        }
+                    }
+
+                    val upOrCancel = waitForUpOrCancellation()
+                    repeatJob.cancel()
+                    scope.launch {
+                        if (upOrCancel != null) {
+                            interactionSource.emit(PressInteraction.Release(press))
+                        } else {
+                            interactionSource.emit(PressInteraction.Cancel(press))
+                        }
+                    }
+
+                    if (upOrCancel != null && !didRepeat && currentEnabled) {
+                        upOrCancel.consume()
+                        currentOnTap()
+                    }
+                }
+            },
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = contentColor,
+            modifier = Modifier.size(18.dp),
+        )
     }
 }
