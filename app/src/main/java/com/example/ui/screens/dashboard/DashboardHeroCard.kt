@@ -38,7 +38,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -55,7 +54,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -77,8 +75,6 @@ import com.example.util.CountFormatter
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun HeroCounterCard(
-    counterLabel: String?,
-    categoryIcon: ImageVector,
     accentColor: Color,
     totalCount: Long?,
     lastDelta: Long,
@@ -88,13 +84,11 @@ fun HeroCounterCard(
     isCheckingNow: Boolean,
     isPausedNoInternet: Boolean,
     remainingSeconds: Long?,
-    isCustomMode: Boolean,
     isQuietMutedNow: Boolean,
     morningTimeLabel: String?,
     onStartMonitoring: () -> Unit,
     onStopMonitoring: () -> Unit,
     onCheckNow: () -> Unit,
-    onOpenLivePickerTab: () -> Unit,
 ) {
     val pulseTransition = rememberInfiniteTransition(label = "radarPulse")
     val pulseScale by pulseTransition.animateFloat(
@@ -299,29 +293,6 @@ fun HeroCounterCard(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                if (!counterLabel.isNullOrBlank()) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Icon(
-                            imageVector = categoryIcon,
-                            contentDescription = null,
-                            tint = accentColor,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Text(
-                            text = counterLabel,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Color(0xFFB8BECC),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(6.dp))
-                }
-
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -487,34 +458,6 @@ fun HeroCounterCard(
                         Text(
                             text = stringResource(R.string.btn_check_now),
                             style = MaterialTheme.typography.labelLarge,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-
-                if (isCustomMode) {
-                    Spacer(modifier = Modifier.height(10.dp))
-                    OutlinedButton(
-                        onClick = onOpenLivePickerTab,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("open_picker_button"),
-                        shape = MaterialTheme.shapes.medium,
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = Color.White,
-                        ),
-                    ) {
-                        Icon(
-                            imageVector = AppIcons.Filled.TouchApp,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "تحديد يدوي",
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )

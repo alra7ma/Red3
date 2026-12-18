@@ -50,13 +50,11 @@ import com.example.data.MonitorRepository
 import com.example.data.local.MonitorSnapshotEntity
 import com.example.model.ChangeDirection
 import com.example.model.CounterProfile
-import com.example.model.MonitorPreset
 import com.example.model.MonitorTarget
 import com.example.ui.components.CenteredChartChip
 import com.example.ui.components.SnapshotCleanupCard
 import com.example.ui.components.SnapshotRowCard
 import com.example.ui.icons.AppIcons
-import com.example.ui.screens.settings.iconVector
 import com.example.ui.theme.SignalEmerald
 import com.example.util.CountFormatter
 import com.example.util.TimeFormatter
@@ -100,15 +98,10 @@ fun HistoryScreen(
 
     val selectedCounter = counters.firstOrNull { it.key == selectedCounterKey }
     val selectedCounterLabel = selectedCounter?.title ?: when (selectedCounterKey) {
-        MonitorTarget.KEY_RED -> "فودافون ريد"
         MonitorTarget.KEY_FLEX -> "فودافون فليكس"
-        else -> "العداد المخصص"
+        else -> "فودافون ريد"
     }
-    val minAlertDelta = if (selectedCounter?.preset == MonitorPreset.CUSTOM) {
-        selectedCounter.effectiveMinAlertDelta
-    } else {
-        MonitorTarget.INCREASE_ALERT_MIN_DELTA.toLong()
-    }
+    val minAlertDelta = MonitorTarget.INCREASE_ALERT_MIN_DELTA.toLong()
 
     val counterSnapshots = remember(allSnapshots, selectedCounterKey) {
         allSnapshots.filter { it.counterKey == selectedCounterKey }
@@ -227,7 +220,7 @@ fun HistoryScreen(
                             onClick = { selectedCounterKey = counter.key },
                             leadingIcon = {
                                 Icon(
-                                    imageVector = counter.effectiveCategory.iconVector(),
+                                    imageVector = AppIcons.Filled.SimCard,
                                     contentDescription = null,
                                     tint = if (selected) chipAccent else MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(16.dp),

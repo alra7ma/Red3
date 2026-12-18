@@ -19,7 +19,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.JetBrainsMonoFamily
@@ -172,14 +171,12 @@ private fun anatomyColors(tone: AnatomyTone): Pair<Color, Color> {
 fun VisualNumberAnatomyRow(
     item: AnalyzedNumber,
     modifier: Modifier = Modifier,
-    showSegmentLabels: Boolean = false,
-    fontSize: TextUnit = 15.sp,
 ) {
     val segments = remember(item) { VisualAnatomyBuilder.buildSegments(item) }
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         FlowRow(
             modifier = modifier,
-            horizontalArrangement = Arrangement.spacedBy(if (showSegmentLabels) 5.dp else 3.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             segments.forEach { seg ->
@@ -191,30 +188,19 @@ fun VisualNumberAnatomyRow(
                 ) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.padding(
-                            horizontal = if (showSegmentLabels) 8.dp else 6.dp,
-                            vertical = if (showSegmentLabels) 5.dp else 3.dp,
-                        ),
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
                     ) {
                         Text(
                             text = seg.text,
                             style = MaterialTheme.typography.titleMedium.copy(
                                 fontFamily = JetBrainsMonoFamily,
                                 fontWeight = FontWeight.ExtraBold,
-                                fontSize = fontSize,
+                                fontSize = 15.sp,
                                 letterSpacing = 0.6.sp,
                             ),
                             color = fg,
                             maxLines = 1,
                         )
-                        if (showSegmentLabels) {
-                            Text(
-                                text = seg.label,
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                                color = fg.copy(alpha = 0.85f),
-                                maxLines = 1,
-                            )
-                        }
                     }
                 }
             }

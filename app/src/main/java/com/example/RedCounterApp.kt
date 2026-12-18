@@ -59,7 +59,6 @@ class AppContainer(context: Context) {
             settingsStore = settingsDataStore,
             counterFetcher = counterFetcher,
             notificationHelper = notificationHelper,
-            customCounterDao = database.customCounterDao(),
             vipRunArchiveStore = vipRunArchiveStore,
             vipVaultStore = vipVaultStore,
             vipSpecPrefsStore = vipSpecPrefsStore,
@@ -143,7 +142,6 @@ class RedCounterApp : Application() {
         container = AppContainer(this)
 
         appScope.launch {
-            container.repository.ensureLegacyCustomMigrated()
             val prefs = container.repository.preferencesFlow.first()
             container.notificationHelper.createChannels(prefs.alertToneUri)
             QuietHoursHelper.syncMorningAlarm(

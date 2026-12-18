@@ -127,18 +127,18 @@ fun OnboardingDialog(
                 titleRes = R.string.onboarding_step2_title,
                 summaryRes = R.string.onboarding_step2_summary,
                 tipRes = R.string.onboarding_step2_tip,
-                heroIcon = AppIcons.Filled.TouchApp,
+                heroIcon = AppIcons.Filled.SimCard,
                 accent = GeminiSapphire,
                 points = listOf(
                     OnboardingFeaturePoint(
                         titleRes = R.string.onboarding_step2_p1_title,
                         descriptionRes = R.string.onboarding_step2_p1_desc,
-                        icon = AppIcons.Filled.TouchApp,
+                        icon = AppIcons.Filled.Radar,
                     ),
                     OnboardingFeaturePoint(
                         titleRes = R.string.onboarding_step2_p2_title,
                         descriptionRes = R.string.onboarding_step2_p2_desc,
-                        icon = AppIcons.Filled.AddCircleOutline,
+                        icon = AppIcons.Filled.Layers,
                     ),
                     OnboardingFeaturePoint(
                         titleRes = R.string.onboarding_step2_p3_title,

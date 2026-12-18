@@ -128,24 +128,7 @@ class WidgetActionReceiver : BroadcastReceiver() {
                                 runCatching { MonitorPreset.valueOf(it) }.getOrNull()
                             }
                             if (preset != null) {
-                                if (preset == MonitorPreset.CUSTOM) {
-                                    val counters = repo.getCountersSnapshot()
-                                    val customs = counters.filter { it.preset == MonitorPreset.CUSTOM }
-                                    val currentKey = repo.preferencesFlow.first().activeCounterKey
-                                    if (customs.isNotEmpty()) {
-                                        val curCustomIdx = customs.indexOfFirst { it.key == currentKey }
-                                        val nextCustom = if (curCustomIdx >= 0) {
-                                            customs[(curCustomIdx + 1) % customs.size]
-                                        } else {
-                                            customs.first()
-                                        }
-                                        repo.selectCounter(nextCustom.key)
-                                    } else {
-                                        repo.setMonitorPreset(MonitorPreset.CUSTOM)
-                                    }
-                                } else {
-                                    repo.setMonitorPreset(preset)
-                                }
+                                repo.setMonitorPreset(preset)
                                 CounterWidgetUpdater.refreshAll(app)
                             }
                         }

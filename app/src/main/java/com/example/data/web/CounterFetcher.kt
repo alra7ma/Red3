@@ -442,10 +442,7 @@ class WebViewCounterFetcher(private val context: Context) : CounterFetcher {
             return FetchCounterResult.Failure(pageLoadError)
         }
 
-        val script = VodafoneCounterScript.buildExtractCounterJs(
-            customSelector = customSelector,
-            waitForLiveMutation = true,
-        )
+        val script = VodafoneCounterScript.buildExtractCounterJs(customSelector = customSelector)
         var lastDiagSource = ""
 
         for (attempt in 0 until MAX_POLL_ATTEMPTS) {
@@ -466,13 +463,9 @@ class WebViewCounterFetcher(private val context: Context) : CounterFetcher {
         }
 
         val hint = if (lastDiagSource == "ZERO_COUNT") {
-            if (url.contains("vodafone", ignoreCase = true)) {
-                "أظهر الموقع القيمة (0) ويُرجح أنه خطأ مؤقت في خادم فودافون — لم تُحتسب كقراءة صحيحة."
-            } else {
-                "أظهر الموقع القيمة (0) ويُرجح أنه خطأ مؤقت في الخادم — لم تُحتسب كقراءة صحيحة."
-            }
+            "أظهر الموقع القيمة (0) ويُرجح أنه خطأ مؤقت في خادم فودافون — لم تُحتسب كقراءة صحيحة."
         } else if (customSelector.isNotBlank()) {
-            "تعذر العثور على عداد الأرقام المحدد في الصفحة حالياً. تأكد من اكتمال التحميل أو أعد التحديد اليدوي."
+            "تعذر العثور على عداد أرقام فودافون ريد في الصفحة حالياً."
         } else if (lastDiagSource == "NUMBERS_LOADED_NO_COUNTER") {
             "تم تحميل الصفحة لكن تعذر قراءة نص العداد."
         } else {
@@ -681,10 +674,7 @@ class WebViewCounterFetcher(private val context: Context) : CounterFetcher {
                 return FetchCounterResult.Failure("قيد التحميل", rawSnippet = source)
             }
 
-            val allowStandalone = isCustomSelector ||
-                source == "VODAFONE_FOOTER_COUNTER" ||
-                source == "LIVE_CHANGING_COUNTER" ||
-                source == "LIVE_CLOCK_COUNTER"
+            val allowStandalone = isCustomSelector || source == "VODAFONE_FOOTER_COUNTER"
             val parsedCount = CounterTextParser.parseTotalCount(
                 rawText = rawText,
                 allowStandaloneInteger = allowStandalone,

@@ -280,6 +280,5 @@ internal object SettingsStatsHelper {
         }
         clearCounterStats(prefs, MonitorTarget.KEY_RED)
         clearCounterStats(prefs, MonitorTarget.KEY_FLEX)
-        clearCounterStats(prefs, MonitorTarget.KEY_LEGACY_CUSTOM)
     }
 }

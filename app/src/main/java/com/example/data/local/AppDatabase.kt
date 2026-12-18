@@ -9,14 +9,13 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [MonitorSnapshotEntity::class, CustomCounterEntity::class],
-    version = 6,
+    entities = [MonitorSnapshotEntity::class],
+    version = 7,
     exportSchema = false,
 )
 @TypeConverters(DirectionConverter::class)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun monitorSnapshotDao(): MonitorSnapshotDao
-    abstract fun customCounterDao(): CustomCounterDao
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -89,6 +88,15 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("DROP TABLE IF EXISTS custom_counters")
+                db.execSQL(
+                    "DELETE FROM monitor_snapshots WHERE counterKey NOT IN ('VODAFONE_RED', 'VODAFONE_FLEX')"
+                )
+            }
+        }
+
         fun build(context: Context): AppDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
@@ -101,6 +109,7 @@ abstract class AppDatabase : RoomDatabase() {
                     MIGRATION_3_4,
                     MIGRATION_4_5,
                     MIGRATION_5_6,
+                    MIGRATION_6_7,
                 )
                 .build()
     }

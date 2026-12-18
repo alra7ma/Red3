@@ -40,39 +40,6 @@ object AppIcons {
     }
 
     object Filled {
-        private var _addCircleOutline: ImageVector? = null
-        val AddCircleOutline: ImageVector
-            get() = _addCircleOutline ?: icon("AddCircleOutline") {
-                fillPath() {
-                    moveTo(13.0f, 7.0f)
-                    horizontalLineToRelative(-2.0f)
-                    verticalLineToRelative(4.0f)
-                    lineTo(7.0f, 11.0f)
-                    verticalLineToRelative(2.0f)
-                    horizontalLineToRelative(4.0f)
-                    verticalLineToRelative(4.0f)
-                    horizontalLineToRelative(2.0f)
-                    verticalLineToRelative(-4.0f)
-                    horizontalLineToRelative(4.0f)
-                    verticalLineToRelative(-2.0f)
-                    horizontalLineToRelative(-4.0f)
-                    lineTo(13.0f, 7.0f)
-                    close()
-                    moveTo(12.0f, 2.0f)
-                    curveTo(6.48f, 2.0f, 2.0f, 6.48f, 2.0f, 12.0f)
-                    reflectiveCurveToRelative(4.48f, 10.0f, 10.0f, 10.0f)
-                    reflectiveCurveToRelative(10.0f, -4.48f, 10.0f, -10.0f)
-                    reflectiveCurveTo(17.52f, 2.0f, 12.0f, 2.0f)
-                    close()
-                    moveTo(12.0f, 20.0f)
-                    curveToRelative(-4.41f, 0.0f, -8.0f, -3.59f, -8.0f, -8.0f)
-                    reflectiveCurveToRelative(3.59f, -8.0f, 8.0f, -8.0f)
-                    reflectiveCurveToRelative(8.0f, 3.59f, 8.0f, 8.0f)
-                    reflectiveCurveToRelative(-3.59f, 8.0f, -8.0f, 8.0f)
-                    close()
-                }
-            }.also { _addCircleOutline = it }
-
         private var _analytics: ImageVector? = null
         val Analytics: ImageVector
             get() = _analytics ?: icon("Analytics") {
@@ -113,35 +80,6 @@ object AppIcons {
                     close()
                 }
             }.also { _analytics = it }
-
-        private var _attachMoney: ImageVector? = null
-        val AttachMoney: ImageVector
-            get() = _attachMoney ?: icon("AttachMoney") {
-                fillPath() {
-                    moveTo(11.8f, 10.9f)
-                    curveToRelative(-2.27f, -0.59f, -3.0f, -1.2f, -3.0f, -2.15f)
-                    curveToRelative(0.0f, -1.09f, 1.01f, -1.85f, 2.7f, -1.85f)
-                    curveToRelative(1.78f, 0.0f, 2.44f, 0.85f, 2.5f, 2.1f)
-                    horizontalLineToRelative(2.21f)
-                    curveToRelative(-0.07f, -1.72f, -1.12f, -3.3f, -3.21f, -3.81f)
-                    verticalLineTo(3.0f)
-                    horizontalLineToRelative(-3.0f)
-                    verticalLineToRelative(2.16f)
-                    curveToRelative(-1.94f, 0.42f, -3.5f, 1.68f, -3.5f, 3.61f)
-                    curveToRelative(0.0f, 2.31f, 1.91f, 3.46f, 4.7f, 4.13f)
-                    curveToRelative(2.5f, 0.6f, 3.0f, 1.48f, 3.0f, 2.41f)
-                    curveToRelative(0.0f, 0.69f, -0.49f, 1.79f, -2.7f, 1.79f)
-                    curveToRelative(-2.06f, 0.0f, -2.87f, -0.92f, -2.98f, -2.1f)
-                    horizontalLineToRelative(-2.2f)
-                    curveToRelative(0.12f, 2.19f, 1.76f, 3.42f, 3.68f, 3.83f)
-                    verticalLineTo(21.0f)
-                    horizontalLineToRelative(3.0f)
-                    verticalLineToRelative(-2.15f)
-                    curveToRelative(1.95f, -0.37f, 3.5f, -1.5f, 3.5f, -3.55f)
-                    curveToRelative(0.0f, -2.84f, -2.43f, -3.81f, -4.7f, -4.4f)
-                    close()
-                }
-            }.also { _attachMoney = it }
 
         private var _audioFile: ImageVector? = null
         val AudioFile: ImageVector
@@ -1255,45 +1193,6 @@ object AppIcons {
                     close()
                 }
             }.also { _schedule = it }
-
-        private var _shoppingBag: ImageVector? = null
-        val ShoppingBag: ImageVector
-            get() = _shoppingBag ?: icon("ShoppingBag") {
-                fillPath() {
-                    moveTo(18.0f, 6.0f)
-                    horizontalLineToRelative(-2.0f)
-                    curveToRelative(0.0f, -2.21f, -1.79f, -4.0f, -4.0f, -4.0f)
-                    reflectiveCurveTo(8.0f, 3.79f, 8.0f, 6.0f)
-                    horizontalLineTo(6.0f)
-                    curveTo(4.9f, 6.0f, 4.0f, 6.9f, 4.0f, 8.0f)
-                    verticalLineToRelative(12.0f)
-                    curveToRelative(0.0f, 1.1f, 0.9f, 2.0f, 2.0f, 2.0f)
-                    horizontalLineToRelative(12.0f)
-                    curveToRelative(1.1f, 0.0f, 2.0f, -0.9f, 2.0f, -2.0f)
-                    verticalLineTo(8.0f)
-                    curveTo(20.0f, 6.9f, 19.1f, 6.0f, 18.0f, 6.0f)
-                    close()
-                    moveTo(10.0f, 10.0f)
-                    curveToRelative(0.0f, 0.55f, -0.45f, 1.0f, -1.0f, 1.0f)
-                    reflectiveCurveToRelative(-1.0f, -0.45f, -1.0f, -1.0f)
-                    verticalLineTo(8.0f)
-                    horizontalLineToRelative(2.0f)
-                    verticalLineTo(10.0f)
-                    close()
-                    moveTo(12.0f, 4.0f)
-                    curveToRelative(1.1f, 0.0f, 2.0f, 0.9f, 2.0f, 2.0f)
-                    horizontalLineToRelative(-4.0f)
-                    curveTo(10.0f, 4.9f, 10.9f, 4.0f, 12.0f, 4.0f)
-                    close()
-                    moveTo(16.0f, 10.0f)
-                    curveToRelative(0.0f, 0.55f, -0.45f, 1.0f, -1.0f, 1.0f)
-                    reflectiveCurveToRelative(-1.0f, -0.45f, -1.0f, -1.0f)
-                    verticalLineTo(8.0f)
-                    horizontalLineToRelative(2.0f)
-                    verticalLineTo(10.0f)
-                    close()
-                }
-            }.also { _shoppingBag = it }
 
         private var _simCard: ImageVector? = null
         val SimCard: ImageVector

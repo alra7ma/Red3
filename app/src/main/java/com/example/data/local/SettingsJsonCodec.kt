@@ -1,10 +1,10 @@
 package com.example.data.local
 
 import com.example.model.ChangeDirection
-import com.example.model.CounterCategory
 import com.example.model.CounterConfig
 import com.example.model.FloatingOverlayConfig
 import com.example.model.FloatingTapAction
+import com.example.model.MonitorTarget
 import com.example.model.QuietAlertEvent
 import com.example.util.IntervalDurationHelper
 import org.json.JSONArray
@@ -64,28 +64,21 @@ internal object SettingsJsonCodec {
                 val keys = obj.keys()
                 while (keys.hasNext()) {
                     val key = keys.next()
+                    if (key != MonitorTarget.KEY_RED && key != MonitorTarget.KEY_FLEX) continue
                     val c = obj.optJSONObject(key) ?: continue
                     val intervalOverride = if (c.has("intervalSecondsOverride")) {
                         c.optInt("intervalSecondsOverride").takeIf {
                             it in IntervalDurationHelper.MIN_INTERVAL_SECONDS..IntervalDurationHelper.MAX_INTERVAL_SECONDS
                         }
                     } else null
-                    val minDelta = if (c.has("minAlertDelta")) {
-                        c.optLong("minAlertDelta").takeIf { it >= 1L }
-                    } else null
                     val cooldown = c.optInt("alertCooldownSeconds", 0).coerceAtLeast(0)
                     val accent = if (c.has("accentColorArgb")) c.optLong("accentColorArgb") else null
-                    val category = runCatching {
-                        CounterCategory.valueOf(c.optString("category", CounterCategory.CUSTOM.name))
-                    }.getOrDefault(CounterCategory.CUSTOM)
                     put(
                         key,
                         CounterConfig(
                             intervalSecondsOverride = intervalOverride,
-                            minAlertDelta = minDelta,
                             alertCooldownSeconds = cooldown,
                             accentColorArgb = accent,
-                            category = category,
                         ),
                     )
                 }
@@ -96,20 +89,17 @@ internal object SettingsJsonCodec {
     fun encodeCounterConfigs(configs: Map<String, CounterConfig>): String {
         val obj = JSONObject()
         configs.forEach { (key, cfg) ->
+            if (key != MonitorTarget.KEY_RED && key != MonitorTarget.KEY_FLEX) return@forEach
             obj.put(
                 key,
                 JSONObject().apply {
                     if (cfg.intervalSecondsOverride != null) {
                         put("intervalSecondsOverride", cfg.intervalSecondsOverride)
                     }
-                    if (cfg.minAlertDelta != null) {
-                        put("minAlertDelta", cfg.minAlertDelta)
-                    }
                     put("alertCooldownSeconds", cfg.alertCooldownSeconds)
                     if (cfg.accentColorArgb != null) {
                         put("accentColorArgb", cfg.accentColorArgb)
                     }
-                    put("category", cfg.category.name)
                 },
             )
         }

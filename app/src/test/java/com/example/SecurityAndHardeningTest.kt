@@ -2,7 +2,6 @@ package com.example
 
 import android.content.Context
 import android.content.Intent
-import android.database.sqlite.SQLiteConstraintException
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.room.Room
@@ -50,13 +49,11 @@ class SecurityAndHardeningTest {
             ),
         )
 
-        assertEquals(
-            "https://stats.example.org/live",
+        assertNull(
             InternalLaunchGuard.sanitizeExternalNavigationUrl(
                 spoofingIntent,
                 "https://stats.example.org/live",
-                knownCounterUrls = setOf("https://stats.example.org/live"),
-            ),
+            )
         )
 
         val internalIntent = Intent().attachInternalToken()
@@ -94,9 +91,9 @@ class SecurityAndHardeningTest {
     }
 
     @Test
-    fun `room migration 5 to 6 deduplicates custom counters and enforces unique index`() = runTest {
+    fun `room migration 5 to 7 drops custom_counters and keeps only Red and Flex snapshots`() = runTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val dbName = "migration_5_6_test.db"
+        val dbName = "migration_5_7_test.db"
         context.deleteDatabase(dbName)
 
         val helper = FrameworkSQLiteOpenHelperFactory().create(
@@ -147,7 +144,13 @@ class SecurityAndHardeningTest {
                             "INSERT INTO custom_counters (id, counterKey, name, url, cssSelector, includeInParallel, createdAtMs) VALUES (1, 'CUSTOM_A', 'Original', 'https://a.example', '#a', 1, 1000)"
                         )
                         db.execSQL(
-                            "INSERT INTO custom_counters (id, counterKey, name, url, cssSelector, includeInParallel, createdAtMs) VALUES (2, 'CUSTOM_A', 'Duplicate', 'https://dup.example', '#b', 1, 2000)"
+                            "INSERT INTO monitor_snapshots (monitorPreset, counterKey, timestampMs, previousCount, currentCount, delta, direction, rawCounterText, extractionSource) VALUES ('VODAFONE_RED', 'VODAFONE_RED', 1000, NULL, 120, 0, 'BASELINE', '120', 'DOM')"
+                        )
+                        db.execSQL(
+                            "INSERT INTO monitor_snapshots (monitorPreset, counterKey, timestampMs, previousCount, currentCount, delta, direction, rawCounterText, extractionSource) VALUES ('VODAFONE_FLEX', 'VODAFONE_FLEX', 2000, NULL, 80, 0, 'BASELINE', '80', 'DOM')"
+                        )
+                        db.execSQL(
+                            "INSERT INTO monitor_snapshots (monitorPreset, counterKey, timestampMs, previousCount, currentCount, delta, direction, rawCounterText, extractionSource) VALUES ('CUSTOM', 'CUSTOM_A', 3000, NULL, 55, 0, 'BASELINE', '55', 'DOM')"
                         )
                     }
 
@@ -159,20 +162,22 @@ class SecurityAndHardeningTest {
         helper.close()
 
         val roomDb = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
-            .addMigrations(AppDatabase.MIGRATION_5_6)
+            .addMigrations(AppDatabase.MIGRATION_5_6, AppDatabase.MIGRATION_6_7)
             .allowMainThreadQueries()
             .build()
-        val all = roomDb.customCounterDao().getAllOnce()
-        assertEquals(1, all.size)
-        assertEquals(1L, all.first().id)
-        assertEquals("Original", all.first().name)
 
-        val duplicateInsertError = runCatching {
-            roomDb.openHelper.writableDatabase.execSQL(
-                "INSERT INTO custom_counters (counterKey, name, url, cssSelector, includeInParallel, createdAtMs) VALUES ('CUSTOM_A', 'Third', 'https://c.example', '#c', 1, 3000)"
-            )
-        }.exceptionOrNull()
-        assertTrue(duplicateInsertError is SQLiteConstraintException)
+        val remaining = roomDb.monitorSnapshotDao().getAllSnapshotsAscOnce()
+        assertEquals(
+            setOf(MonitorTarget.KEY_RED, MonitorTarget.KEY_FLEX),
+            remaining.map { it.counterKey }.toSet(),
+        )
+        assertEquals(2, remaining.size)
+
+        roomDb.openHelper.writableDatabase.query(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name='custom_counters'"
+        ).use { cursor ->
+            assertFalse(cursor.moveToFirst())
+        }
 
         roomDb.close()
         context.deleteDatabase(dbName)

@@ -17,10 +17,8 @@ internal object MonitorMorningSummaryHelper {
         settingsStore: SettingsDataStore,
         snapshotDao: MonitorSnapshotDao,
         notificationHelper: NotificationHelper,
-        ensureLegacyCustomMigrated: suspend () -> Unit,
         getCounters: suspend () -> List<CounterProfile>,
     ) {
-        ensureLegacyCustomMigrated()
         val rawPrefs = settingsStore.rawDataFlow.first()
         val prefs = settingsStore.toMonitorPreferences(rawPrefs)
         if (!force && (!prefs.quietHoursEnabled || !prefs.morningSummaryEnabled)) return

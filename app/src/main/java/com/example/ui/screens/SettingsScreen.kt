@@ -23,7 +23,6 @@ import com.example.model.CounterProfile
 import com.example.model.FloatingOverlayConfig
 import com.example.model.MonitorPreferences
 import com.example.ui.components.CounterConfigDialog
-import com.example.ui.components.CustomCounterEditDialog
 import com.example.ui.screens.settings.SettingsAccordionCard
 import com.example.ui.screens.settings.SettingsAlertsContent
 import com.example.ui.screens.settings.SettingsAppearanceSystemContent
@@ -68,11 +67,6 @@ fun SettingsScreen(
     onTestAlert: () -> Unit,
     onSelectCounter: (counterKey: String) -> Unit,
     onUpdateCounterConfig: (counterKey: String, config: CounterConfig) -> Unit,
-    onAddCustomCounter: (name: String, url: String, initialConfig: CounterConfig) -> Unit,
-    onUpdateCustomCounter: (counterKey: String, name: String, url: String) -> Unit,
-    onDeleteCustomCounter: (counterKey: String) -> Unit,
-    onOpenLivePickerForCounter: (counterKey: String) -> Unit,
-    onClearCustomSelector: () -> Unit,
     onReplayOnboarding: () -> Unit,
     onExportLocalBackup: () -> Unit,
     onImportLocalBackup: () -> Unit,
@@ -93,11 +87,7 @@ fun SettingsScreen(
         }
     }
 
-    var showAddCustomDialog by remember { mutableStateOf(false) }
-    var editingCounter by remember { mutableStateOf<CounterProfile?>(null) }
     var configDialogCounter by remember { mutableStateOf<CounterProfile?>(null) }
-
-    val customCounters = remember(counters) { counters.filter { !it.isBuiltIn } }
 
     configDialogCounter?.let { targetCounter ->
         CounterConfigDialog(
@@ -105,28 +95,6 @@ fun SettingsScreen(
             formatInterval = formatInterval,
             onDismiss = { configDialogCounter = null },
             onSave = { updatedConfig -> onUpdateCounterConfig(targetCounter.key, updatedConfig) },
-        )
-    }
-
-    if (showAddCustomDialog || editingCounter != null) {
-        val targetEdit = editingCounter
-        CustomCounterEditDialog(
-            isEditing = targetEdit != null,
-            initialName = targetEdit?.title ?: "عداد مخصص ${customCounters.size + 1}",
-            initialUrl = targetEdit?.url ?: "",
-            onDismiss = {
-                showAddCustomDialog = false
-                editingCounter = null
-            },
-            onConfirm = { cleanName, normalizedUrl, initialConfig ->
-                showAddCustomDialog = false
-                editingCounter = null
-                if (targetEdit != null) {
-                    onUpdateCustomCounter(targetEdit.key, cleanName, normalizedUrl)
-                } else {
-                    onAddCustomCounter(cleanName, normalizedUrl, initialConfig)
-                }
-            },
         )
     }
 
@@ -145,25 +113,14 @@ fun SettingsScreen(
                 expanded = SettingsAccordionSection.MONITORING in expandedSections,
                 onToggleExpand = { toggleSection(SettingsAccordionSection.MONITORING) },
                 sectionTag = "settings_section_monitoring",
-                badgeText = "${counters.size} عدادات",
+                badgeText = "ريد • فليكس",
             ) {
                 SettingsMonitoringContent(
                     prefs = prefs,
                     counters = counters,
-                    customCounters = customCounters,
                     formatInterval = formatInterval,
                     onSelectCounter = onSelectCounter,
                     onOpenCounterConfig = { configDialogCounter = it },
-                    onOpenLivePickerForCounter = onOpenLivePickerForCounter,
-                    onEditCustomCounter = { custom ->
-                        editingCounter = custom
-                    },
-                    onDeleteCustomCounter = onDeleteCustomCounter,
-                    onClearCustomSelector = onClearCustomSelector,
-                    onAddCustomCounterClick = {
-                        editingCounter = null
-                        showAddCustomDialog = true
-                    },
                     onToggleCounterMonitoring = onToggleCounterMonitoring,
                 )
             }

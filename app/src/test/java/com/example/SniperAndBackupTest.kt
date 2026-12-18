@@ -8,7 +8,6 @@ import com.example.model.CounterProfile
 import com.example.model.CounterStats
 import com.example.model.MonitorPreset
 import com.example.model.MonitorTarget
-import com.example.util.BackupCustomCounter
 import com.example.util.BackupSnapshot
 import com.example.util.LocalBackupHelper
 import com.example.util.LocalBackupPayload
@@ -32,30 +31,27 @@ class SniperAndBackupTest {
 
     @Test
     fun `counter profile resolves per-counter overrides and defaults accurately`() {
-        val customDefault = CounterProfile(
-            key = "CUSTOM_1",
-            preset = MonitorPreset.CUSTOM,
-            title = "ساعة مصر",
-            shortTitle = "مصر",
-            url = "https://www.indexmundi.com/clocks/indicator/population/egypt",
-            cssSelector = "#clock",
-            isBuiltIn = false,
-            includeInParallel = true,
+        val flexDefault = CounterProfile(
+            key = MonitorTarget.KEY_FLEX,
+            preset = MonitorPreset.VODAFONE_FLEX,
+            title = "فودافون فليكس",
+            shortTitle = "فليكس",
+            url = MonitorTarget.FLEX_URL,
+            cssSelector = "",
         )
-        assertEquals(60, customDefault.effectiveIntervalSeconds(60))
-        assertEquals(1L, customDefault.effectiveMinAlertDelta)
-        assertEquals(0, customDefault.effectiveCooldownSeconds)
+        assertEquals(60, flexDefault.effectiveIntervalSeconds(60))
+        assertEquals(MonitorTarget.INCREASE_ALERT_MIN_DELTA.toLong(), flexDefault.effectiveMinAlertDelta)
+        assertEquals(0, flexDefault.effectiveCooldownSeconds)
 
-        val customOverridden = customDefault.copy(
+        val flexOverridden = flexDefault.copy(
             config = CounterConfig(
                 intervalSecondsOverride = 15,
-                minAlertDelta = 500L,
                 alertCooldownSeconds = 180,
             )
         )
-        assertEquals(15, customOverridden.effectiveIntervalSeconds(60))
-        assertEquals(500L, customOverridden.effectiveMinAlertDelta)
-        assertEquals(180, customOverridden.effectiveCooldownSeconds)
+        assertEquals(15, flexOverridden.effectiveIntervalSeconds(60))
+        assertEquals(MonitorTarget.INCREASE_ALERT_MIN_DELTA.toLong(), flexOverridden.effectiveMinAlertDelta)
+        assertEquals(180, flexOverridden.effectiveCooldownSeconds)
     }
 
     @Test
@@ -71,9 +67,6 @@ class SniperAndBackupTest {
         val basePayload = LocalBackupPayload(
             activeCounterKey = MonitorTarget.KEY_RED,
             intervalSeconds = 60,
-            parallelMonitoringEnabled = false,
-            parallelRedEnabled = true,
-            parallelFlexEnabled = true,
             notifyOnIncrease = true,
             notifyOnDecrease = false,
             quietHoursEnabled = false,
@@ -84,15 +77,6 @@ class SniperAndBackupTest {
             vibrationEnabled = true,
             showPersistentNotification = true,
             themeMode = AppThemeMode.SYSTEM,
-            customCounters = listOf(
-                BackupCustomCounter(
-                    counterKey = "CUSTOM_1",
-                    name = "مخصص",
-                    url = "https://example.com",
-                    cssSelector = "#c",
-                    includeInParallel = true,
-                )
-            ),
             counterStats = mapOf(
                 MonitorTarget.KEY_RED to CounterStats(lastKnownCount = 120L, totalChecksCount = 3),
                 MonitorTarget.KEY_FLEX to CounterStats(),
@@ -116,7 +100,7 @@ class SniperAndBackupTest {
                     id = "r1",
                     timestampMs = 2000L,
                     sourceTitle = "t",
-                    sourceUrl = "https://example.com",
+                    sourceUrl = MonitorTarget.RED_URL,
                     rawOccurrencesCount = 28,
                     uniqueCount = 28,
                     acceptedCount = 1,
@@ -127,15 +111,15 @@ class SniperAndBackupTest {
                     topGroup1Numbers = listOf("01099998888"),
                 )
             ),
-            version = 3,
+            version = LocalBackupHelper.BACKUP_VERSION,
         )
 
         assertTrue(basePayload.isFullBackup)
+        assertTrue(basePayload.copy(version = 3).isFullBackup)
         assertFalse(basePayload.copy(version = 2).isFullBackup)
         assertFalse(basePayload.copy(version = 1).isFullBackup)
 
         val summary = basePayload.summarize()
-        assertEquals(1, summary.customCountersCount)
         assertEquals(1, summary.snapshotsCount)
         assertEquals(1, summary.statsCountersCount)
         assertEquals(1, summary.vipVaultCount)

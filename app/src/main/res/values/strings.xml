@@ -20,7 +20,6 @@
     <string name="btn_check_now">فحص فوري</string>
     <string name="hero_next_check_chip">بعد %1$sث</string>
     <string name="hero_quiet_active_chip">كتم النوم</string>
-    <string name="dashboard_add_counter">إضافة</string>
 
     <!-- Stats -->
     <string name="stat_decreased_since_sudden">النقص منذ آخر ضخ مفاجئ</string>
@@ -54,11 +53,7 @@
     <string name="chart_hint_default">اسحب للمعاينة • اضغط مرتين أو باعد إصبعين للتكبير</string>
     <string name="chart_hint_zoomed">اسحب يميناً أو يساراً للتمرير • اضغط على نقطة للمعاينة</string>
 
-    <!-- Live Page & Picker -->
-    <string name="btn_pick_element">تحديد يدوي</string>
-    <string name="btn_cancel_pick">إلغاء التحديد</string>
-    <string name="btn_reset_selector">الوضع التلقائي</string>
-    <string name="picker_instruction">المس العداد على الصفحة لقفل المراقبة عليه</string>
+    <!-- Live Page -->
     <string name="btn_reload_page">إعادة التحميل</string>
 
     <!-- History -->
@@ -91,7 +86,7 @@
 
     <!-- Settings Accordion Sections -->
     <string name="settings_section_monitoring_title">المراقبة والعدادات</string>
-    <string name="settings_section_monitoring_sub">العدادات، التخصيص، والروابط</string>
+    <string name="settings_section_monitoring_sub">ريد وفليكس والتخصيص</string>
     <string name="settings_section_alerts_title">التنبيهات والنوم</string>
     <string name="settings_section_alerts_sub">الإشعارات، النغمة، وكتم النوم</string>
     <string name="settings_section_floating_title">الزر العائم</string>
@@ -115,11 +110,9 @@
 
     <!-- Per-Counter Config Dialog -->
     <string name="counter_config_title">تخصيص العداد</string>
-    <string name="counter_config_category">التصنيف</string>
     <string name="counter_config_color">اللون</string>
     <string name="counter_config_interval">فترة الفحص</string>
     <string name="counter_config_follow_global">الإعداد العام</string>
-    <string name="counter_config_min_delta">حد الزيادة للتنبيه</string>
     <string name="counter_config_cooldown">التهدئة بين التنبيهات</string>
     <string name="counter_config_no_cooldown">بدون</string>
     <string name="counter_config_reset">افتراضي</string>
@@ -135,7 +128,7 @@
 
     <string name="onboarding_step1_tag">الرئيسية والمراقبة</string>
     <string name="onboarding_step1_title">مراقبة لحظية ذكية للعدادات</string>
-    <string name="onboarding_step1_summary">راقب عدادات فودافون ريد وفليكس وأي موقع ويب مخصص بدقة عالية واستقرار مستمر في الخلفية.</string>
+    <string name="onboarding_step1_summary">راقب عدادي فودافون ريد وفودافون فليكس بدقة عالية واستقرار مستمر في الخلفية.</string>
     <string name="onboarding_step1_p1_title">انتقال مرن وفحص مستمر</string>
     <string name="onboarding_step1_p1_desc">بدّل بين العدادات من الشريط العلوي مع متابعة الزمن المنقضي منذ آخر تغيّر ومنذ آخر زيادة.</string>
     <string name="onboarding_step1_p2_title">العمل بالخلفية والعداد العائم</string>
@@ -145,15 +138,15 @@
     <string name="onboarding_step1_tip">عند الضغط على «بدء المراقبة»، سيطلب التطبيق استثناء البطارية وبيانات الخلفية غير المقيدة لضمان عدم توقف المراقبة.</string>
 
     <string name="onboarding_step2_tag">تبويب الصفحة</string>
-    <string name="onboarding_step2_title">معاينة الصفحة والتقاط العداد يدوياً</string>
-    <string name="onboarding_step2_summary">افتح موقع العداد مباشرة داخل التطبيق بملء الشاشة واختر باللمس الرقم الذي تريد قفل المراقبة عليه بدقة.</string>
-    <string name="onboarding_step2_p1_title">التحديد اليدوي باللمس</string>
-    <string name="onboarding_step2_p1_desc">اضغط «تحديد يدوي» ثم المس الرقم المطلوب على الصفحة لقفل المسار عليه، أو اضغط «الوضع التلقائي» للرجوع للاكتشاف الذكي.</string>
-    <string name="onboarding_step2_p2_title">إضافة عدادات ويب مخصصة</string>
-    <string name="onboarding_step2_p2_desc">من الإعدادات أضف أي رابط موقع جديد، وسيفتح لك تبويب الصفحة مباشرة لتحديد العداد الخاص به في ثوانٍ.</string>
+    <string name="onboarding_step2_title">معاينة صفحة فودافون مباشرة</string>
+    <string name="onboarding_step2_summary">افتح صفحة عدادات فودافون ريد أو فليكس مباشرة داخل التطبيق بملء الشاشة مع قراءة وتحديث تلقائي للعداد.</string>
+    <string name="onboarding_step2_p1_title">الاكتشاف التلقائي للعداد</string>
+    <string name="onboarding_step2_p1_desc">يرصد التطبيق عداد الأرقام في صفحة فودافون ريد أو فليكس تلقائياً أثناء التصفح ويحدّث القراءة الفورية.</string>
+    <string name="onboarding_step2_p2_title">التنقل السريع بين ريد وفليكس</string>
+    <string name="onboarding_step2_p2_desc">بدّل بين عداد فودافون ريد أو فودافون فليكس لتفتح الصفحة الرسمية لكل منهما فوراً.</string>
     <string name="onboarding_step2_p3_title">عرض ملء الشاشة التلقائي</string>
-    <string name="onboarding_step2_p3_desc">يفتح تبويب الصفحة بملء الشاشة تلقائياً للتركيز على الموقع بالكامل مع زر عائم للعودة بأي لحظة.</string>
-    <string name="onboarding_step2_tip">انتظر بضع ثوانٍ حتى يكتمل تحميل الصفحة وظهور الأرقام بوضوح قبل تفعيل التحديد اليدوي.</string>
+    <string name="onboarding_step2_p3_desc">يفتح تبويب الصفحة بملء الشاشة تلقائياً للتركيز على الموقع بالكامل مع زر الرجوع للعودة بأي لحظة.</string>
+    <string name="onboarding_step2_tip">انتظر بضع ثوانٍ حتى يكتمل تحميل صفحة فودافون وظهور الأرقام بوضوح لالتقاط القراءة تلقائياً.</string>
 
     <string name="onboarding_step3_tag">التحليل والسجل</string>
     <string name="onboarding_step3_title">مخطط بياني دقيق وسجل تغيرات متكامل</string>
@@ -181,11 +174,11 @@
     <string name="onboarding_step5_title">تنبيهات موثوقة ونسخ احتياطي انتقائي</string>
     <string name="onboarding_step5_summary">تنبيهات مسموعة فورية عند الزيادة مع كتم ساعات النوم والقدرة على استعادة أي جزء من بياناتك بمرونة.</string>
     <string name="onboarding_step5_p1_title">تخصيص مستقل لكل عداد</string>
-    <string name="onboarding_step5_p1_desc">حدّد اللون والتصنيف وفترة الفحص والتهدئة لكل عداد على حدة من الإعدادات.</string>
+    <string name="onboarding_step5_p1_desc">حدّد اللون وفترة الفحص والتهدئة لكل من ريد وفليكس على حدة من الإعدادات.</string>
     <string name="onboarding_step5_p2_title">ساعات كتم النوم والملخص الصباحي</string>
     <string name="onboarding_step5_p2_desc">حدّد أوقات الهدوء لإيقاف الإزعاج ليلاً مع تقرير صباحي يلخّص ما فاتك أثناء النوم.</string>
     <string name="onboarding_step5_p3_title">النسخ الاحتياطي الانتقائي</string>
-    <string name="onboarding_step5_p3_desc">صدّر الإعدادات والعدادات والقراءات والأرقام المميزة، وعند الاستيراد اختر الدمج أو الاستبدال وحدد الأقسام المطلوبة بدقة.</string>
+    <string name="onboarding_step5_p3_desc">صدّر الإعدادات والقراءات والأرقام المميزة، وعند الاستيراد اختر الدمج أو الاستبدال وحدد الأقسام المطلوبة بدقة.</string>
     <string name="onboarding_step5_tip">احرص على تصدير نسخة احتياطية كاملة بشكل دوري لتتمكن من استئناف عملك فوراً عند إعادة تثبيت التطبيق.</string>
 
     <!-- Notifications -->
@@ -206,7 +199,7 @@
     <string name="widget_rate_label">رادار السرعة</string>
     <string name="widget_rate_desc">القراءة الحالية ومعدل التغير</string>
     <string name="widget_multiboard_label">لوحة العدادات</string>
-    <string name="widget_multiboard_desc">ريد وفليكس والمخصص معاً</string>
+    <string name="widget_multiboard_desc">ريد وفليكس معاً</string>
 
     <!-- Quick Settings Tile -->
     <string name="quick_tile_label">مراقب الأرقام</string>

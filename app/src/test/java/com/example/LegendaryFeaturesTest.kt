@@ -219,7 +219,6 @@ class LegendaryFeaturesTest {
         )
         val json = LocalBackupHelper.serialize(
             prefs = prefs,
-            customCounters = emptyList(),
             counterConfigs = emptyMap(),
         )
         val parsed = LocalBackupHelper.parse(json)

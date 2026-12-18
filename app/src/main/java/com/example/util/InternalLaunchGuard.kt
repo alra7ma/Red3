@@ -46,12 +46,11 @@ object InternalLaunchGuard {
     /**
      * Validates an intent-supplied navigation URL before opening it in an in-app WebView.
      * Allows URLs from authenticated internal PendingIntents (still enforcing HTTPS) or
-     * external intents whose URL matches known configured counter URLs or trusted Vodafone domains.
+     * trusted Vodafone domains.
      */
     fun sanitizeExternalNavigationUrl(
         intent: Intent?,
         candidateUrl: String?,
-        knownCounterUrls: Set<String> = emptySet(),
     ): String? {
         val clean = candidateUrl?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         val uri = runCatching { Uri.parse(clean) }.getOrNull() ?: return null
@@ -59,11 +58,6 @@ object InternalLaunchGuard {
             return null
         }
         if (hasValidInternalToken(intent)) return clean
-        if (isTrustedHttpsUrl(clean)) return clean
-        val normalizedCandidate = uri.toString().trimEnd('/')
-        val matchesKnownCounter = knownCounterUrls.any { known ->
-            known.trim().trimEnd('/').equals(normalizedCandidate, ignoreCase = true)
-        }
-        return if (matchesKnownCounter) clean else null
+        return if (isTrustedHttpsUrl(clean)) clean else null
     }
 }

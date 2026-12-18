@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
@@ -282,8 +283,6 @@ class ChartAndLifecycleFeaturesTest {
             shortTitle = "ريد",
             url = MonitorTarget.RED_URL,
             cssSelector = "",
-            isBuiltIn = true,
-            includeInParallel = true,
             stats = CounterStats(
                 lastKnownCount = 240L,
                 lastCheckTimestampMs = 1_700_000_000_000L,
@@ -401,8 +400,6 @@ class ChartAndLifecycleFeaturesTest {
                 shortTitle = "ريد",
                 url = MonitorTarget.RED_URL,
                 cssSelector = "",
-                isBuiltIn = true,
-                includeInParallel = true,
             ),
             CounterProfile(
                 key = MonitorTarget.KEY_FLEX,
@@ -411,8 +408,6 @@ class ChartAndLifecycleFeaturesTest {
                 shortTitle = "فليكس",
                 url = MonitorTarget.FLEX_URL,
                 cssSelector = "",
-                isBuiltIn = true,
-                includeInParallel = true,
             ),
         )
         composeRule.setContent {
@@ -421,15 +416,9 @@ class ChartAndLifecycleFeaturesTest {
                     SettingsMonitoringContent(
                         prefs = MonitorPreferences(intervalSeconds = 60),
                         counters = sampleCounters,
-                        customCounters = emptyList(),
                         formatInterval = IntervalDurationHelper::formatArabic,
                         onSelectCounter = { selectedCounterKey = it },
                         onOpenCounterConfig = { configuredCounterKey = it.key },
-                        onOpenLivePickerForCounter = {},
-                        onEditCustomCounter = {},
-                        onDeleteCustomCounter = {},
-                        onClearCustomSelector = {},
-                        onAddCustomCounterClick = {},
                     )
                 }
             }
@@ -537,7 +526,6 @@ class ChartAndLifecycleFeaturesTest {
 
         val json = LocalBackupHelper.serialize(
             prefs = loaded,
-            customCounters = emptyList(),
         )
         val parsed = LocalBackupHelper.parse(json)
         assertEquals(customConfig, parsed?.floatingOverlayConfig)
@@ -554,8 +542,6 @@ class ChartAndLifecycleFeaturesTest {
                 shortTitle = "ريد",
                 url = MonitorTarget.RED_URL,
                 cssSelector = "",
-                isBuiltIn = true,
-                includeInParallel = true,
             ),
             CounterProfile(
                 key = MonitorTarget.KEY_FLEX,
@@ -564,8 +550,6 @@ class ChartAndLifecycleFeaturesTest {
                 shortTitle = "فليكس",
                 url = MonitorTarget.FLEX_URL,
                 cssSelector = "",
-                isBuiltIn = true,
-                includeInParallel = true,
             ),
         )
 
@@ -722,26 +706,6 @@ class ChartAndLifecycleFeaturesTest {
     }
 
     @Test
-    fun `normalizeCustomHttpsUrl upgrades http and bare domains and rejects unsafe schemes`() {
-        assertEquals(
-            "https://example.com/counter",
-            com.example.ui.components.normalizeCustomHttpsUrl("example.com/counter"),
-        )
-        assertEquals(
-            "https://example.com/live",
-            com.example.ui.components.normalizeCustomHttpsUrl("http://example.com/live"),
-        )
-        assertEquals(
-            "https://sub.domain.org:8443/path",
-            com.example.ui.components.normalizeCustomHttpsUrl("https://sub.domain.org:8443/path"),
-        )
-        assertNull(com.example.ui.components.normalizeCustomHttpsUrl("javascript:alert(1)"))
-        assertNull(com.example.ui.components.normalizeCustomHttpsUrl("file:///etc/passwd"))
-        assertNull(com.example.ui.components.normalizeCustomHttpsUrl("   "))
-        assertNull(com.example.ui.components.normalizeCustomHttpsUrl("not a url"))
-    }
-
-    @Test
     fun `SettingsScreen places floating overlay controls in dedicated floating section separate from system`() {
         composeRule.setContent {
             RedCounterTheme {
@@ -772,11 +736,6 @@ class ChartAndLifecycleFeaturesTest {
                     onTestAlert = {},
                     onSelectCounter = {},
                     onUpdateCounterConfig = { _, _ -> },
-                    onAddCustomCounter = { _, _, _ -> },
-                    onUpdateCustomCounter = { _, _, _ -> },
-                    onDeleteCustomCounter = {},
-                    onOpenLivePickerForCounter = {},
-                    onClearCustomSelector = {},
                     onReplayOnboarding = {},
                     onExportLocalBackup = {},
                     onImportLocalBackup = {},
@@ -1015,5 +974,30 @@ class ChartAndLifecycleFeaturesTest {
         composeRule.onNodeWithTag("chart_window_last_24h").assertIsSelected()
         composeRule.onNodeWithTag("chart_style_smooth").assertIsSelected()
         composeRule.onNodeWithTag("chart_toggle_hide_dots").assertIsSelected()
+    }
+
+    @Test
+    fun `registry accepted number card does not open detail inspector sheet on click`() {
+        val analysis = com.example.vip.SpecAnalyzer.analyzeHtml("<p>01043333506</p>")
+        composeRule.setContent {
+            RedCounterTheme {
+                com.example.ui.vip.RegistryTabScreen(
+                    analysisResult = analysis,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val cardNode = composeRule.onNodeWithTag("registry_card_01043333506")
+        cardNode.performScrollTo()
+        cardNode.assertIsDisplayed()
+        cardNode.assertHasNoClickAction()
+        cardNode.performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("التشريح البصري للتكوين").assertDoesNotExist()
+        composeRule.onNodeWithText("مؤشر الندرة").assertDoesNotExist()
+        composeRule.onNodeWithText("الإيقاع الصوتي").assertDoesNotExist()
+        composeRule.onNodeWithTag("inspector_star_button").assertDoesNotExist()
     }
 }

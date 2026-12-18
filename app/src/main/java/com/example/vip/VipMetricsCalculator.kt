@@ -5,12 +5,9 @@ import kotlin.math.abs
 data class VipNumberMetrics(
     val number: String,
     val rarityScore: Int,
-    val rarityTierLabel: String,
     val phoneticScore: Int,
-    val phoneticLabel: String,
     val mirrorPairs: List<Pair<Int, Int>>,
     val hasMirrorOrPalindrome: Boolean,
-    val mirrorSummary: String?,
 )
 
 data class FamilyStepSequence(
@@ -34,30 +31,15 @@ object VipMetricsCalculator {
     fun computeMetrics(item: AnalyzedNumber): VipNumberMetrics {
         val number = item.number
         val rarity = computeRarityScore(item)
-        val rarityLabel = when {
-            rarity >= 90 -> "ندرة أسطورية"
-            rarity >= 75 -> "ندرة فائقة"
-            rarity >= 55 -> "مميز جداً"
-            else -> "قياسي مقبول"
-        }
         val phonetic = computePhoneticScore(number)
-        val phoneticLabel = when {
-            phonetic >= 85 -> "انسيابي جداً"
-            phonetic >= 70 -> "نطق سلس"
-            phonetic >= 55 -> "إيقاع متوازن"
-            else -> "تلاوة مركبة"
-        }
         val mirror = computeMirrorLens(number, item.matchedPatterns)
 
         return VipNumberMetrics(
             number = number,
             rarityScore = rarity,
-            rarityTierLabel = rarityLabel,
             phoneticScore = phonetic,
-            phoneticLabel = phoneticLabel,
             mirrorPairs = mirror.pairs,
             hasMirrorOrPalindrome = mirror.hasSymmetry,
-            mirrorSummary = mirror.summary,
         )
     }
 
@@ -194,7 +176,6 @@ object VipMetricsCalculator {
     private data class MirrorAnalysis(
         val pairs: List<Pair<Int, Int>>,
         val hasSymmetry: Boolean,
-        val summary: String?,
     )
 
     /**
@@ -206,10 +187,9 @@ object VipMetricsCalculator {
         number: String,
         matchedPatterns: List<PatternId>,
     ): MirrorAnalysis {
-        if (number.length != 11) return MirrorAnalysis(emptyList(), false, null)
+        if (number.length != 11) return MirrorAnalysis(emptyList(), false)
 
         val pairs = LinkedHashSet<Pair<Int, Int>>()
-        var summary: String? = null
 
         // Full Pattern 6: 010ABCBA010
         if (PatternId.PATTERN_6 in matchedPatterns ||
@@ -221,7 +201,6 @@ object VipMetricsCalculator {
             pairs += (2 to 10)
             pairs += (3 to 7)
             pairs += (4 to 6)
-            summary = "إحاطة 010 + تناظر خماسي"
         }
 
         // Full Pattern 5: 010ABCDDCBA (indices 3..10)
@@ -233,7 +212,6 @@ object VipMetricsCalculator {
             pairs += (4 to 9)
             pairs += (5 to 8)
             pairs += (6 to 7)
-            if (summary == null) summary = "مرآة ٨ خانات كاملة"
         }
 
         // Detect longest palindrome span inside S[3..10] (length >= 4)
@@ -268,10 +246,6 @@ object VipMetricsCalculator {
                 l++
                 r--
             }
-            if (summary == null) {
-                val len = bestEnd - bestStart + 1
-                summary = "تناظر متداخل ($len خانات)"
-            }
         }
 
         // Detect symmetric 2-digit swap AB...BA in suffix blocks (e.g. 12..21)
@@ -281,9 +255,6 @@ object VipMetricsCalculator {
                     if (number[i] == number[j + 1] && number[i + 1] == number[j] && number[i] != number[i + 1]) {
                         pairs += (i to j + 1)
                         pairs += (i + 1 to j)
-                        if (summary == null) {
-                            summary = "انعكاس ثنائي (${number.substring(i, i + 2)}↔${number.substring(j, j + 2)})"
-                        }
                         break
                     }
                 }
@@ -295,7 +266,6 @@ object VipMetricsCalculator {
         return MirrorAnalysis(
             pairs = list,
             hasSymmetry = list.isNotEmpty(),
-            summary = summary,
         )
     }
 

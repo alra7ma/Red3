@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -24,7 +23,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -41,11 +39,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.model.CounterAccentPalette
-import com.example.model.CounterCategory
 import com.example.model.CounterConfig
 import com.example.model.CounterProfile
 import com.example.model.MonitorPreset
@@ -59,53 +55,26 @@ fun CounterConfigDialog(
     onDismiss: () -> Unit,
     onSave: (CounterConfig) -> Unit,
 ) {
-    fun defaultAccentFor(preset: MonitorPreset, category: CounterCategory): Long = when (preset) {
+    fun defaultAccentFor(preset: MonitorPreset): Long = when (preset) {
         MonitorPreset.VODAFONE_RED -> CounterAccentPalette.CRIMSON_ARGB
         MonitorPreset.VODAFONE_FLEX -> CounterAccentPalette.PURPLE_ARGB
-        MonitorPreset.CUSTOM -> when (category) {
-            CounterCategory.POPULATION -> CounterAccentPalette.TEAL_ARGB
-            CounterCategory.FINANCE -> CounterAccentPalette.AMBER_ARGB
-            CounterCategory.COMMERCE -> CounterAccentPalette.ROYAL_BLUE_ARGB
-            CounterCategory.TELECOM -> CounterAccentPalette.CRIMSON_ARGB
-            CounterCategory.CUSTOM -> CounterAccentPalette.ROYAL_BLUE_ARGB
-        }
     }
 
-    val defaultDeltaForPreset = if (counter.preset == MonitorPreset.CUSTOM) {
-        1L
-    } else {
-        MonitorTarget.INCREASE_ALERT_MIN_DELTA.toLong()
-    }
-    val defaultCategoryForPreset = if (counter.preset == MonitorPreset.CUSTOM) {
-        CounterCategory.CUSTOM
-    } else {
-        CounterCategory.TELECOM
-    }
-
-    var selectedCategory by remember(counter.key) {
-        mutableStateOf(counter.effectiveCategory)
-    }
     var selectedColorArgb by remember(counter.key) {
         mutableStateOf(counter.config.accentColorArgb ?: counter.effectiveAccentColorArgb)
     }
     var intervalOverride by remember(counter.key) {
         mutableStateOf(counter.config.intervalSecondsOverride)
     }
-    var minDeltaText by remember(counter.key) {
-        mutableStateOf(counter.effectiveMinAlertDelta.toString())
-    }
     var cooldownSeconds by remember(counter.key) {
         mutableIntStateOf(counter.effectiveCooldownSeconds)
     }
-    var deltaError by remember { mutableStateOf<String?>(null) }
 
     val previewAccent = Color(selectedColorArgb)
-    val expectedDefaultAccent = defaultAccentFor(counter.preset, selectedCategory)
+    val expectedDefaultAccent = defaultAccentFor(counter.preset)
     val hasCustomEdits = intervalOverride != null ||
-        minDeltaText != defaultDeltaForPreset.toString() ||
         cooldownSeconds != 0 ||
-        selectedColorArgb != expectedDefaultAccent ||
-        (counter.preset == MonitorPreset.CUSTOM && selectedCategory != CounterCategory.CUSTOM)
+        selectedColorArgb != expectedDefaultAccent
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -129,27 +98,6 @@ fun CounterConfigDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                if (counter.preset == MonitorPreset.CUSTOM) {
-                    Text(
-                        text = stringResource(R.string.counter_config_category),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        CounterCategory.entries.forEach { cat ->
-                            FilterChip(
-                                selected = selectedCategory == cat,
-                                onClick = { selectedCategory = cat },
-                                label = { Text(cat.label, style = MaterialTheme.typography.labelSmall) },
-                                modifier = Modifier.testTag("config_cat_${cat.name.lowercase()}"),
-                            )
-                        }
-                    }
-                }
-
                 Text(
                     text = stringResource(R.string.counter_config_color),
                     style = MaterialTheme.typography.labelLarge,
@@ -230,44 +178,6 @@ fun CounterConfigDialog(
                     }
                 }
 
-                if (counter.preset == MonitorPreset.CUSTOM) {
-                    Text(
-                        text = stringResource(R.string.counter_config_min_delta),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        listOf(1L, 5L, 25L, 50L).forEach { presetVal ->
-                            FilterChip(
-                                selected = minDeltaText == presetVal.toString(),
-                                onClick = {
-                                    minDeltaText = presetVal.toString()
-                                    deltaError = null
-                                },
-                                label = { Text("+$presetVal", style = MaterialTheme.typography.labelSmall) },
-                            )
-                        }
-                    }
-                    OutlinedTextField(
-                        value = minDeltaText,
-                        onValueChange = { raw ->
-                            minDeltaText = raw.filter { it.isDigit() }
-                            deltaError = null
-                        },
-                        label = { Text("قيمة مخصصة لأقل زيادة تُطلق التنبيه") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        isError = deltaError != null,
-                        supportingText = deltaError?.let { err -> { Text(err) } },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("config_min_delta_input"),
-                    )
-                }
-
                 Text(
                     text = stringResource(R.string.counter_config_cooldown),
                     style = MaterialTheme.typography.labelLarge,
@@ -294,12 +204,9 @@ fun CounterConfigDialog(
                 if (hasCustomEdits) {
                     TextButton(
                         onClick = {
-                            selectedCategory = defaultCategoryForPreset
-                            selectedColorArgb = defaultAccentFor(counter.preset, defaultCategoryForPreset)
+                            selectedColorArgb = defaultAccentFor(counter.preset)
                             intervalOverride = null
-                            minDeltaText = defaultDeltaForPreset.toString()
                             cooldownSeconds = 0
-                            deltaError = null
                         },
                         modifier = Modifier.testTag("counter_config_reset_button"),
                     ) {
@@ -311,34 +218,16 @@ fun CounterConfigDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    val parsedDelta = if (counter.preset == MonitorPreset.CUSTOM) {
-                        val candidate = minDeltaText.toLongOrNull()
-                        if (candidate == null || candidate < 1L) {
-                            deltaError = "أدخل رقماً صحيحاً أكبر من صفر"
-                            return@Button
-                        }
-                        candidate
-                    } else {
-                        defaultDeltaForPreset
-                    }
-                    val normalizedCategory = if (counter.preset == MonitorPreset.CUSTOM) {
-                        selectedCategory
-                    } else {
-                        defaultCategoryForPreset
-                    }
-                    val normalizedAccent = if (selectedColorArgb == defaultAccentFor(counter.preset, normalizedCategory)) {
+                    val normalizedAccent = if (selectedColorArgb == expectedDefaultAccent) {
                         null
                     } else {
                         selectedColorArgb
                     }
-                    val normalizedDelta = if (parsedDelta == defaultDeltaForPreset) null else parsedDelta
                     onSave(
                         CounterConfig(
                             intervalSecondsOverride = intervalOverride,
-                            minAlertDelta = normalizedDelta,
                             alertCooldownSeconds = cooldownSeconds,
                             accentColorArgb = normalizedAccent,
-                            category = normalizedCategory,
                         )
                     )
                     onDismiss()

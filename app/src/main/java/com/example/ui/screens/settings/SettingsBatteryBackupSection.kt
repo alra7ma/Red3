@@ -129,7 +129,7 @@ fun SettingsBatteryBackupContent(
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text(
-                text = "يشمل تصدير واستيراد كل القراءات وسجلات التاريخ، العدادات المخصصة، أرقام الخزنة وجولات VIP، وكافة الإعدادات للاستكمال فوراً بعد إعادة التثبيت.",
+                text = "يشمل تصدير واستيراد كل القراءات وسجلات التاريخ، أرقام الخزنة وجولات VIP، وكافة الإعدادات للاستكمال فوراً بعد إعادة التثبيت.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

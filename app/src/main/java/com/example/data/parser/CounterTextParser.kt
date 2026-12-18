@@ -1,11 +1,11 @@
 package com.example.data.parser
 
 /**
- * Parses the total number of displayed items from web counters (e.g., "Showing 1 - 12 of 154",
- * "1-12 of 154", "154 Numbers", "Total: 154", or live world population clocks like "8,234,567,890").
+ * Parses the total number of displayed items from Vodafone web counters (e.g., "Showing 1 - 12 of 154",
+ * "1-12 of 154", "154 Numbers", "Total: 154").
  *
  * Strictly avoids mistaking Egyptian phone numbers (010xxxxxxxx) or currency amounts (EGP 500)
- * for the counter. Supports full 64-bit Long integers for billion-scale counters.
+ * for the counter. Supports full 64-bit Long integers.
  */
 object CounterTextParser {
 
@@ -84,7 +84,7 @@ object CounterTextParser {
             parsePositiveLong(match.groupValues[1])?.let { return it }
         }
 
-        // 5. Fallback for explicit user-locked selector, isolated counter badge, or live clock counters
+        // 5. Fallback for isolated counter footer or Vodafone Red counter element
         if (allowStandaloneInteger && !CURRENCY_ONLY_REGEX.containsMatchIn(withoutNoise)) {
             val cleanedStandalone = TIME_OR_DATE_REGEX.replace(withoutNoise, " ").trim()
             if (cleanedStandalone.isNotEmpty()) {

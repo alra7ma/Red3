@@ -19,8 +19,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -49,7 +47,6 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.model.CounterProfile
 import com.example.ui.icons.AppIcons
-import com.example.ui.screens.settings.iconVector
 import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.SignalAmber
 import com.example.ui.theme.SignalEmerald
@@ -151,7 +148,6 @@ fun CounterSwitcherBar(
     counters: List<CounterProfile>,
     activeCounterKey: String,
     onSelectCounter: (String) -> Unit,
-    onAddCustomClick: () -> Unit,
 ) {
     LazyRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -168,7 +164,7 @@ fun CounterSwitcherBar(
                 onClick = { onSelectCounter(counter.key) },
                 leadingIcon = {
                     Icon(
-                        imageVector = counter.effectiveCategory.iconVector(),
+                        imageVector = AppIcons.Filled.SimCard,
                         contentDescription = null,
                         tint = if (selected) chipAccent else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(16.dp),
@@ -201,21 +197,6 @@ fun CounterSwitcherBar(
                 modifier = Modifier
                     .animateItem()
                     .testTag("dashboard_counter_chip_${counter.key}"),
-            )
-        }
-        item(key = "add_custom_counter_chip") {
-            FilterChip(
-                selected = false,
-                onClick = onAddCustomClick,
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Filled.Add,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                },
-                label = { Text(stringResource(R.string.dashboard_add_counter)) },
-                modifier = Modifier.testTag("dashboard_add_custom_chip"),
             )
         }
     }

@@ -87,7 +87,6 @@ fun RegistryTabScreen(
     baselineRunTimestampMs: Long? = null,
     baselineRunTitle: String? = null,
     starredNumbers: Set<String> = emptySet(),
-    onInspectNumber: (AnalyzedNumber) -> Unit,
     onToggleStar: (AnalyzedNumber) -> Unit = {},
     onCopied: (String) -> Unit = {},
 ) {
@@ -395,7 +394,6 @@ fun RegistryTabScreen(
                             metrics = resolvedMetricsMap[item.number],
                             isNewDrop = item.number in newlyArrivedNumbers,
                             isStarred = item.number in starredNumbers,
-                            onClick = { onInspectNumber(item) },
                             onToggleStar = { onToggleStar(item) },
                             onCopy = {
                                 context.copyPlainTextToClipboard(item.number)
@@ -434,7 +432,6 @@ fun RegistryTabScreen(
                                         metrics = resolvedMetricsMap[item.number],
                                         isNewDrop = item.number in newlyArrivedNumbers,
                                         isStarred = item.number in starredNumbers,
-                                        onClick = { onInspectNumber(item) },
                                         onToggleStar = { onToggleStar(item) },
                                         onCopy = {
                                             context.copyPlainTextToClipboard(item.number)

@@ -108,7 +108,6 @@ fun VipNumbersOverlay(
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
 
-    var inspectedNumber by remember { mutableStateOf<AnalyzedNumber?>(null) }
     var showSourceAuditSheet by remember { mutableStateOf(false) }
     var webViewGeneration by remember { mutableIntStateOf(0) }
     val pageHost = remember(uiState.targetUrl) {
@@ -297,19 +296,6 @@ fun VipNumbersOverlay(
         } else {
             onClose()
         }
-    }
-
-    inspectedNumber?.let { target ->
-        NumberInspectorBottomSheet(
-            item = target,
-            metrics = uiState.metricsByNumber[target.number],
-            isStarred = target.number in starredNumbers,
-            onToggleStar = toggleStar,
-            onDismiss = { inspectedNumber = null },
-            onCopied = { msg ->
-                coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
-            },
-        )
     }
 
     if (showSourceAuditSheet) {
@@ -502,7 +488,6 @@ fun VipNumbersOverlay(
                                     baselineRunTimestampMs = uiState.baselineRunTimestampMs,
                                     baselineRunTitle = uiState.baselineRunTitle,
                                     starredNumbers = starredNumbers,
-                                    onInspectNumber = { inspectedNumber = it },
                                     onToggleStar = toggleStar,
                                     onCopied = { msg ->
                                         coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
@@ -513,7 +498,6 @@ fun VipNumbersOverlay(
                                     vaultEntries = uiState.vaultEntries,
                                     analysisResult = uiState.analysisResult,
                                     metricsByNumber = uiState.metricsByNumber,
-                                    onInspectNumber = { inspectedNumber = it },
                                     onUpdateNote = vipViewModel::updateVaultNote,
                                     onRemoveEntry = { number ->
                                         vipViewModel.removeFromVault(number)

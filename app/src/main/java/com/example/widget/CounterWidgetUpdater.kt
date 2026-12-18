@@ -124,11 +124,10 @@ object CounterWidgetUpdater {
     private fun resolveVipTarget(
         prefs: MonitorPreferences,
         profiles: List<CounterProfile>,
-    ): Pair<MonitorPreset?, Long?> {
+    ): Pair<MonitorPreset, Long?> {
         val vipPreset = when (prefs.monitorPreset) {
             MonitorPreset.VODAFONE_FLEX -> MonitorPreset.VODAFONE_FLEX
             MonitorPreset.VODAFONE_RED -> MonitorPreset.VODAFONE_RED
-            MonitorPreset.CUSTOM -> return null to null
         }
         val vipTargetCount = profiles
             .firstOrNull { it.preset == vipPreset }
@@ -142,19 +141,15 @@ object CounterWidgetUpdater {
     private fun bindVipButton(
         context: Context,
         views: RemoteViews,
-        vipPreset: MonitorPreset?,
+        vipPreset: MonitorPreset,
         vipTargetCount: Long?,
         requestCode: Int,
     ) {
-        if (vipPreset == null) {
-            views.setViewVisibility(R.id.widget_btn_vip, View.GONE)
-        } else {
-            views.setViewVisibility(R.id.widget_btn_vip, View.VISIBLE)
-            views.setOnClickPendingIntent(
-                R.id.widget_btn_vip,
-                openVipPendingIntent(context, vipPreset, vipTargetCount, requestCode),
-            )
-        }
+        views.setViewVisibility(R.id.widget_btn_vip, View.VISIBLE)
+        views.setOnClickPendingIntent(
+            R.id.widget_btn_vip,
+            openVipPendingIntent(context, vipPreset, vipTargetCount, requestCode),
+        )
     }
 
     private fun buildCompactViews(
@@ -247,16 +242,6 @@ object CounterWidgetUpdater {
 
         bindTabStyle(views, R.id.widget_tab_red, prefs.monitorPreset == MonitorPreset.VODAFONE_RED)
         bindTabStyle(views, R.id.widget_tab_flex, prefs.monitorPreset == MonitorPreset.VODAFONE_FLEX)
-        bindTabStyle(views, R.id.widget_tab_custom, prefs.monitorPreset == MonitorPreset.CUSTOM)
-
-        views.setTextViewText(
-            R.id.widget_tab_custom,
-            if (prefs.monitorPreset == MonitorPreset.CUSTOM && prefs.activeCounterName.isNotBlank()) {
-                prefs.activeCounterName
-            } else {
-                "آخر"
-            },
-        )
 
         views.setOnClickPendingIntent(
             R.id.widget_tab_red,
@@ -265,10 +250,6 @@ object CounterWidgetUpdater {
         views.setOnClickPendingIntent(
             R.id.widget_tab_flex,
             selectPresetPendingIntent(context, MonitorPreset.VODAFONE_FLEX, 302),
-        )
-        views.setOnClickPendingIntent(
-            R.id.widget_tab_custom,
-            selectPresetPendingIntent(context, MonitorPreset.CUSTOM, 303),
         )
 
         val rows = listOf(
@@ -388,11 +369,10 @@ object CounterWidgetUpdater {
         )
         bindStatusBadge(views, isMonitoringActive, isChecking)
 
-        val displayList = selectBoardProfiles(profiles, prefs.activeCounterKey)
+        val displayList = profiles.take(2)
         val rowSpecs = listOf(
             BoardRowSpec(R.id.widget_board_row_1, R.id.widget_board_title_1, R.id.widget_board_delta_1, R.id.widget_board_count_1, 511),
             BoardRowSpec(R.id.widget_board_row_2, R.id.widget_board_title_2, R.id.widget_board_delta_2, R.id.widget_board_count_2, 512),
-            BoardRowSpec(R.id.widget_board_row_3, R.id.widget_board_title_3, R.id.widget_board_delta_3, R.id.widget_board_count_3, 513),
         )
 
         rowSpecs.forEachIndexed { index, spec ->
@@ -470,19 +450,6 @@ object CounterWidgetUpdater {
         return views
     }
 
-    private fun selectBoardProfiles(
-        profiles: List<CounterProfile>,
-        activeKey: String,
-    ): List<CounterProfile> {
-        if (profiles.size <= 3) return profiles
-        val active = profiles.firstOrNull { it.key == activeKey }
-        val base = profiles.take(3).toMutableList()
-        if (active != null && base.none { it.key == active.key }) {
-            base[2] = active
-        }
-        return base
-    }
-
     private fun computeRatePerMinute(points: List<MonitorSnapshotEntity>): Double? {
         val valid = points.filter { it.currentCount != null }.sortedBy { it.timestampMs }
         if (valid.size < 2) return null
@@ -506,7 +473,6 @@ object CounterWidgetUpdater {
         val presetTitle = when (prefs.monitorPreset) {
             MonitorPreset.VODAFONE_RED -> "عداد أرقام ريد"
             MonitorPreset.VODAFONE_FLEX -> "عداد أرقام فليكس"
-            MonitorPreset.CUSTOM -> prefs.activeCounterName.ifBlank { "عداد الأرقام" }
         }
         views.setTextViewText(R.id.widget_preset_title, presetTitle)
         val countText = prefs.lastKnownCount?.let { CountFormatter.formatCount(it) } ?: "—"

@@ -179,7 +179,6 @@ internal fun AnalyzedNumberCard(
     metrics: VipNumberMetrics?,
     isNewDrop: Boolean,
     isStarred: Boolean,
-    onClick: () -> Unit,
     onToggleStar: () -> Unit,
     onCopy: () -> Unit,
 ) {
@@ -194,8 +193,9 @@ internal fun AnalyzedNumberCard(
     }
 
     Card(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("registry_card_${item.number}"),
         shape = MaterialTheme.shapes.medium,
         border = cardBorder,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),

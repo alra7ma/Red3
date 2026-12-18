@@ -191,7 +191,6 @@ class SecurityHardeningJvmTest {
 
         val emptySelection = BackupImportSelection(
             includeSettings = false,
-            includeCustomCounters = false,
             includeSnapshotsAndStats = false,
             includeVipData = false,
             mode = BackupImportMode.MERGE,
@@ -204,17 +203,13 @@ class SecurityHardeningJvmTest {
     fun `status notification ids are isolated and deterministic per counter key`() {
         val redId = com.example.notifications.NotificationHelper.statusNotificationIdFor(MonitorTarget.KEY_RED)
         val flexId = com.example.notifications.NotificationHelper.statusNotificationIdFor(MonitorTarget.KEY_FLEX)
-        val customAId = com.example.notifications.NotificationHelper.statusNotificationIdFor("custom_alpha")
-        val customBId = com.example.notifications.NotificationHelper.statusNotificationIdFor("custom_beta")
 
         assertEquals(1010, redId)
         assertEquals(1011, flexId)
-        assertTrue(customAId >= 1012)
-        assertTrue(customBId >= 1012)
-        assertTrue(setOf(redId, flexId, customAId, customBId).size == 4)
+        assertTrue(redId != flexId)
         assertTrue(
             com.example.notifications.NotificationHelper.STATUS_NOTIFICATION_ID !in
-                setOf(redId, flexId, customAId, customBId)
+                setOf(redId, flexId)
         )
     }
 
@@ -233,7 +228,7 @@ class SecurityHardeningJvmTest {
         assertTrue(runtime.isCounterChecking(MonitorTarget.KEY_FLEX))
         assertEquals(1_700_000_120_000L, runtime.nextCheckFor(MonitorTarget.KEY_RED))
         assertEquals(1_700_000_060_000L, runtime.nextCheckFor(MonitorTarget.KEY_FLEX))
-        assertEquals(null, runtime.nextCheckFor("custom_missing"))
+        assertEquals(null, runtime.nextCheckFor("UNKNOWN"))
     }
 
     @Test
@@ -245,8 +240,6 @@ class SecurityHardeningJvmTest {
             shortTitle = "ريد",
             url = MonitorTarget.RED_URL,
             cssSelector = MonitorTarget.RED_COUNTER_SELECTOR,
-            isBuiltIn = true,
-            includeInParallel = false,
             isMonitoringEnabled = false,
         )
         val flexProfile = com.example.model.CounterProfile(
@@ -256,8 +249,6 @@ class SecurityHardeningJvmTest {
             shortTitle = "فليكس",
             url = MonitorTarget.FLEX_URL,
             cssSelector = "",
-            isBuiltIn = true,
-            includeInParallel = false,
             isMonitoringEnabled = true,
         )
         val prefs = com.example.model.MonitorPreferences(

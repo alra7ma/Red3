@@ -1,7 +1,5 @@
 package com.example.data
 
-import com.example.data.local.CustomCounterDao
-import com.example.data.local.CustomCounterEntity
 import com.example.data.local.MonitorSnapshotDao
 import com.example.data.local.MonitorSnapshotEntity
 import com.example.data.local.SettingsDataStore
@@ -29,11 +27,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
@@ -50,14 +46,6 @@ data class CheckOutcome(
     val minAlertDelta: Long = MonitorTarget.INCREASE_ALERT_MIN_DELTA.toLong(),
 )
 
-data class DeletedCustomCounterBackup(
-    val entity: CustomCounterEntity,
-    val config: CounterConfig,
-    val stats: CounterStats,
-    val snapshots: List<MonitorSnapshotEntity>,
-    val wasActive: Boolean,
-)
-
 data class ActiveCounterSnapshotMetrics(
     val decreasedSinceLastSuddenIncrease: Long? = null,
     val unchangedCount: Int = 0,
@@ -71,7 +59,6 @@ class MonitorRepository(
     private val settingsStore: SettingsDataStore,
     private val counterFetcher: CounterFetcher,
     private val notificationHelper: NotificationHelper,
-    private val customCounterDao: CustomCounterDao? = null,
     private val vipRunArchiveStore: com.example.vip.VipRunArchiveStore? = null,
     private val vipVaultStore: com.example.vip.VipVaultStore? = null,
     private val vipSpecPrefsStore: com.example.vip.VipSpecPreferencesStore? = null,
@@ -83,46 +70,39 @@ class MonitorRepository(
     private val _runtimeState = MutableStateFlow(LiveMonitorRuntimeState())
     val runtimeState: StateFlow<LiveMonitorRuntimeState> = _runtimeState.asStateFlow()
 
-    private val customCountersFlow: Flow<List<CustomCounterEntity>> =
-        customCounterDao?.observeAll() ?: flowOf(emptyList())
-
-    val prefsAndCountersFlow: Flow<Pair<MonitorPreferences, List<CounterProfile>>> = combine(
-        settingsStore.rawDataFlow,
-        customCountersFlow,
-    ) { rawPrefs, customList ->
-        val base = settingsStore.toMonitorPreferences(rawPrefs)
-        val profiles = buildCounterProfiles(rawPrefs, base, customList)
-        val active = profiles.firstOrNull { it.key == base.activeCounterKey }
-            ?: profiles.firstOrNull { it.preset == base.monitorPreset }
-            ?: profiles.first()
-        val stats = active.stats
-        val anyMonitoring = profiles.any { it.isMonitoringEnabled }
-        val resolvedPrefs = base.copy(
-            monitorPreset = active.preset,
-            activeCounterKey = active.key,
-            activeCounterName = active.title,
-            targetUrl = if (active.preset == MonitorPreset.CUSTOM) active.url else base.targetUrl,
-            customCssSelector = if (active.preset == MonitorPreset.CUSTOM) active.cssSelector else base.customCssSelector,
-            isMonitoringEnabled = active.isMonitoringEnabled,
-            anyMonitoringEnabled = anyMonitoring,
-            lastKnownCount = stats.lastKnownCount,
-            previousCount = stats.previousCount,
-            lastDelta = stats.lastDelta,
-            lastDirection = stats.lastDirection,
-            lastRawText = stats.lastRawText,
-            lastExtractionSource = stats.lastExtractionSource,
-            lastCheckTimestampMs = stats.lastCheckTimestampMs,
-            lastChangedTimestampMs = stats.lastChangedTimestampMs,
-            lastSuddenIncreaseTimestampMs = stats.lastSuddenIncreaseTimestampMs,
-            lastErrorMessage = stats.lastErrorMessage,
-            totalChecksCount = stats.totalChecksCount,
-            increaseAlertsCount = stats.increaseAlertsCount,
-            decreaseEventsCount = stats.decreaseEventsCount,
-            minObservedCount = stats.minObservedCount,
-            maxObservedCount = stats.maxObservedCount,
-        )
-        resolvedPrefs to profiles
-    }.distinctUntilChanged()
+    val prefsAndCountersFlow: Flow<Pair<MonitorPreferences, List<CounterProfile>>> =
+        settingsStore.rawDataFlow.map { rawPrefs ->
+            val base = settingsStore.toMonitorPreferences(rawPrefs)
+            val profiles = buildCounterProfiles(rawPrefs)
+            val active = profiles.firstOrNull { it.key == base.activeCounterKey }
+                ?: profiles.firstOrNull { it.preset == base.monitorPreset }
+                ?: profiles.first()
+            val stats = active.stats
+            val anyMonitoring = profiles.any { it.isMonitoringEnabled }
+            val resolvedPrefs = base.copy(
+                monitorPreset = active.preset,
+                activeCounterKey = active.key,
+                activeCounterName = active.title,
+                isMonitoringEnabled = active.isMonitoringEnabled,
+                anyMonitoringEnabled = anyMonitoring,
+                lastKnownCount = stats.lastKnownCount,
+                previousCount = stats.previousCount,
+                lastDelta = stats.lastDelta,
+                lastDirection = stats.lastDirection,
+                lastRawText = stats.lastRawText,
+                lastExtractionSource = stats.lastExtractionSource,
+                lastCheckTimestampMs = stats.lastCheckTimestampMs,
+                lastChangedTimestampMs = stats.lastChangedTimestampMs,
+                lastSuddenIncreaseTimestampMs = stats.lastSuddenIncreaseTimestampMs,
+                lastErrorMessage = stats.lastErrorMessage,
+                totalChecksCount = stats.totalChecksCount,
+                increaseAlertsCount = stats.increaseAlertsCount,
+                decreaseEventsCount = stats.decreaseEventsCount,
+                minObservedCount = stats.minObservedCount,
+                maxObservedCount = stats.maxObservedCount,
+            )
+            resolvedPrefs to profiles
+        }.distinctUntilChanged()
 
     val countersFlow: Flow<List<CounterProfile>> = prefsAndCountersFlow
         .map { it.second }
@@ -157,22 +137,12 @@ class MonitorRepository(
         .distinctUntilChanged()
 
     private val profilesHelper by lazy {
-        MonitorProfilesHelper(
-            settingsStore = settingsStore,
-            snapshotDao = snapshotDao,
-            customCounterDao = customCounterDao,
-            getPreferences = { preferencesFlow.first() },
-            onStateChanged = onStateChanged,
-        )
+        MonitorProfilesHelper(settingsStore = settingsStore)
     }
 
     private fun buildCounterProfiles(
         rawPrefs: androidx.datastore.preferences.core.Preferences,
-        prefs: MonitorPreferences,
-        customList: List<CustomCounterEntity>,
-    ): List<CounterProfile> = profilesHelper.buildCounterProfiles(rawPrefs, prefs, customList)
-
-    suspend fun ensureLegacyCustomMigrated() = profilesHelper.ensureLegacyCustomMigrated()
+    ): List<CounterProfile> = profilesHelper.buildCounterProfiles(rawPrefs)
 
     fun setServiceRunning(running: Boolean, nextCheckTimestampMs: Long? = null) {
         _runtimeState.update {
@@ -258,7 +228,6 @@ class MonitorRepository(
         targetCounterKey: String? = null,
     ): CheckOutcome =
         fetchMutex.withLock {
-            ensureLegacyCustomMigrated()
             val prefs = preferencesFlow.first()
             val allCounters = countersFlow.first()
             val activeCounter = allCounters.firstOrNull { it.key == prefs.activeCounterKey }
@@ -328,8 +297,7 @@ class MonitorRepository(
         target: CounterProfile,
         globalPrefs: MonitorPreferences,
     ): CheckOutcome {
-        val shouldCaptureVipSnapshot = globalPrefs.autoVipSnapshotOnDropEnabled &&
-            (target.preset == MonitorPreset.VODAFONE_RED || target.preset == MonitorPreset.VODAFONE_FLEX)
+        val shouldCaptureVipSnapshot = globalPrefs.autoVipSnapshotOnDropEnabled
         val (fetchResult, capturedParagraphsHtml) = counterFetcher.fetchCounterWithSnapshotOnIncrease(
             url = target.url,
             customSelector = target.cssSelector,
@@ -421,11 +389,7 @@ class MonitorRepository(
         val latestStats = target.stats
         val validLastKnown = latestStats.lastKnownCount?.takeIf { it > 0L }
         if (totalCount <= 0L) {
-            val zeroReason = if (target.preset == MonitorPreset.CUSTOM) {
-                "قراءة غير صالحة (0) من الصفحة المخصصة"
-            } else {
-                "قراءة غير صالحة (0) — يُرجح خطأ مؤقت في خادم فودافون"
-            }
+            val zeroReason = "قراءة غير صالحة (0) — يُرجح خطأ مؤقت في خادم فودافون"
             settingsStore.recordCheckFailure(target.key, zeroReason, timestampMs)
             if (insertSnapshotOnZero) {
                 snapshotDao.insertSnapshot(
@@ -601,7 +565,6 @@ class MonitorRepository(
             settingsStore = settingsStore,
             snapshotDao = snapshotDao,
             notificationHelper = notificationHelper,
-            ensureLegacyCustomMigrated = ::ensureLegacyCustomMigrated,
             getCounters = { countersFlow.first() },
         )
 
@@ -625,31 +588,9 @@ class MonitorRepository(
         settingsStore.setActiveCounter(
             preset = target.preset,
             counterKey = target.key,
-            targetUrl = if (target.preset == MonitorPreset.CUSTOM) target.url else null,
-            customSelector = if (target.preset == MonitorPreset.CUSTOM) target.cssSelector else null,
         )
         onStateChanged()
     }
-
-    suspend fun addCustomCounter(
-        name: String,
-        url: String,
-        initialConfig: CounterConfig = CounterConfig(),
-        selectAsActive: Boolean = true,
-    ): String = profilesHelper.addCustomCounter(name, url, initialConfig, selectAsActive)
-
-    suspend fun updateCustomCounterDetails(counterKey: String, name: String, url: String) =
-        profilesHelper.updateCustomCounterDetails(counterKey, name, url)
-
-    suspend fun deleteCustomCounter(counterKey: String) {
-        deleteCustomCounterWithBackup(counterKey)
-    }
-
-    suspend fun deleteCustomCounterWithBackup(counterKey: String): DeletedCustomCounterBackup? =
-        profilesHelper.deleteCustomCounterWithBackup(counterKey)
-
-    suspend fun restoreCustomCounterBackup(backup: DeletedCustomCounterBackup) =
-        profilesHelper.restoreCustomCounterBackup(backup)
 
     suspend fun setCounterConfig(counterKey: String, config: CounterConfig) {
         settingsStore.setCounterConfig(counterKey, config)
@@ -675,11 +616,9 @@ class MonitorRepository(
             snapshotDao = snapshotDao,
             settingsStore = settingsStore,
             notificationHelper = notificationHelper,
-            customCounterDao = customCounterDao,
             vipRunArchiveStore = vipRunArchiveStore,
             vipVaultStore = vipVaultStore,
             vipSpecPrefsStore = vipSpecPrefsStore,
-            ensureLegacyCustomMigrated = ::ensureLegacyCustomMigrated,
             getPreferences = { preferencesFlow.first() },
             getCounters = { countersFlow.first() },
             recalculateCounterChainAndStatsLocked = ::recalculateCounterChainAndStatsLocked,
@@ -742,29 +681,7 @@ class MonitorRepository(
         when (preset) {
             MonitorPreset.VODAFONE_RED -> selectCounter(MonitorTarget.KEY_RED)
             MonitorPreset.VODAFONE_FLEX -> selectCounter(MonitorTarget.KEY_FLEX)
-            MonitorPreset.CUSTOM -> {
-                val firstCustom = countersFlow.first().firstOrNull { it.preset == MonitorPreset.CUSTOM }
-                if (firstCustom != null) {
-                    selectCounter(firstCustom.key)
-                } else {
-                    settingsStore.setMonitorPreset(MonitorPreset.CUSTOM)
-                    onStateChanged()
-                }
-            }
         }
-    }
-
-    suspend fun updateCustomCssSelector(selector: String) {
-        val activeKey = preferencesFlow.first().activeCounterKey
-        val clean = selector.trim()
-        val dao = customCounterDao
-        if (dao != null && activeKey != MonitorTarget.KEY_RED && activeKey != MonitorTarget.KEY_FLEX) {
-            dao.getByKey(activeKey)?.let { existing ->
-                dao.update(existing.copy(cssSelector = clean))
-            }
-        }
-        settingsStore.updateCustomCssSelector(clean)
-        onStateChanged()
     }
 
     suspend fun setFlashDropAlertEnabled(enabled: Boolean) = settingsStore.setFlashDropAlertEnabled(enabled)

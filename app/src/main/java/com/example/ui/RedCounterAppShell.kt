@@ -34,10 +34,8 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -109,7 +107,6 @@ fun RedCounterMonitorRoot(
     val vipViewModel: VipNumbersViewModel = viewModel()
     val snackbarHostState = remember { SnackbarHostState() }
     var currentTab by rememberSaveable { mutableStateOf(AppTab.DASHBOARD) }
-    var autoEnablePickerForCustom by rememberSaveable { mutableStateOf(false) }
     var pendingOverlayEnableAfterGrant by remember { mutableStateOf(false) }
     var vipTabLaunch by remember {
         mutableStateOf(
@@ -293,19 +290,6 @@ fun RedCounterMonitorRoot(
         }
     }
 
-    LaunchedEffect(viewModel) {
-        viewModel.undoDeleteEvents.collect { backup ->
-            val res = snackbarHostState.showSnackbar(
-                message = "تم حذف «${backup.entity.name}»",
-                actionLabel = "تراجع",
-                duration = SnackbarDuration.Long,
-            )
-            if (res == SnackbarResult.ActionPerformed) {
-                viewModel.undoDeleteCustomCounter(backup)
-            }
-        }
-    }
-
     if (!state.prefs.hasCompletedOnboarding &&
         state.pendingBackupPreview == null &&
         state.pendingBatchBackupPreview == null
@@ -336,7 +320,6 @@ fun RedCounterMonitorRoot(
                     val topBarTitle = when (state.prefs.monitorPreset) {
                         MonitorPreset.VODAFONE_RED -> "عداد أرقام ريد"
                         MonitorPreset.VODAFONE_FLEX -> "عداد أرقام فليكس"
-                        MonitorPreset.CUSTOM -> activeCounter?.shortTitle ?: stringResource(R.string.app_name)
                     }
                     val isLive = activeCounter?.isMonitoringEnabled ?: state.prefs.isMonitoringEnabled
                     Column {
@@ -480,30 +463,16 @@ fun RedCounterMonitorRoot(
                                 onStopMonitoring = { viewModel.stopMonitoring() },
                                 onCheckNow = viewModel::checkNow,
                                 onSelectCounter = viewModel::selectCounter,
-                                onAddCustomCounter = { name, url, initialConfig ->
-                                    viewModel.addCustomCounter(name, url, initialConfig) {
-                                        autoEnablePickerForCustom = true
-                                        currentTab = AppTab.LIVE_PAGE
-                                    }
-                                },
                                 onDeleteUnchangedSnapshots = viewModel::deleteUnchangedSnapshots,
                                 onDeleteErrorSnapshots = viewModel::deleteErrorSnapshots,
                                 onDeleteSmallIncreases = viewModel::deleteSmallIncreases,
-                                onOpenLivePickerTab = {
-                                    autoEnablePickerForCustom = true
-                                    currentTab = AppTab.LIVE_PAGE
-                                },
                             )
 
                             AppTab.LIVE_PAGE -> LiveWebViewScreen(
                                 monitorPreset = state.prefs.monitorPreset,
                                 targetUrl = state.prefs.effectiveTargetUrl,
-                                customCssSelector = state.prefs.effectiveCssSelector,
-                                autoEnablePickerOnLoad = autoEnablePickerForCustom,
-                                onAutoPickerConsumed = { autoEnablePickerForCustom = false },
+                                counterSelector = state.prefs.effectiveCssSelector,
                                 onLiveReadingDetected = viewModel::onLivePageReading,
-                                onElementPicked = viewModel::onCustomElementPicked,
-                                onResetToAuto = viewModel::resetToAutoDetection,
                             )
 
                             AppTab.VIP -> {
@@ -590,21 +559,6 @@ fun RedCounterMonitorRoot(
                                 onTestAlert = viewModel::triggerTestAlert,
                                 onSelectCounter = viewModel::selectCounter,
                                 onUpdateCounterConfig = viewModel::updateCounterConfig,
-                                onAddCustomCounter = { name, url, initialConfig ->
-                                    viewModel.addCustomCounter(name, url, initialConfig) {
-                                        autoEnablePickerForCustom = true
-                                        currentTab = AppTab.LIVE_PAGE
-                                    }
-                                },
-                                onUpdateCustomCounter = viewModel::updateCustomCounterDetails,
-                                onDeleteCustomCounter = viewModel::deleteCustomCounter,
-                                onOpenLivePickerForCounter = { key ->
-                                    viewModel.selectCounter(key) {
-                                        autoEnablePickerForCustom = true
-                                        currentTab = AppTab.LIVE_PAGE
-                                    }
-                                },
-                                onClearCustomSelector = viewModel::resetToAutoDetection,
                                 onReplayOnboarding = viewModel::replayOnboarding,
                                 onExportLocalBackup = {
                                     val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US)

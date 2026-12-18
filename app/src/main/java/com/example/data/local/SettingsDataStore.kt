@@ -31,11 +31,7 @@ class SettingsDataStore(private val context: Context) {
     private object Keys {
         val MONITOR_PRESET = stringPreferencesKey("monitor_preset")
         val ACTIVE_COUNTER_KEY = stringPreferencesKey("active_counter_key")
-        val TARGET_URL = stringPreferencesKey("target_url")
         val INTERVAL_SECONDS = intPreferencesKey("interval_seconds")
-        val CUSTOM_CSS_SELECTOR = stringPreferencesKey("custom_css_selector")
-        val PARALLEL_RED_ENABLED = booleanPreferencesKey("parallel_red_enabled")
-        val PARALLEL_FLEX_ENABLED = booleanPreferencesKey("parallel_flex_enabled")
         val FLASH_DROP_ALERT_ENABLED = booleanPreferencesKey("flash_drop_alert_enabled")
         val QUIET_HOURS_ENABLED = booleanPreferencesKey("quiet_hours_enabled")
         val QUIET_START_MINUTES = intPreferencesKey("quiet_start_minutes")
@@ -55,7 +51,6 @@ class SettingsDataStore(private val context: Context) {
         val AUTO_VIP_SNAPSHOT_ON_DROP = booleanPreferencesKey("auto_vip_snapshot_on_drop")
         val SHOW_PERSISTENT_NOTIFICATION = booleanPreferencesKey("show_persistent_notification")
         val MONITORING_ENABLED = booleanPreferencesKey("monitoring_enabled")
-        val LEGACY_CUSTOM_MIGRATED = booleanPreferencesKey("legacy_custom_migrated")
     }
 
     val rawDataFlow: Flow<Preferences> = context.monitorDataStore.data
@@ -65,15 +60,32 @@ class SettingsDataStore(private val context: Context) {
             toMonitorPreferences(prefs)
         }
 
+    private fun isSupportedCounterKey(counterKey: String?): Boolean =
+        counterKey == MonitorTarget.KEY_RED || counterKey == MonitorTarget.KEY_FLEX
+
+    private fun coerceCounterKey(counterKey: String?, fallbackPreset: MonitorPreset = MonitorPreset.VODAFONE_RED): String =
+        when (counterKey) {
+            MonitorTarget.KEY_FLEX -> MonitorTarget.KEY_FLEX
+            MonitorTarget.KEY_RED -> MonitorTarget.KEY_RED
+            else -> if (fallbackPreset == MonitorPreset.VODAFONE_FLEX) {
+                MonitorTarget.KEY_FLEX
+            } else {
+                MonitorTarget.KEY_RED
+            }
+        }
+
+    private fun coercePreset(presetName: String?): MonitorPreset =
+        when (presetName) {
+            MonitorPreset.VODAFONE_FLEX.name -> MonitorPreset.VODAFONE_FLEX
+            else -> MonitorPreset.VODAFONE_RED
+        }
+
     private fun monitoringEnabledKey(counterKey: String) =
         booleanPreferencesKey("${counterKey}_monitoring_enabled")
 
     private fun resolvedActiveCounterKey(prefs: Preferences): String {
-        val activePreset = prefs[Keys.MONITOR_PRESET]?.let {
-            runCatching { MonitorPreset.valueOf(it) }.getOrNull()
-        } ?: MonitorPreset.VODAFONE_RED
-        return prefs[Keys.ACTIVE_COUNTER_KEY]?.takeIf { it.isNotBlank() }
-            ?: activePreset.name
+        val activePreset = coercePreset(prefs[Keys.MONITOR_PRESET])
+        return coerceCounterKey(prefs[Keys.ACTIVE_COUNTER_KEY], activePreset)
     }
 
     private fun migrateLegacyMonitoringIfNeeded(prefs: MutablePreferences) {
@@ -86,9 +98,13 @@ class SettingsDataStore(private val context: Context) {
     }
 
     fun isCounterMonitoringEnabled(prefs: Preferences, counterKey: String): Boolean {
+        if (!isSupportedCounterKey(counterKey)) return false
         val explicit = prefs[monitoringEnabledKey(counterKey)]
         if (explicit != null) return explicit
-        val hasAnyPerCounterFlag = prefs.asMap().keys.any { it.name.endsWith("_monitoring_enabled") }
+        val hasAnyPerCounterFlag = prefs.asMap().keys.any {
+            it.name.endsWith("_monitoring_enabled") &&
+                isSupportedCounterKey(it.name.removeSuffix("_monitoring_enabled"))
+        }
         if (hasAnyPerCounterFlag) return false
         return (prefs[Keys.MONITORING_ENABLED] == true) && (counterKey == resolvedActiveCounterKey(prefs))
     }
@@ -96,13 +112,16 @@ class SettingsDataStore(private val context: Context) {
     fun readMonitoredCounterKeys(prefs: Preferences): Set<String> {
         val explicit = prefs.asMap().entries.mapNotNullTo(LinkedHashSet()) { (k, v) ->
             if (k.name.endsWith("_monitoring_enabled") && (v as? Boolean == true)) {
-                k.name.removeSuffix("_monitoring_enabled")
+                k.name.removeSuffix("_monitoring_enabled").takeIf(::isSupportedCounterKey)
             } else {
                 null
             }
         }
         if (explicit.isNotEmpty()) return explicit
-        if (prefs.asMap().keys.none { it.name.endsWith("_monitoring_enabled") } &&
+        if (prefs.asMap().keys.none {
+                it.name.endsWith("_monitoring_enabled") &&
+                    isSupportedCounterKey(it.name.removeSuffix("_monitoring_enabled"))
+            } &&
             prefs[Keys.MONITORING_ENABLED] == true
         ) {
             return setOf(resolvedActiveCounterKey(prefs))
@@ -111,16 +130,17 @@ class SettingsDataStore(private val context: Context) {
     }
 
     fun toMonitorPreferences(prefs: Preferences): MonitorPreferences {
-        val activePreset = prefs[Keys.MONITOR_PRESET]?.let {
-            runCatching { MonitorPreset.valueOf(it) }.getOrNull()
-        } ?: MonitorPreset.VODAFONE_RED
-        val activeKey = prefs[Keys.ACTIVE_COUNTER_KEY]?.takeIf { it.isNotBlank() }
-            ?: activePreset.name
+        val storedPreset = coercePreset(prefs[Keys.MONITOR_PRESET])
+        val activeKey = coerceCounterKey(prefs[Keys.ACTIVE_COUNTER_KEY], storedPreset)
+        val activePreset = if (activeKey == MonitorTarget.KEY_FLEX) {
+            MonitorPreset.VODAFONE_FLEX
+        } else {
+            MonitorPreset.VODAFONE_RED
+        }
         val stats = readCounterStats(prefs, activeKey)
         val defaultName = when (activePreset) {
             MonitorPreset.VODAFONE_RED -> "أرقام فودافون ريد"
             MonitorPreset.VODAFONE_FLEX -> "أرقام فودافون فليكس"
-            MonitorPreset.CUSTOM -> "عداد مخصص"
         }
         val activeMonitoring = isCounterMonitoringEnabled(prefs, activeKey)
         val anyMonitoring = readMonitoredCounterKeys(prefs).isNotEmpty()
@@ -129,12 +149,7 @@ class SettingsDataStore(private val context: Context) {
             monitorPreset = activePreset,
             activeCounterKey = activeKey,
             activeCounterName = defaultName,
-            targetUrl = prefs[Keys.TARGET_URL] ?: MonitorTarget.DEFAULT_URL,
             intervalSeconds = prefs[Keys.INTERVAL_SECONDS] ?: 60,
-            customCssSelector = prefs[Keys.CUSTOM_CSS_SELECTOR] ?: "",
-            parallelMonitoringEnabled = false,
-            parallelRedEnabled = prefs[Keys.PARALLEL_RED_ENABLED] ?: true,
-            parallelFlexEnabled = prefs[Keys.PARALLEL_FLEX_ENABLED] ?: true,
             notifyOnIncrease = true,
             notifyOnDecrease = false,
             flashDropAlertEnabled = prefs[Keys.FLASH_DROP_ALERT_ENABLED] ?: true,
@@ -181,42 +196,20 @@ class SettingsDataStore(private val context: Context) {
     fun readCounterStats(prefs: Preferences, counterKey: String): CounterStats =
         SettingsStatsHelper.readCounterStats(prefs, counterKey)
 
-    fun isLegacyCustomMigrated(prefs: Preferences): Boolean =
-        prefs[Keys.LEGACY_CUSTOM_MIGRATED] ?: false
-
-    suspend fun markLegacyCustomMigrated() {
-        context.monitorDataStore.edit { it[Keys.LEGACY_CUSTOM_MIGRATED] = true }
-    }
-
-    fun readLegacyCustomTarget(prefs: Preferences): Pair<String, String>? {
-        val url = prefs[Keys.TARGET_URL]?.trim().orEmpty()
-        val selector = prefs[Keys.CUSTOM_CSS_SELECTOR]?.trim().orEmpty()
-        val hasCustomUrl = url.isNotBlank() &&
-            url != MonitorTarget.RED_URL &&
-            url != MonitorTarget.FLEX_URL
-        return if (hasCustomUrl || selector.isNotBlank()) {
-            url.ifBlank { MonitorTarget.RED_URL } to selector
-        } else {
-            null
-        }
-    }
-
     suspend fun setActiveCounter(
         preset: MonitorPreset,
         counterKey: String,
-        targetUrl: String? = null,
-        customSelector: String? = null,
     ) {
+        val safeKey = coerceCounterKey(counterKey, preset)
+        val safePreset = if (safeKey == MonitorTarget.KEY_FLEX) {
+            MonitorPreset.VODAFONE_FLEX
+        } else {
+            MonitorPreset.VODAFONE_RED
+        }
         context.monitorDataStore.edit { prefs ->
             migrateLegacyMonitoringIfNeeded(prefs)
-            prefs[Keys.MONITOR_PRESET] = preset.name
-            prefs[Keys.ACTIVE_COUNTER_KEY] = counterKey
-            if (targetUrl != null) {
-                prefs[Keys.TARGET_URL] = targetUrl
-            }
-            if (customSelector != null) {
-                prefs[Keys.CUSTOM_CSS_SELECTOR] = customSelector
-            }
+            prefs[Keys.MONITOR_PRESET] = safePreset.name
+            prefs[Keys.ACTIVE_COUNTER_KEY] = safeKey
         }
     }
 
@@ -226,26 +219,6 @@ class SettingsDataStore(private val context: Context) {
             com.example.util.IntervalDurationHelper.MAX_INTERVAL_SECONDS,
         )
         context.monitorDataStore.edit { it[Keys.INTERVAL_SECONDS] = clamped }
-    }
-
-    suspend fun updateCustomCssSelector(selector: String) {
-        context.monitorDataStore.edit { it[Keys.CUSTOM_CSS_SELECTOR] = selector.trim() }
-    }
-
-    suspend fun configureCustomTarget(url: String, clearSelector: Boolean) {
-        val clean = url.trim()
-        context.monitorDataStore.edit { prefs ->
-            migrateLegacyMonitoringIfNeeded(prefs)
-            prefs[Keys.MONITOR_PRESET] = MonitorPreset.CUSTOM.name
-            prefs[Keys.ACTIVE_COUNTER_KEY] = MonitorPreset.CUSTOM.name
-            if (clean.isNotEmpty()) {
-                prefs[Keys.TARGET_URL] = clean
-            }
-            if (clearSelector) {
-                prefs.remove(Keys.CUSTOM_CSS_SELECTOR)
-                clearCounterStats(prefs, MonitorPreset.CUSTOM.name)
-            }
-        }
     }
 
     suspend fun setFlashDropAlertEnabled(enabled: Boolean) {
@@ -378,8 +351,6 @@ class SettingsDataStore(private val context: Context) {
                     com.example.util.IntervalDurationHelper.MIN_INTERVAL_SECONDS,
                     com.example.util.IntervalDurationHelper.MAX_INTERVAL_SECONDS,
                 )
-                prefs[Keys.PARALLEL_RED_ENABLED] = payload.parallelRedEnabled
-                prefs[Keys.PARALLEL_FLEX_ENABLED] = payload.parallelFlexEnabled
                 prefs[Keys.FLASH_DROP_ALERT_ENABLED] = payload.flashDropAlertEnabled
                 prefs[Keys.QUIET_HOURS_ENABLED] = payload.quietHoursEnabled
                 prefs[Keys.QUIET_START_MINUTES] = payload.quietStartMinutes.coerceIn(0, 23 * 60 + 59)
@@ -393,58 +364,66 @@ class SettingsDataStore(private val context: Context) {
                 prefs[Keys.FLOATING_OVERLAY_CONFIG_JSON] =
                     serializeFloatingOverlayConfig(payload.floatingOverlayConfig)
 
+                val supportedConfigs = payload.counterConfigs.filterKeys(::isSupportedCounterKey)
                 if (payload.isFullBackup) {
-                    prefs[Keys.MONITOR_PRESET] = payload.monitorPreset.name
-                    prefs[Keys.ACTIVE_COUNTER_KEY] = payload.activeCounterKey
-                    prefs[Keys.TARGET_URL] = payload.targetUrl
-                    prefs[Keys.CUSTOM_CSS_SELECTOR] = payload.customCssSelector
+                    val safeKey = coerceCounterKey(payload.activeCounterKey, payload.monitorPreset)
+                    val safePreset = if (safeKey == MonitorTarget.KEY_FLEX) {
+                        MonitorPreset.VODAFONE_FLEX
+                    } else {
+                        MonitorPreset.VODAFONE_RED
+                    }
+                    prefs[Keys.MONITOR_PRESET] = safePreset.name
+                    prefs[Keys.ACTIVE_COUNTER_KEY] = safeKey
                     prefs.remove(Keys.MONITORING_ENABLED)
                     if (!mergeMode) {
                         prefs.asMap().keys.toList()
                             .filter { it.name.endsWith("_monitoring_enabled") }
                             .forEach { prefs.remove(it) }
                     }
-                    if (payload.monitoredCounterKeys.isNotEmpty()) {
-                        payload.monitoredCounterKeys.forEach { key ->
+                    val supportedMonitored = payload.monitoredCounterKeys.filter(::isSupportedCounterKey)
+                    if (supportedMonitored.isNotEmpty()) {
+                        supportedMonitored.forEach { key ->
                             prefs[monitoringEnabledKey(key)] = true
                         }
                     } else if (payload.isMonitoringEnabled) {
-                        prefs[monitoringEnabledKey(payload.activeCounterKey)] = true
+                        prefs[monitoringEnabledKey(safeKey)] = true
                     }
                     prefs[Keys.ALERT_TONE_URI] = payload.alertToneUri
                     prefs[Keys.ALERT_TONE_TITLE] = payload.alertToneTitle
                     prefs[Keys.HAS_COMPLETED_ONBOARDING] = payload.hasCompletedOnboarding
                     prefs[Keys.FLOATING_OVERLAY_ENABLED] = payload.floatingOverlayEnabled
-                    prefs[Keys.LEGACY_CUSTOM_MIGRATED] = true
 
                     if (mergeMode) {
-                        if (payload.counterConfigs.isNotEmpty()) {
+                        if (supportedConfigs.isNotEmpty()) {
                             val mergedConfigs = readCounterConfigs(prefs).toMutableMap()
-                            payload.counterConfigs.forEach { (k, cfg) ->
+                            supportedConfigs.forEach { (k, cfg) ->
                                 mergedConfigs.putIfAbsent(k, cfg)
                             }
                             prefs[Keys.COUNTER_CONFIGS_JSON] = serializeCounterConfigs(mergedConfigs)
                         }
                     } else {
-                        if (payload.counterConfigs.isEmpty()) {
+                        if (supportedConfigs.isEmpty()) {
                             prefs.remove(Keys.COUNTER_CONFIGS_JSON)
                         } else {
-                            prefs[Keys.COUNTER_CONFIGS_JSON] = serializeCounterConfigs(payload.counterConfigs)
+                            prefs[Keys.COUNTER_CONFIGS_JSON] = serializeCounterConfigs(supportedConfigs)
                         }
                     }
                 } else {
-                    if (payload.counterConfigs.isNotEmpty()) {
+                    if (supportedConfigs.isNotEmpty()) {
                         val mergedConfigs = readCounterConfigs(prefs).toMutableMap()
-                        mergedConfigs.putAll(payload.counterConfigs)
+                        mergedConfigs.putAll(supportedConfigs)
                         prefs[Keys.COUNTER_CONFIGS_JSON] = serializeCounterConfigs(mergedConfigs)
                     }
                 }
             }
 
             if (restoreStats && payload.isFullBackup) {
+                val supportedQuiet = payload.quietPendingEvents.filter { isSupportedCounterKey(it.counterKey) }
+                val supportedStats = payload.counterStats.filterKeys(::isSupportedCounterKey)
                 if (mergeMode) {
                     val existingQuiet = parseQuietEvents(prefs[Keys.QUIET_PENDING_EVENTS_JSON].orEmpty())
-                    val mergedQuiet = (existingQuiet + payload.quietPendingEvents)
+                        .filter { isSupportedCounterKey(it.counterKey) }
+                    val mergedQuiet = (existingQuiet + supportedQuiet)
                         .distinctBy { "${it.counterKey}|${it.timestampMs}" }
                         .sortedBy { it.timestampMs }
                         .takeLast(40)
@@ -458,7 +437,7 @@ class SettingsDataStore(private val context: Context) {
                     ) {
                         prefs[Keys.LAST_MORNING_SUMMARY_DATE] = payload.lastMorningSummaryDateKey
                     }
-                    payload.counterStats.forEach { (counterKey, incomingStats) ->
+                    supportedStats.forEach { (counterKey, incomingStats) ->
                         val existing = readCounterStats(prefs, counterKey)
                         val existingHasData = existing.lastKnownCount != null ||
                             existing.totalChecksCount > 0 ||
@@ -468,11 +447,10 @@ class SettingsDataStore(private val context: Context) {
                         }
                     }
                 } else {
-                    if (payload.quietPendingEvents.isEmpty()) {
+                    if (supportedQuiet.isEmpty()) {
                         prefs.remove(Keys.QUIET_PENDING_EVENTS_JSON)
                     } else {
-                        prefs[Keys.QUIET_PENDING_EVENTS_JSON] =
-                            serializeQuietEvents(payload.quietPendingEvents)
+                        prefs[Keys.QUIET_PENDING_EVENTS_JSON] = serializeQuietEvents(supportedQuiet)
                     }
                     if (payload.lastMorningSummaryDateKey.isBlank()) {
                         prefs.remove(Keys.LAST_MORNING_SUMMARY_DATE)
@@ -481,7 +459,7 @@ class SettingsDataStore(private val context: Context) {
                     }
 
                     clearAllCounterStats(prefs)
-                    payload.counterStats.forEach { (counterKey, stats) ->
+                    supportedStats.forEach { (counterKey, stats) ->
                         writeCounterStats(prefs, counterKey, stats)
                     }
                 }

@@ -53,7 +53,6 @@ fun SelectiveBackupImportDialog(
     onDismiss: () -> Unit,
 ) {
     var includeSettings by remember(preview) { mutableStateOf(true) }
-    var includeCustomCounters by remember(preview) { mutableStateOf(true) }
     var includeSnapshotsAndStats by remember(preview) { mutableStateOf(true) }
     var includeVipData by remember(preview) { mutableStateOf(true) }
     var importMode by remember(preview) {
@@ -63,7 +62,6 @@ fun SelectiveBackupImportDialog(
     }
     val selection = BackupImportSelection(
         includeSettings = includeSettings,
-        includeCustomCounters = includeCustomCounters,
         includeSnapshotsAndStats = includeSnapshotsAndStats,
         includeVipData = includeVipData,
         mode = if (preview.hasExistingData) importMode else BackupImportMode.REPLACE,
@@ -97,13 +95,6 @@ fun SelectiveBackupImportDialog(
                     checked = includeSettings,
                     onCheckedChange = { includeSettings = it },
                     testTag = "backup_cat_settings",
-                )
-                BackupCategoryCheckRow(
-                    title = "العدادات المخصصة (${CountFormatter.formatCount(summary.customCountersCount)})",
-                    subtitle = "روابط وأدوات التحديد اليدوي للعدادات المضافة",
-                    checked = includeCustomCounters,
-                    onCheckedChange = { includeCustomCounters = it },
-                    testTag = "backup_cat_counters",
                 )
                 BackupCategoryCheckRow(
                     title = "القراءات والإحصائيات (${CountFormatter.formatCount(summary.snapshotsCount)})",
@@ -179,7 +170,6 @@ fun BatchBackupImportDialog(
     onDismiss: () -> Unit,
 ) {
     var includeSettings by remember(preview) { mutableStateOf(true) }
-    var includeCustomCounters by remember(preview) { mutableStateOf(true) }
     var includeSnapshotsAndStats by remember(preview) { mutableStateOf(true) }
     var includeVipData by remember(preview) { mutableStateOf(true) }
     var importMode by remember(preview) {
@@ -189,7 +179,6 @@ fun BatchBackupImportDialog(
     }
     val selection = BackupImportSelection(
         includeSettings = includeSettings,
-        includeCustomCounters = includeCustomCounters,
         includeSnapshotsAndStats = includeSnapshotsAndStats,
         includeVipData = includeVipData,
         mode = if (preview.hasExistingData) importMode else BackupImportMode.REPLACE,
@@ -274,13 +263,6 @@ fun BatchBackupImportDialog(
                     checked = includeSettings,
                     onCheckedChange = { includeSettings = it },
                     testTag = "batch_backup_cat_settings",
-                )
-                BackupCategoryCheckRow(
-                    title = "العدادات المخصصة (${CountFormatter.formatCount(preview.uniqueCustomCountersCount)})",
-                    subtitle = "دمج جميع العدادات المخصصة الفريدة من كل الملفات",
-                    checked = includeCustomCounters,
-                    onCheckedChange = { includeCustomCounters = it },
-                    testTag = "batch_backup_cat_counters",
                 )
                 BackupCategoryCheckRow(
                     title = "القراءات والإحصائيات (${CountFormatter.formatCount(preview.uniqueSnapshotsCount)} فريدة)",

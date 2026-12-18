@@ -93,7 +93,7 @@ class FloatingCounterOverlayService : Service() {
     private var closeBtnView: TextView? = null
 
     @Volatile
-    private var currentPreset: MonitorPreset? = MonitorPreset.VODAFONE_RED
+    private var currentPreset: MonitorPreset = MonitorPreset.VODAFONE_RED
 
     @Volatile
     private var currentKnownCount: Long? = null
@@ -484,7 +484,6 @@ class FloatingCounterOverlayService : Service() {
                 currentPreset = when (resolvedPreset) {
                     MonitorPreset.VODAFONE_FLEX -> MonitorPreset.VODAFONE_FLEX
                     MonitorPreset.VODAFONE_RED -> MonitorPreset.VODAFONE_RED
-                    MonitorPreset.CUSTOM -> null
                 }
                 currentTargetUrl = displayCounter?.url ?: prefs.effectiveTargetUrl
                 val shortLabel = displayCounter?.shortTitle ?: prefs.activeCounterName
@@ -551,7 +550,7 @@ class FloatingCounterOverlayService : Service() {
                 val showTextColumn = config.showCounterName || config.showCountValue || shouldShowDelta
                 textColumnView?.visibility = if (showTextColumn) View.VISIBLE else View.GONE
 
-                val showVipForCounter = config.showVipButton && currentPreset != null
+                val showVipForCounter = config.showVipButton
                 vipBtnView?.visibility = if (showVipForCounter) View.VISIBLE else View.GONE
                 refreshBtnView?.visibility = if (config.showRefreshButton) View.VISIBLE else View.GONE
                 closeBtnView?.visibility = if (config.showCloseButton) View.VISIBLE else View.GONE
@@ -603,10 +602,7 @@ class FloatingCounterOverlayService : Service() {
     }
 
     private fun launchVipFromBubble() {
-        val preset = currentPreset ?: run {
-            openLivePageFromBubble()
-            return
-        }
+        val preset = currentPreset
         val intent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or
                 Intent.FLAG_ACTIVITY_SINGLE_TOP or

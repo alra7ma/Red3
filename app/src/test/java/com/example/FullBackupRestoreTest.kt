@@ -15,7 +15,6 @@ import com.example.data.web.CounterFetcher
 import com.example.model.AppThemeMode
 import com.example.model.AppThemePalette
 import com.example.model.ChangeDirection
-import com.example.model.CounterCategory
 import com.example.model.CounterConfig
 import com.example.model.CounterReading
 import com.example.model.CounterStats
@@ -29,7 +28,6 @@ import com.example.model.QuietAlertEvent
 import com.example.notifications.NotificationHelper
 import com.example.ui.components.OnboardingDialog
 import com.example.ui.theme.RedCounterTheme
-import com.example.util.BackupCustomCounter
 import com.example.util.BackupImportMode
 import com.example.util.BackupImportSelection
 import com.example.util.BackupSnapshot
@@ -63,16 +61,21 @@ class FullBackupRestoreTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun `v3 backup serialize and parse round trips complete state and rejects unrelated json`() {
+    fun `v4 backup serialize and parse round trips Red and Flex state and coerces legacy custom json`() {
         assertNull(LocalBackupHelper.parse("""{"hello":"world"}"""))
 
         val legacyV2Json = """
             {
               "version": 2,
-              "activeCounterKey": "VODAFONE_FLEX",
+              "monitorPreset": "CUSTOM",
+              "activeCounterKey": "CUSTOM_99",
               "intervalSeconds": 30,
               "notifyOnIncrease": true,
-              "customCounters": [],
+              "customCounters": [{"counterKey": "CUSTOM_99", "name": "قديم"}],
+              "snapshots": [
+                {"counterKey": "CUSTOM_99", "timestampMs": 1000, "currentCount": 50, "direction": "BASELINE"},
+                {"counterKey": "VODAFONE_FLEX", "timestampMs": 2000, "currentCount": 180, "direction": "BASELINE"}
+              ],
               "sniperRules": {}
             }
         """.trimIndent()
@@ -80,14 +83,14 @@ class FullBackupRestoreTest {
         assertNotNull(parsedLegacy)
         assertFalse(parsedLegacy!!.isFullBackup)
         assertEquals(2, parsedLegacy.version)
-        assertEquals("VODAFONE_FLEX", parsedLegacy.activeCounterKey)
+        assertEquals(MonitorPreset.VODAFONE_RED, parsedLegacy.monitorPreset)
+        assertEquals(MonitorTarget.KEY_RED, parsedLegacy.activeCounterKey)
         assertEquals(30, parsedLegacy.intervalSeconds)
+        assertEquals(listOf(MonitorTarget.KEY_FLEX), parsedLegacy.snapshots.map { it.counterKey })
 
         val prefs = MonitorPreferences(
-            monitorPreset = MonitorPreset.CUSTOM,
-            activeCounterKey = "CUSTOM_99",
-            targetUrl = "https://example.com/custom-counter",
-            customCssSelector = "#count-badge",
+            monitorPreset = MonitorPreset.VODAFONE_FLEX,
+            activeCounterKey = MonitorTarget.KEY_FLEX,
             intervalSeconds = 12,
             isMonitoringEnabled = true,
             flashDropAlertEnabled = true,
@@ -105,38 +108,26 @@ class FullBackupRestoreTest {
             autoVipSnapshotOnDropEnabled = true,
             floatingOverlayEnabled = true,
             floatingOverlayConfig = FloatingOverlayConfig(
-                pinnedCounterKey = "CUSTOM_99",
+                pinnedCounterKey = MonitorTarget.KEY_FLEX,
                 primaryTapAction = FloatingTapAction.OPEN_VIP,
                 longPressAction = FloatingTapAction.CHECK_NOW,
             ),
         )
-        val customCounters = listOf(
-            BackupCustomCounter(
-                counterKey = "CUSTOM_99",
-                name = "عداد خاص",
-                url = "https://example.com/custom-counter",
-                cssSelector = "#count-badge",
-                includeInParallel = true,
-                createdAtMs = 1_700_000_000_000L,
-            )
-        )
         val counterConfigs = mapOf(
-            "CUSTOM_99" to CounterConfig(
+            MonitorTarget.KEY_FLEX to CounterConfig(
                 intervalSecondsOverride = 5,
-                minAlertDelta = 3L,
                 alertCooldownSeconds = 30,
                 accentColorArgb = 0xFF00AAFFL,
-                category = CounterCategory.FINANCE,
             )
         )
         val statsMap = mapOf(
-            "CUSTOM_99" to CounterStats(
+            MonitorTarget.KEY_FLEX to CounterStats(
                 lastKnownCount = 412L,
                 previousCount = 398L,
                 lastDelta = 14L,
                 lastDirection = ChangeDirection.INCREASED,
                 lastRawText = "412",
-                lastExtractionSource = "CUSTOM_CSS",
+                lastExtractionSource = "DOM",
                 lastCheckTimestampMs = 1_700_000_100_000L,
                 lastChangedTimestampMs = 1_700_000_100_000L,
                 totalChecksCount = 19,
@@ -148,32 +139,32 @@ class FullBackupRestoreTest {
         )
         val snapshots = listOf(
             BackupSnapshot(
-                monitorPreset = MonitorPreset.CUSTOM,
-                counterKey = "CUSTOM_99",
+                monitorPreset = MonitorPreset.VODAFONE_FLEX,
+                counterKey = MonitorTarget.KEY_FLEX,
                 timestampMs = 1_700_000_050_000L,
                 previousCount = null,
                 currentCount = 398L,
                 delta = 0L,
                 direction = ChangeDirection.BASELINE,
                 rawCounterText = "398",
-                extractionSource = "CUSTOM_CSS",
+                extractionSource = "DOM",
             ),
             BackupSnapshot(
-                monitorPreset = MonitorPreset.CUSTOM,
-                counterKey = "CUSTOM_99",
+                monitorPreset = MonitorPreset.VODAFONE_FLEX,
+                counterKey = MonitorTarget.KEY_FLEX,
                 timestampMs = 1_700_000_100_000L,
                 previousCount = 398L,
                 currentCount = 412L,
                 delta = 14L,
                 direction = ChangeDirection.INCREASED,
                 rawCounterText = "412",
-                extractionSource = "CUSTOM_CSS",
+                extractionSource = "DOM",
             ),
         )
         val quietEvents = listOf(
             QuietAlertEvent(
-                counterKey = "CUSTOM_99",
-                counterTitle = "عداد خاص",
+                counterKey = MonitorTarget.KEY_FLEX,
+                counterTitle = "فودافون فليكس",
                 previousCount = 398L,
                 newCount = 412L,
                 delta = 14L,
@@ -215,7 +206,6 @@ class FullBackupRestoreTest {
 
         val json = LocalBackupHelper.serialize(
             prefs = prefs,
-            customCounters = customCounters,
             counterConfigs = counterConfigs,
             counterStats = statsMap,
             snapshots = snapshots,
@@ -224,30 +214,30 @@ class FullBackupRestoreTest {
             vipVaultEntries = vaultEntries,
             vipArchivedRuns = archivedRuns,
             vipSpecPreferences = specPrefs,
+            monitoredCounterKeys = setOf(MonitorTarget.KEY_RED, MonitorTarget.KEY_FLEX),
         )
 
         val parsed = LocalBackupHelper.parse(json)
         assertNotNull(parsed)
         parsed!!
         assertTrue(parsed.isFullBackup)
-        assertEquals(MonitorPreset.CUSTOM, parsed.monitorPreset)
-        assertEquals("CUSTOM_99", parsed.activeCounterKey)
+        assertEquals(MonitorPreset.VODAFONE_FLEX, parsed.monitorPreset)
+        assertEquals(MonitorTarget.KEY_FLEX, parsed.activeCounterKey)
         assertEquals(true, parsed.isMonitoringEnabled)
         assertEquals(true, parsed.hasCompletedOnboarding)
         assertEquals(AppThemeMode.OLED, parsed.themeMode)
         assertEquals(AppThemePalette.ROYAL_GOLD, parsed.themePalette)
-        assertEquals(1, parsed.customCounters.size)
         assertEquals(2, parsed.snapshots.size)
-        assertEquals(412L, parsed.counterStats["CUSTOM_99"]?.lastKnownCount)
-        assertEquals(19, parsed.counterStats["CUSTOM_99"]?.totalChecksCount)
+        assertEquals(412L, parsed.counterStats[MonitorTarget.KEY_FLEX]?.lastKnownCount)
+        assertEquals(19, parsed.counterStats[MonitorTarget.KEY_FLEX]?.totalChecksCount)
         assertEquals(1, parsed.quietPendingEvents.size)
         assertEquals("2026-12-16", parsed.lastMorningSummaryDateKey)
         assertEquals(listOf("01099887766"), parsed.vipVaultEntries?.map { it.number })
         assertEquals("run-1", parsed.vipArchivedRuns?.firstOrNull()?.id)
         assertEquals(specPrefs, parsed.vipSpecPreferences)
+        assertEquals(setOf(MonitorTarget.KEY_RED, MonitorTarget.KEY_FLEX), parsed.monitoredCounterKeys)
 
         val summary = parsed.summarize()
-        assertEquals(1, summary.customCountersCount)
         assertEquals(2, summary.snapshotsCount)
         assertEquals(1, summary.statsCountersCount)
         assertEquals(1, summary.vipVaultCount)
@@ -285,7 +275,6 @@ class FullBackupRestoreTest {
             settingsStore = settings,
             counterFetcher = fakeFetcher,
             notificationHelper = NotificationHelper(context),
-            customCounterDao = sourceDb.customCounterDao(),
             vipRunArchiveStore = archiveStore,
             vipVaultStore = vaultStore,
             vipSpecPrefsStore = specStore,
@@ -299,16 +288,14 @@ class FullBackupRestoreTest {
         sourceRepo.performCounterCheck()
         sourceRepo.performCounterCheck()
 
-        val customKey = sourceRepo.addCustomCounter(
-            name = "عداد المميز",
-            url = "https://example.com/vip-counter",
-            initialConfig = CounterConfig(intervalSecondsOverride = 30, minAlertDelta = 5L),
-            selectAsActive = false,
+        sourceRepo.setCounterConfig(
+            counterKey = MonitorTarget.KEY_FLEX,
+            config = CounterConfig(intervalSecondsOverride = 30),
         )
         sourceDb.monitorSnapshotDao().insertSnapshot(
             MonitorSnapshotEntity(
-                monitorPreset = MonitorPreset.CUSTOM,
-                counterKey = customKey,
+                monitorPreset = MonitorPreset.VODAFONE_FLEX,
+                counterKey = MonitorTarget.KEY_FLEX,
                 timestampMs = 1_700_000_500_000L,
                 previousCount = null,
                 currentCount = 777L,
@@ -367,7 +354,6 @@ class FullBackupRestoreTest {
             .build()
         settings.clearHistoryResetAndWipeForFreshInstallTest(
             resetOnboarding = true,
-            customCounterDao = freshDb.customCounterDao(),
             snapshotDao = freshDb.monitorSnapshotDao(),
             vaultStore = vaultStore,
             archiveStore = archiveStore,
@@ -379,7 +365,6 @@ class FullBackupRestoreTest {
             settingsStore = settings,
             counterFetcher = fakeFetcher,
             notificationHelper = NotificationHelper(context),
-            customCounterDao = freshDb.customCounterDao(),
             vipRunArchiveStore = archiveStore,
             vipVaultStore = vaultStore,
             vipSpecPrefsStore = specStore,
@@ -389,7 +374,6 @@ class FullBackupRestoreTest {
         val summary = freshRepo.importLocalBackupJsonDetailed(exportedJson)
         assertNotNull(summary)
         assertEquals(3, summary!!.snapshotsCount)
-        assertEquals(1, summary.customCountersCount)
         assertEquals(1, summary.vipVaultCount)
         assertEquals(1, summary.vipArchivedRunsCount)
 
@@ -406,12 +390,13 @@ class FullBackupRestoreTest {
 
         val restoredSnapshots = freshDb.monitorSnapshotDao().getAllSnapshotsAscOnce()
         assertEquals(3, restoredSnapshots.size)
-        assertTrue(restoredSnapshots.any { it.counterKey == customKey && it.currentCount == 777L })
+        assertTrue(restoredSnapshots.any { it.counterKey == MonitorTarget.KEY_FLEX && it.currentCount == 777L })
 
         val restoredCounters = freshRepo.countersFlow.first()
-        val restoredCustom = restoredCounters.firstOrNull { it.key == customKey }
-        assertNotNull(restoredCustom)
-        assertEquals(30, restoredCustom!!.config.intervalSecondsOverride)
+        assertEquals(setOf(MonitorTarget.KEY_RED, MonitorTarget.KEY_FLEX), restoredCounters.map { it.key }.toSet())
+        val restoredFlex = restoredCounters.firstOrNull { it.key == MonitorTarget.KEY_FLEX }
+        assertNotNull(restoredFlex)
+        assertEquals(30, restoredFlex!!.config.intervalSecondsOverride)
 
         // Now test MERGE mode preserving local vault item and skipping settings
         vaultStore.replaceAll(
@@ -423,7 +408,6 @@ class FullBackupRestoreTest {
             payload = payload,
             selection = BackupImportSelection(
                 includeSettings = false,
-                includeCustomCounters = false,
                 includeSnapshotsAndStats = false,
                 includeVipData = true,
                 mode = BackupImportMode.MERGE,
@@ -458,14 +442,12 @@ class FullBackupRestoreTest {
 
     private suspend fun SettingsDataStore.clearHistoryResetAndWipeForFreshInstallTest(
         resetOnboarding: Boolean,
-        customCounterDao: com.example.data.local.CustomCounterDao,
         snapshotDao: com.example.data.local.MonitorSnapshotDao,
         vaultStore: VipVaultStore,
         archiveStore: VipRunArchiveStore,
         specStore: VipSpecPreferencesStore,
     ) {
         snapshotDao.replaceAllSnapshots(emptyList())
-        customCounterDao.clearAll()
         vaultStore.replaceAll(emptyList())
         archiveStore.replaceAll(emptyList())
         specStore.replaceAll(VipSpecPreferences())

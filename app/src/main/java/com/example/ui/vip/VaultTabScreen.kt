@@ -54,7 +54,6 @@ import com.example.ui.theme.SignalAmber
 import com.example.ui.theme.SignalEmerald
 import com.example.util.TimeFormatter
 import com.example.util.copyPlainTextToClipboard
-import com.example.vip.AnalyzedNumber
 import com.example.vip.VipAnalysisResult
 import com.example.vip.VipNumberMetrics
 import com.example.vip.VipVaultEntry
@@ -64,7 +63,6 @@ fun VaultTabScreen(
     vaultEntries: List<VipVaultEntry>,
     analysisResult: VipAnalysisResult?,
     metricsByNumber: Map<String, VipNumberMetrics> = emptyMap(),
-    onInspectNumber: (AnalyzedNumber) -> Unit,
     onUpdateNote: (number: String, note: String) -> Unit,
     onRemoveEntry: (String) -> Unit,
     onCopied: (String) -> Unit,
@@ -303,10 +301,8 @@ fun VaultTabScreen(
                 }
             } else {
                 items(filteredEntries, key = { it.number }) { entry ->
-                    val liveMatch = analyzedMap[entry.number]
-                    val isLiveAvailable = liveMatch != null
+                    val isLiveAvailable = entry.number in analyzedMap
                     Card(
-                        onClick = { if (liveMatch != null) onInspectNumber(liveMatch) },
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("vault_card_${entry.number}"),

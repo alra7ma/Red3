@@ -10,21 +10,17 @@ object MonitorTarget {
     const val FLEX_URL =
         "https://eshop.vodafone.com.eg/ar/lines/flex/numbers?channelId=REDPlanAR&c_id=DACS0335&c_medium=PPC&c_name=REDPlanAR&c_source=Search&c_term=REDPlanAR&c_type=Anonymous"
 
-    const val DEFAULT_URL = RED_URL
-
     val AVAILABLE_INTERVALS_SECONDS = listOf(15, 30, 60, 180, 300, 900)
     val AVAILABLE_COOLDOWN_SECONDS = listOf(0, 30, 60, 180, 300, 900)
     const val INCREASE_ALERT_MIN_DELTA = 10
 
     const val KEY_RED = "VODAFONE_RED"
     const val KEY_FLEX = "VODAFONE_FLEX"
-    const val KEY_LEGACY_CUSTOM = "CUSTOM"
 }
 
 enum class MonitorPreset {
     VODAFONE_RED,
     VODAFONE_FLEX,
-    CUSTOM,
 }
 
 enum class AppThemeMode {
@@ -52,14 +48,6 @@ enum class ChangeDirection {
     ERROR,
 }
 
-enum class CounterCategory(val label: String) {
-    TELECOM("اتصالات وأرقام"),
-    POPULATION("ساعة سكانية"),
-    FINANCE("أسعار وعملات"),
-    COMMERCE("متاجر وتوافر"),
-    CUSTOM("عداد عام"),
-}
-
 data class CounterAccentOption(
     val name: String,
     val argb: Long,
@@ -85,17 +73,13 @@ object CounterAccentPalette {
 
 data class CounterConfig(
     val intervalSecondsOverride: Int? = null,
-    val minAlertDelta: Long? = null,
     val alertCooldownSeconds: Int = 0,
     val accentColorArgb: Long? = null,
-    val category: CounterCategory = CounterCategory.CUSTOM,
 ) {
     val isDefault: Boolean
         get() = intervalSecondsOverride == null &&
-            minAlertDelta == null &&
             alertCooldownSeconds == 0 &&
-            accentColorArgb == null &&
-            category == CounterCategory.CUSTOM
+            accentColorArgb == null
 }
 
 data class CounterReading(
@@ -133,8 +117,6 @@ data class CounterProfile(
     val shortTitle: String,
     val url: String,
     val cssSelector: String,
-    val isBuiltIn: Boolean,
-    val includeInParallel: Boolean,
     val config: CounterConfig = CounterConfig(),
     val stats: CounterStats = CounterStats(),
     val isMonitoringEnabled: Boolean = false,
@@ -146,34 +128,15 @@ data class CounterProfile(
         )
 
     val effectiveMinAlertDelta: Long
-        get() = (
-            config.minAlertDelta ?: if (preset == MonitorPreset.CUSTOM) {
-                1L
-            } else {
-                MonitorTarget.INCREASE_ALERT_MIN_DELTA.toLong()
-            }
-            ).coerceAtLeast(1L)
+        get() = MonitorTarget.INCREASE_ALERT_MIN_DELTA.toLong()
 
     val effectiveCooldownSeconds: Int
         get() = config.alertCooldownSeconds.coerceAtLeast(0)
-
-    val effectiveCategory: CounterCategory
-        get() = when (preset) {
-            MonitorPreset.VODAFONE_RED, MonitorPreset.VODAFONE_FLEX -> CounterCategory.TELECOM
-            MonitorPreset.CUSTOM -> config.category
-        }
 
     val effectiveAccentColorArgb: Long
         get() = config.accentColorArgb ?: when (preset) {
             MonitorPreset.VODAFONE_RED -> CounterAccentPalette.CRIMSON_ARGB
             MonitorPreset.VODAFONE_FLEX -> CounterAccentPalette.PURPLE_ARGB
-            MonitorPreset.CUSTOM -> when (config.category) {
-                CounterCategory.POPULATION -> CounterAccentPalette.TEAL_ARGB
-                CounterCategory.FINANCE -> CounterAccentPalette.AMBER_ARGB
-                CounterCategory.COMMERCE -> CounterAccentPalette.ROYAL_BLUE_ARGB
-                CounterCategory.TELECOM -> CounterAccentPalette.CRIMSON_ARGB
-                CounterCategory.CUSTOM -> CounterAccentPalette.ROYAL_BLUE_ARGB
-            }
         }
 }
 
@@ -213,12 +176,7 @@ data class MonitorPreferences(
     val monitorPreset: MonitorPreset = MonitorPreset.VODAFONE_RED,
     val activeCounterKey: String = MonitorTarget.KEY_RED,
     val activeCounterName: String = "أرقام فودافون ريد",
-    val targetUrl: String = MonitorTarget.RED_URL,
     val intervalSeconds: Int = 60,
-    val customCssSelector: String = "",
-    val parallelMonitoringEnabled: Boolean = false,
-    val parallelRedEnabled: Boolean = true,
-    val parallelFlexEnabled: Boolean = true,
     val notifyOnIncrease: Boolean = true,
     val notifyOnDecrease: Boolean = false,
     val flashDropAlertEnabled: Boolean = true,
@@ -260,14 +218,12 @@ data class MonitorPreferences(
         get() = when (monitorPreset) {
             MonitorPreset.VODAFONE_RED -> MonitorTarget.RED_URL
             MonitorPreset.VODAFONE_FLEX -> MonitorTarget.FLEX_URL
-            MonitorPreset.CUSTOM -> targetUrl.ifBlank { MonitorTarget.RED_URL }
         }
 
     val effectiveCssSelector: String
         get() = when (monitorPreset) {
             MonitorPreset.VODAFONE_RED -> MonitorTarget.RED_COUNTER_SELECTOR
             MonitorPreset.VODAFONE_FLEX -> ""
-            MonitorPreset.CUSTOM -> customCssSelector
         }
 }
 

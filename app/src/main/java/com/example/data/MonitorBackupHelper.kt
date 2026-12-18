@@ -1,7 +1,5 @@
 package com.example.data
 
-import com.example.data.local.CustomCounterDao
-import com.example.data.local.CustomCounterEntity
 import com.example.data.local.MonitorSnapshotDao
 import com.example.data.local.MonitorSnapshotEntity
 import com.example.data.local.SettingsDataStore
@@ -9,10 +7,8 @@ import com.example.model.CounterConfig
 import com.example.model.CounterProfile
 import com.example.model.CounterStats
 import com.example.model.MonitorPreferences
-import com.example.model.MonitorPreset
 import com.example.model.MonitorTarget
 import com.example.notifications.NotificationHelper
-import com.example.util.BackupCustomCounter
 import com.example.util.BackupImportMode
 import com.example.util.BackupImportSelection
 import com.example.util.BackupSnapshot
@@ -30,11 +26,9 @@ internal class MonitorBackupHelper(
     private val snapshotDao: MonitorSnapshotDao,
     private val settingsStore: SettingsDataStore,
     private val notificationHelper: NotificationHelper,
-    private val customCounterDao: CustomCounterDao?,
     private val vipRunArchiveStore: VipRunArchiveStore?,
     private val vipVaultStore: VipVaultStore?,
     private val vipSpecPrefsStore: VipSpecPreferencesStore?,
-    private val ensureLegacyCustomMigrated: suspend () -> Unit,
     private val getPreferences: suspend () -> MonitorPreferences,
     private val getCounters: suspend () -> List<CounterProfile>,
     private val recalculateCounterChainAndStatsLocked: suspend (
@@ -44,35 +38,24 @@ internal class MonitorBackupHelper(
     ) -> Unit,
     private val onStateChanged: () -> Unit,
 ) {
+    private val supportedKeys = listOf(MonitorTarget.KEY_RED, MonitorTarget.KEY_FLEX)
+
     suspend fun hasExistingUserData(): Boolean {
         val rawPrefs = settingsStore.rawDataFlow.first()
-        if (customCounterDao?.getAllOnce().orEmpty().isNotEmpty()) return true
         if (snapshotDao.getAllSnapshotsAscOnce().isNotEmpty()) return true
         if (vipVaultStore?.getAllOnce().orEmpty().isNotEmpty()) return true
         if (vipRunArchiveStore?.getAllOnce().orEmpty().isNotEmpty()) return true
-        val builtInKeys = listOf(MonitorTarget.KEY_RED, MonitorTarget.KEY_FLEX, MonitorTarget.KEY_LEGACY_CUSTOM)
-        return builtInKeys.any { key ->
+        return supportedKeys.any { key ->
             val s = settingsStore.readCounterStats(rawPrefs, key)
             s.lastKnownCount != null || s.totalChecksCount > 0 || s.lastCheckTimestampMs != null
         }
     }
 
     suspend fun exportLocalBackupJson(): String {
-        ensureLegacyCustomMigrated()
         val rawPrefs = settingsStore.rawDataFlow.first()
         val prefs = getPreferences()
-        val customEntities = customCounterDao?.getAllOnce().orEmpty()
-        val backupCustomCounters = customEntities.map {
-            BackupCustomCounter(
-                counterKey = it.counterKey,
-                name = it.name,
-                url = it.url,
-                cssSelector = it.cssSelector,
-                includeInParallel = it.includeInParallel,
-                createdAtMs = it.createdAtMs,
-            )
-        }
         val allSnapshots = snapshotDao.getAllSnapshotsAscOnce()
+            .filter { it.counterKey == MonitorTarget.KEY_RED || it.counterKey == MonitorTarget.KEY_FLEX }
         val backupSnapshots = allSnapshots.map { snap ->
             BackupSnapshot(
                 monitorPreset = snap.monitorPreset,
@@ -88,15 +71,8 @@ internal class MonitorBackupHelper(
             )
         }
 
-        val allCounterKeys = buildSet {
-            add(MonitorTarget.KEY_RED)
-            add(MonitorTarget.KEY_FLEX)
-            add(MonitorTarget.KEY_LEGACY_CUSTOM)
-            customEntities.forEach { add(it.counterKey) }
-            allSnapshots.forEach { add(it.counterKey) }
-        }
         val counterStats = buildMap {
-            allCounterKeys.forEach { key ->
+            supportedKeys.forEach { key ->
                 val stats = settingsStore.readCounterStats(rawPrefs, key)
                 val hasData = stats.lastKnownCount != null ||
                     stats.previousCount != null ||
@@ -109,7 +85,6 @@ internal class MonitorBackupHelper(
 
         return LocalBackupHelper.serialize(
             prefs = prefs,
-            customCounters = backupCustomCounters,
             counterConfigs = settingsStore.readCounterConfigs(rawPrefs),
             counterStats = counterStats,
             snapshots = backupSnapshots,
@@ -133,33 +108,19 @@ internal class MonitorBackupHelper(
         selection: BackupImportSelection,
     ): BackupSummary {
         val isMerge = selection.mode == BackupImportMode.MERGE
-        val dao = customCounterDao
-
-        if (selection.includeCustomCounters && dao != null) {
-            if (!isMerge && payload.isFullBackup) {
-                dao.replaceAll(payload.customCounters.map(::toCustomCounterEntity))
-            } else {
-                payload.customCounters.forEach { backup ->
-                    val existing = dao.getByKey(backup.counterKey)
-                    val entity = toCustomCounterEntity(backup)
-                    if (existing == null) {
-                        dao.insert(entity)
-                    } else if (!isMerge) {
-                        dao.update(entity)
-                    }
-                }
-            }
+        val supportedSnapshots = payload.snapshots.filter {
+            it.counterKey == MonitorTarget.KEY_RED || it.counterKey == MonitorTarget.KEY_FLEX
         }
 
         if (selection.includeSnapshotsAndStats && payload.isFullBackup) {
             if (!isMerge) {
-                snapshotDao.replaceAllSnapshots(payload.snapshots.map(::toSnapshotEntity))
+                snapshotDao.replaceAllSnapshots(supportedSnapshots.map(::toSnapshotEntity))
             } else {
                 val existingKeys = snapshotDao.getAllSnapshotsAscOnce().mapTo(HashSet()) { snap ->
                     "${snap.counterKey}|${snap.timestampMs}|${snap.currentCount}|${snap.direction.name}"
                 }
                 val touchedCounterKeys = LinkedHashSet<String>()
-                for (snap in payload.snapshots) {
+                for (snap in supportedSnapshots) {
                     val dedupeKey = "${snap.counterKey}|${snap.timestampMs}|${snap.currentCount}|${snap.direction.name}"
                     if (existingKeys.add(dedupeKey)) {
                         snapshotDao.insertSnapshot(toSnapshotEntity(snap))
@@ -198,8 +159,6 @@ internal class MonitorBackupHelper(
                 settingsStore.setActiveCounter(
                     preset = target.preset,
                     counterKey = target.key,
-                    targetUrl = if (target.preset == MonitorPreset.CUSTOM) target.url else null,
-                    customSelector = if (target.preset == MonitorPreset.CUSTOM) target.cssSelector else null,
                 )
             }
         }
@@ -253,7 +212,7 @@ internal class MonitorBackupHelper(
         payloads: List<LocalBackupPayload>,
         selection: BackupImportSelection,
     ): BackupSummary {
-        if (payloads.isEmpty()) return BackupSummary(0, 0, 0, 0, 0)
+        if (payloads.isEmpty()) return BackupSummary(0, 0, 0, 0)
         val sorted = payloads.sortedBy { p ->
             p.exportedAtMs.takeIf { it > 0L }
                 ?: p.snapshots.maxOfOrNull { it.timestampMs }
@@ -261,30 +220,16 @@ internal class MonitorBackupHelper(
         }
         val latest = sorted.last()
         val isMerge = selection.mode == BackupImportMode.MERGE
-        val dao = customCounterDao
-
-        val mergedCustomByKey = LinkedHashMap<String, BackupCustomCounter>()
-        sorted.forEach { p -> p.customCounters.forEach { c -> mergedCustomByKey[c.counterKey] = c } }
-
-        if (selection.includeCustomCounters && dao != null) {
-            if (!isMerge && sorted.any { it.isFullBackup }) {
-                dao.replaceAll(mergedCustomByKey.values.map(::toCustomCounterEntity))
-            } else {
-                mergedCustomByKey.values.forEach { backup ->
-                    val existing = dao.getByKey(backup.counterKey)
-                    val entity = toCustomCounterEntity(backup)
-                    if (existing == null) dao.insert(entity) else if (!isMerge) dao.update(entity)
-                }
-            }
-        }
 
         val batchUniqueSnapshots = ArrayList<BackupSnapshot>()
         val batchSnapshotKeys = HashSet<String>()
         sorted.forEach { p ->
-            p.snapshots.forEach { snap ->
-                val dedupeKey = "${snap.counterKey}|${snap.timestampMs}|${snap.currentCount}|${snap.direction.name}"
-                if (batchSnapshotKeys.add(dedupeKey)) batchUniqueSnapshots += snap
-            }
+            p.snapshots
+                .filter { it.counterKey == MonitorTarget.KEY_RED || it.counterKey == MonitorTarget.KEY_FLEX }
+                .forEach { snap ->
+                    val dedupeKey = "${snap.counterKey}|${snap.timestampMs}|${snap.currentCount}|${snap.direction.name}"
+                    if (batchSnapshotKeys.add(dedupeKey)) batchUniqueSnapshots += snap
+                }
         }
         batchUniqueSnapshots.sortBy { it.timestampMs }
 
@@ -375,8 +320,6 @@ internal class MonitorBackupHelper(
                 settingsStore.setActiveCounter(
                     preset = target.preset,
                     counterKey = target.key,
-                    targetUrl = if (target.preset == MonitorPreset.CUSTOM) target.url else null,
-                    customSelector = if (target.preset == MonitorPreset.CUSTOM) target.cssSelector else null,
                 )
             }
         }
@@ -439,22 +382,12 @@ internal class MonitorBackupHelper(
                 .map { it.key }
         }
         return BackupSummary(
-            customCountersCount = mergedCustomByKey.size,
             snapshotsCount = batchUniqueSnapshots.size,
             statsCountersCount = allStatsKeys.size,
             vipVaultCount = combinedVault.size,
             vipArchivedRunsCount = combinedRuns.size,
         )
     }
-
-    private fun toCustomCounterEntity(backup: BackupCustomCounter) = CustomCounterEntity(
-        counterKey = backup.counterKey,
-        name = backup.name,
-        url = backup.url,
-        cssSelector = backup.cssSelector,
-        includeInParallel = backup.includeInParallel,
-        createdAtMs = backup.createdAtMs,
-    )
 
     private fun toSnapshotEntity(snap: BackupSnapshot) = MonitorSnapshotEntity(
         monitorPreset = snap.monitorPreset,

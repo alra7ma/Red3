@@ -17,15 +17,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.example.model.CounterAccentPalette
-import com.example.model.CounterCategory
-import com.example.model.CounterConfig
-import com.example.model.MonitorPreset
 import com.example.model.MonitorTarget
 import com.example.ui.MonitorUiState
 import com.example.ui.components.ChartTimeWindow
 import com.example.ui.components.CustomChartFilter
 import com.example.ui.components.CustomChartFilterUnit
-import com.example.ui.components.CustomCounterEditDialog
 import com.example.ui.components.DropHeatmapCard
 import com.example.ui.components.SnapshotCleanupCard
 import com.example.ui.components.TelemetrySparklineCard
@@ -34,7 +30,6 @@ import com.example.ui.screens.dashboard.CounterSwitcherBar
 import com.example.ui.screens.dashboard.HeroCounterCard
 import com.example.ui.screens.dashboard.SystemPermissionsStrip
 import com.example.ui.screens.dashboard.TelemetryStatsGrid
-import com.example.ui.screens.settings.iconVector
 import com.example.util.IntervalDurationHelper
 import com.example.util.QuietHoursHelper
 import kotlinx.coroutines.delay
@@ -52,11 +47,9 @@ fun DashboardScreen(
     onStopMonitoring: () -> Unit,
     onCheckNow: () -> Unit,
     onSelectCounter: (String) -> Unit,
-    onAddCustomCounter: (name: String, url: String, initialConfig: CounterConfig) -> Unit,
     onDeleteUnchangedSnapshots: (counterKey: String, label: String) -> Unit,
     onDeleteErrorSnapshots: (counterKey: String, label: String) -> Unit,
     onDeleteSmallIncreases: (counterKey: String, label: String) -> Unit,
-    onOpenLivePickerTab: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val prefs = state.prefs
@@ -96,11 +89,7 @@ fun DashboardScreen(
     val monitoringIntervalLabel = remember(activeIntervalSeconds) {
         IntervalDurationHelper.formatEveryArabic(activeIntervalSeconds)
     }
-    val minAlertDelta = if (activeProfile?.preset == MonitorPreset.CUSTOM) {
-        activeProfile.effectiveMinAlertDelta
-    } else {
-        MonitorTarget.INCREASE_ALERT_MIN_DELTA.toLong()
-    }
+    val minAlertDelta = MonitorTarget.INCREASE_ALERT_MIN_DELTA.toLong()
     var selectedChartWindowName by rememberSaveable { mutableStateOf(ChartTimeWindow.ALL.name) }
     val selectedChartWindow = remember(selectedChartWindowName) {
         runCatching { ChartTimeWindow.valueOf(selectedChartWindowName) }
@@ -114,20 +103,6 @@ fun DashboardScreen(
         CustomChartFilter(unit = unit, value = customFilterValue).clamped()
     }
     var hideChartDots by rememberSaveable { mutableStateOf(false) }
-    var showAddCustomDialog by remember { mutableStateOf(false) }
-
-    if (showAddCustomDialog) {
-        CustomCounterEditDialog(
-            isEditing = false,
-            initialName = "",
-            initialUrl = "",
-            onDismiss = { showAddCustomDialog = false },
-            onConfirm = { name, url, initialConfig ->
-                showAddCustomDialog = false
-                onAddCustomCounter(name, url, initialConfig)
-            },
-        )
-    }
 
     val activeHeatmapSnapshots = remember(state.chartPoints, state.history) {
         if (state.chartPoints.isEmpty()) {
@@ -161,7 +136,6 @@ fun DashboardScreen(
                     counters = state.counters,
                     activeCounterKey = prefs.activeCounterKey,
                     onSelectCounter = onSelectCounter,
-                    onAddCustomClick = { showAddCustomDialog = true },
                 )
             }
         }
@@ -173,12 +147,6 @@ fun DashboardScreen(
                 endMinutes = prefs.quietEndMinutes,
             )
             HeroCounterCard(
-                counterLabel = if (prefs.monitorPreset == MonitorPreset.CUSTOM) {
-                    prefs.activeCounterName
-                } else {
-                    null
-                },
-                categoryIcon = (activeProfile?.effectiveCategory ?: CounterCategory.TELECOM).iconVector(),
                 accentColor = activeAccentColor,
                 totalCount = prefs.lastKnownCount,
                 lastDelta = prefs.lastDelta,
@@ -188,7 +156,6 @@ fun DashboardScreen(
                 isCheckingNow = isActiveCheckingNow,
                 isPausedNoInternet = runtime.isPausedNoInternet,
                 remainingSeconds = remainingSeconds,
-                isCustomMode = prefs.monitorPreset == MonitorPreset.CUSTOM,
                 isQuietMutedNow = inQuietNow,
                 morningTimeLabel = if (prefs.quietHoursEnabled && prefs.morningSummaryEnabled) {
                     QuietHoursHelper.formatMinutes12h(prefs.quietEndMinutes)
@@ -198,7 +165,6 @@ fun DashboardScreen(
                 onStartMonitoring = onStartMonitoring,
                 onStopMonitoring = onStopMonitoring,
                 onCheckNow = onCheckNow,
-                onOpenLivePickerTab = onOpenLivePickerTab,
             )
         }
 

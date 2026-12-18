@@ -41,15 +41,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.model.CounterCategory
-
-fun CounterCategory.iconVector(): ImageVector = when (this) {
-    CounterCategory.TELECOM -> AppIcons.Filled.SimCard
-    CounterCategory.POPULATION -> AppIcons.Filled.Public
-    CounterCategory.FINANCE -> AppIcons.Filled.AttachMoney
-    CounterCategory.COMMERCE -> AppIcons.Filled.ShoppingBag
-    CounterCategory.CUSTOM -> AppIcons.Filled.Tune
-}
 
 @Composable
 fun SettingsAccordionCard(

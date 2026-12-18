@@ -3,7 +3,6 @@ package com.example.util
 import com.example.model.AppThemeMode
 import com.example.model.AppThemePalette
 import com.example.model.ChangeDirection
-import com.example.model.CounterCategory
 import com.example.model.CounterConfig
 import com.example.model.CounterStats
 import com.example.model.FloatingOverlayConfig
@@ -19,15 +18,6 @@ import com.example.vip.VipVaultEntry
 import com.example.vip.VipVaultSerializer
 import org.json.JSONArray
 import org.json.JSONObject
-
-data class BackupCustomCounter(
-    val counterKey: String,
-    val name: String,
-    val url: String,
-    val cssSelector: String,
-    val includeInParallel: Boolean,
-    val createdAtMs: Long = System.currentTimeMillis(),
-)
 
 data class BackupSnapshot(
     val monitorPreset: MonitorPreset,
@@ -49,7 +39,6 @@ data class BackupVipSpecPreferences(
 )
 
 data class BackupSummary(
-    val customCountersCount: Int,
     val snapshotsCount: Int,
     val statsCountersCount: Int,
     val vipVaultCount: Int,
@@ -63,21 +52,17 @@ enum class BackupImportMode {
 
 data class BackupImportSelection(
     val includeSettings: Boolean = true,
-    val includeCustomCounters: Boolean = true,
     val includeSnapshotsAndStats: Boolean = true,
     val includeVipData: Boolean = true,
     val mode: BackupImportMode = BackupImportMode.REPLACE,
 ) {
     val hasAnySelected: Boolean
-        get() = includeSettings || includeCustomCounters || includeSnapshotsAndStats || includeVipData
+        get() = includeSettings || includeSnapshotsAndStats || includeVipData
 }
 
 data class LocalBackupPayload(
     val activeCounterKey: String,
     val intervalSeconds: Int,
-    val parallelMonitoringEnabled: Boolean,
-    val parallelRedEnabled: Boolean,
-    val parallelFlexEnabled: Boolean,
     val notifyOnIncrease: Boolean,
     val notifyOnDecrease: Boolean,
     val flashDropAlertEnabled: Boolean = true,
@@ -93,13 +78,10 @@ data class LocalBackupPayload(
     val themePalette: AppThemePalette = AppThemePalette.GEMINI_SAPPHIRE,
     val autoVipSnapshotOnDropEnabled: Boolean = false,
     val floatingOverlayConfig: FloatingOverlayConfig = FloatingOverlayConfig(),
-    val customCounters: List<BackupCustomCounter>,
     val counterConfigs: Map<String, CounterConfig> = emptyMap(),
     val version: Int = LocalBackupHelper.BACKUP_VERSION,
     val exportedAtMs: Long = 0L,
     val monitorPreset: MonitorPreset = MonitorPreset.VODAFONE_RED,
-    val targetUrl: String = MonitorTarget.RED_URL,
-    val customCssSelector: String = "",
     val isMonitoringEnabled: Boolean = false,
     val alertToneUri: String = "",
     val alertToneTitle: String = "النغمة الافتراضية",
@@ -118,7 +100,6 @@ data class LocalBackupPayload(
         get() = version >= 3
 
     fun summarize(): BackupSummary = BackupSummary(
-        customCountersCount = customCounters.size,
         snapshotsCount = snapshots.size,
         statsCountersCount = counterStats.count { (_, s) ->
             s.lastKnownCount != null || s.totalChecksCount > 0 || s.lastCheckTimestampMs != null
@@ -130,11 +111,13 @@ data class LocalBackupPayload(
 
 object LocalBackupHelper {
 
-    const val BACKUP_VERSION = 3
+    const val BACKUP_VERSION = 4
+
+    private fun isSupportedCounterKey(key: String): Boolean =
+        key == MonitorTarget.KEY_RED || key == MonitorTarget.KEY_FLEX
 
     fun serialize(
         prefs: MonitorPreferences,
-        customCounters: List<BackupCustomCounter>,
         counterConfigs: Map<String, CounterConfig> = emptyMap(),
         counterStats: Map<String, CounterStats> = emptyMap(),
         snapshots: List<BackupSnapshot> = emptyList(),
@@ -145,20 +128,25 @@ object LocalBackupHelper {
         vipSpecPreferences: BackupVipSpecPreferences? = null,
         monitoredCounterKeys: Set<String> = emptySet(),
     ): String {
+        val safeActiveKey = if (prefs.activeCounterKey == MonitorTarget.KEY_FLEX) {
+            MonitorTarget.KEY_FLEX
+        } else {
+            MonitorTarget.KEY_RED
+        }
+        val safePreset = if (safeActiveKey == MonitorTarget.KEY_FLEX) {
+            MonitorPreset.VODAFONE_FLEX
+        } else {
+            MonitorPreset.VODAFONE_RED
+        }
         val root = JSONObject().apply {
             put("version", BACKUP_VERSION)
             put("exportedAtMs", System.currentTimeMillis())
-            put("monitorPreset", prefs.monitorPreset.name)
-            put("activeCounterKey", prefs.activeCounterKey)
-            put("targetUrl", prefs.targetUrl)
-            put("customCssSelector", prefs.customCssSelector)
+            put("monitorPreset", safePreset.name)
+            put("activeCounterKey", safeActiveKey)
             put("intervalSeconds", prefs.intervalSeconds)
-            put("parallelMonitoringEnabled", false)
-            put("parallelRedEnabled", prefs.parallelRedEnabled)
-            put("parallelFlexEnabled", prefs.parallelFlexEnabled)
             put("isMonitoringEnabled", prefs.isMonitoringEnabled)
             put("monitoredCounterKeys", JSONArray().apply {
-                monitoredCounterKeys.forEach { put(it) }
+                monitoredCounterKeys.filter(::isSupportedCounterKey).forEach { put(it) }
             })
             put("notifyOnIncrease", true)
             put("notifyOnDecrease", false)
@@ -181,7 +169,7 @@ object LocalBackupHelper {
             put("floatingOverlayEnabled", prefs.floatingOverlayEnabled)
             put("floatingOverlayConfig", JSONObject().apply {
                 val fc = prefs.floatingOverlayConfig
-                put("pinnedCounterKey", fc.pinnedCounterKey)
+                put("pinnedCounterKey", fc.pinnedCounterKey.takeIf(::isSupportedCounterKey).orEmpty())
                 put("showStatusDot", fc.showStatusDot)
                 put("showCounterName", fc.showCounterName)
                 put("showCountValue", fc.showCountValue)
@@ -195,7 +183,7 @@ object LocalBackupHelper {
             })
 
             val quietEventsArr = JSONArray()
-            quietPendingEvents.forEach { e ->
+            quietPendingEvents.filter { isSupportedCounterKey(it.counterKey) }.forEach { e ->
                 quietEventsArr.put(
                     JSONObject().apply {
                         put("counterKey", e.counterKey)
@@ -210,38 +198,19 @@ object LocalBackupHelper {
             }
             put("quietPendingEvents", quietEventsArr)
 
-            val countersArray = JSONArray()
-            customCounters.forEach { c ->
-                countersArray.put(
-                    JSONObject().apply {
-                        put("counterKey", c.counterKey)
-                        put("name", c.name)
-                        put("url", c.url)
-                        put("cssSelector", c.cssSelector)
-                        put("includeInParallel", c.includeInParallel)
-                        put("createdAtMs", c.createdAtMs)
-                    }
-                )
-            }
-            put("customCounters", countersArray)
-
             val configsObj = JSONObject()
             counterConfigs.forEach { (key, cfg) ->
-                if (!cfg.isDefault) {
+                if (isSupportedCounterKey(key) && !cfg.isDefault) {
                     configsObj.put(
                         key,
                         JSONObject().apply {
                             if (cfg.intervalSecondsOverride != null) {
                                 put("intervalSecondsOverride", cfg.intervalSecondsOverride)
                             }
-                            if (cfg.minAlertDelta != null) {
-                                put("minAlertDelta", cfg.minAlertDelta)
-                            }
                             put("alertCooldownSeconds", cfg.alertCooldownSeconds)
                             if (cfg.accentColorArgb != null) {
                                 put("accentColorArgb", cfg.accentColorArgb)
                             }
-                            put("category", cfg.category.name)
                         },
                     )
                 }
@@ -250,6 +219,7 @@ object LocalBackupHelper {
 
             val statsObj = JSONObject()
             counterStats.forEach { (key, s) ->
+                if (!isSupportedCounterKey(key)) return@forEach
                 val hasAnyData = s.lastKnownCount != null ||
                     s.previousCount != null ||
                     s.lastCheckTimestampMs != null ||
@@ -282,7 +252,7 @@ object LocalBackupHelper {
             put("counterStats", statsObj)
 
             val snapshotsArr = JSONArray()
-            snapshots.forEach { snap ->
+            snapshots.filter { isSupportedCounterKey(it.counterKey) }.forEach { snap ->
                 snapshotsArr.put(
                     JSONObject().apply {
                         put("monitorPreset", snap.monitorPreset.name)
@@ -310,7 +280,12 @@ object LocalBackupHelper {
                 put(
                     "vipSpecPreferences",
                     JSONObject().apply {
-                        put("targetUrl", vipSpecPreferences.targetUrl)
+                        val safeVipUrl = if (vipSpecPreferences.targetUrl == MonitorTarget.FLEX_URL) {
+                            MonitorTarget.FLEX_URL
+                        } else {
+                            MonitorTarget.RED_URL
+                        }
+                        put("targetUrl", safeVipUrl)
                         put("extractionMode", vipSpecPreferences.extractionMode.name)
                         put("liteExtractionMode", vipSpecPreferences.liteExtractionMode)
                     },
@@ -327,31 +302,11 @@ object LocalBackupHelper {
             val hasRecognizedStructure = root.has("version") ||
                 root.has("activeCounterKey") ||
                 root.has("intervalSeconds") ||
-                root.has("customCounters") ||
                 root.has("snapshots") ||
                 root.has("counterStats")
             if (!hasRecognizedStructure) return null
 
             val version = root.optInt("version", 1).coerceAtLeast(1)
-            val countersArr = root.optJSONArray("customCounters") ?: JSONArray()
-            val customCounters = buildList {
-                for (i in 0 until countersArr.length()) {
-                    val o = countersArr.optJSONObject(i) ?: continue
-                    val key = o.optString("counterKey").trim()
-                    val url = o.optString("url").trim()
-                    if (key.isEmpty() || !url.startsWith("https://")) continue
-                    add(
-                        BackupCustomCounter(
-                            counterKey = key,
-                            name = o.optString("name").ifBlank { "عداد مخصص" },
-                            url = url,
-                            cssSelector = o.optString("cssSelector"),
-                            includeInParallel = o.optBoolean("includeInParallel", true),
-                            createdAtMs = o.optLong("createdAtMs", System.currentTimeMillis()),
-                        )
-                    )
-                }
-            }
 
             val configsMap = mutableMapOf<String, CounterConfig>()
             val configsObj = root.optJSONObject("counterConfigs")
@@ -359,28 +314,21 @@ object LocalBackupHelper {
                 val keys = configsObj.keys()
                 while (keys.hasNext()) {
                     val key = keys.next()
+                    if (!isSupportedCounterKey(key)) continue
                     val c = configsObj.optJSONObject(key) ?: continue
                     val intervalOverride = if (c.has("intervalSecondsOverride") && !c.isNull("intervalSecondsOverride")) {
                         c.optInt("intervalSecondsOverride").takeIf {
                             it in IntervalDurationHelper.MIN_INTERVAL_SECONDS..IntervalDurationHelper.MAX_INTERVAL_SECONDS
                         }
                     } else null
-                    val minDelta = if (c.has("minAlertDelta") && !c.isNull("minAlertDelta")) {
-                        c.optLong("minAlertDelta").takeIf { it >= 1L }
-                    } else null
                     val cooldown = c.optInt("alertCooldownSeconds", 0).coerceAtLeast(0)
                     val accent = if (c.has("accentColorArgb") && !c.isNull("accentColorArgb")) {
                         c.optLong("accentColorArgb")
                     } else null
-                    val category = runCatching {
-                        CounterCategory.valueOf(c.optString("category", CounterCategory.CUSTOM.name))
-                    }.getOrDefault(CounterCategory.CUSTOM)
                     configsMap[key] = CounterConfig(
                         intervalSecondsOverride = intervalOverride,
-                        minAlertDelta = minDelta,
                         alertCooldownSeconds = cooldown,
                         accentColorArgb = accent,
-                        category = category,
                     )
                 }
             }
@@ -391,7 +339,7 @@ object LocalBackupHelper {
                 val keys = statsObj.keys()
                 while (keys.hasNext()) {
                     val key = keys.next()
-                    if (key.isBlank()) continue
+                    if (!isSupportedCounterKey(key)) continue
                     val s = statsObj.optJSONObject(key) ?: continue
                     statsMap[key] = CounterStats(
                         lastKnownCount = optNullableLong(s, "lastKnownCount")?.takeIf { it > 0L },
@@ -423,16 +371,12 @@ object LocalBackupHelper {
                 for (i in 0 until snapshotsArr.length()) {
                     val o = snapshotsArr.optJSONObject(i) ?: continue
                     val key = o.optString("counterKey").trim()
-                    if (key.isEmpty()) continue
-                    val preset = runCatching {
-                        MonitorPreset.valueOf(o.optString("monitorPreset", MonitorPreset.VODAFONE_RED.name))
-                    }.getOrDefault(
-                        when (key) {
-                            MonitorTarget.KEY_RED -> MonitorPreset.VODAFONE_RED
-                            MonitorTarget.KEY_FLEX -> MonitorPreset.VODAFONE_FLEX
-                            else -> MonitorPreset.CUSTOM
-                        }
-                    )
+                    if (!isSupportedCounterKey(key)) continue
+                    val preset = if (key == MonitorTarget.KEY_FLEX) {
+                        MonitorPreset.VODAFONE_FLEX
+                    } else {
+                        MonitorPreset.VODAFONE_RED
+                    }
                     val direction = runCatching {
                         ChangeDirection.valueOf(o.optString("direction", ChangeDirection.UNCHANGED.name))
                     }.getOrDefault(ChangeDirection.UNCHANGED)
@@ -476,7 +420,7 @@ object LocalBackupHelper {
                     for (i in 0 until quietEventsArr.length()) {
                         val o = quietEventsArr.optJSONObject(i) ?: continue
                         val key = o.optString("counterKey").trim()
-                        if (key.isEmpty()) continue
+                        if (!isSupportedCounterKey(key)) continue
                         add(
                             QuietAlertEvent(
                                 counterKey = key,
@@ -507,9 +451,9 @@ object LocalBackupHelper {
             } else null
 
             val vipSpecPreferences = root.optJSONObject("vipSpecPreferences")?.let { sp ->
+                val rawVipUrl = sp.optString("targetUrl", MonitorTarget.RED_URL)
                 BackupVipSpecPreferences(
-                    targetUrl = sp.optString("targetUrl", MonitorTarget.RED_URL)
-                        .ifBlank { MonitorTarget.RED_URL },
+                    targetUrl = if (rawVipUrl == MonitorTarget.FLEX_URL) MonitorTarget.FLEX_URL else MonitorTarget.RED_URL,
                     extractionMode = runCatching {
                         ExtractionMode.valueOf(sp.optString("extractionMode", ExtractionMode.BATCH28_UPWARD_SCROLL.name))
                     }.getOrDefault(ExtractionMode.BATCH28_UPWARD_SCROLL),
@@ -524,22 +468,25 @@ object LocalBackupHelper {
                 AppThemePalette.valueOf(root.optString("themePalette", AppThemePalette.GEMINI_SAPPHIRE.name))
             }.getOrDefault(AppThemePalette.GEMINI_SAPPHIRE)
 
-            val activeKey = root.optString("activeCounterKey", MonitorTarget.KEY_RED)
-                .ifBlank { MonitorTarget.KEY_RED }
-            val resolvedPreset = runCatching {
-                MonitorPreset.valueOf(root.optString("monitorPreset"))
-            }.getOrElse {
-                when (activeKey) {
-                    MonitorTarget.KEY_RED -> MonitorPreset.VODAFONE_RED
-                    MonitorTarget.KEY_FLEX -> MonitorPreset.VODAFONE_FLEX
-                    else -> MonitorPreset.CUSTOM
-                }
+            val rawActiveKey = root.optString("activeCounterKey", MonitorTarget.KEY_RED)
+            val activeKey = if (rawActiveKey == MonitorTarget.KEY_FLEX ||
+                root.optString("monitorPreset") == MonitorPreset.VODAFONE_FLEX.name
+            ) {
+                MonitorTarget.KEY_FLEX
+            } else {
+                MonitorTarget.KEY_RED
+            }
+            val resolvedPreset = if (activeKey == MonitorTarget.KEY_FLEX) {
+                MonitorPreset.VODAFONE_FLEX
+            } else {
+                MonitorPreset.VODAFONE_RED
             }
 
             val floatingCfg = root.optJSONObject("floatingOverlayConfig")?.let { f ->
                 val defaults = FloatingOverlayConfig()
+                val rawPinned = f.optString("pinnedCounterKey", defaults.pinnedCounterKey)
                 FloatingOverlayConfig(
-                    pinnedCounterKey = f.optString("pinnedCounterKey", defaults.pinnedCounterKey),
+                    pinnedCounterKey = rawPinned.takeIf(::isSupportedCounterKey).orEmpty(),
                     showStatusDot = f.optBoolean("showStatusDot", defaults.showStatusDot),
                     showCounterName = f.optBoolean("showCounterName", defaults.showCounterName),
                     showCountValue = f.optBoolean("showCountValue", defaults.showCountValue),
@@ -562,7 +509,7 @@ object LocalBackupHelper {
                 buildSet {
                     for (i in 0 until monitoredArr.length()) {
                         val k = monitoredArr.optString(i).trim()
-                        if (k.isNotEmpty()) add(k)
+                        if (isSupportedCounterKey(k)) add(k)
                     }
                 }
             } else {
@@ -575,9 +522,6 @@ object LocalBackupHelper {
                     IntervalDurationHelper.MIN_INTERVAL_SECONDS,
                     IntervalDurationHelper.MAX_INTERVAL_SECONDS,
                 ),
-                parallelMonitoringEnabled = false,
-                parallelRedEnabled = root.optBoolean("parallelRedEnabled", true),
-                parallelFlexEnabled = root.optBoolean("parallelFlexEnabled", true),
                 notifyOnIncrease = true,
                 notifyOnDecrease = false,
                 flashDropAlertEnabled = root.optBoolean("flashDropAlertEnabled", true),
@@ -593,14 +537,10 @@ object LocalBackupHelper {
                 themePalette = palette,
                 autoVipSnapshotOnDropEnabled = root.optBoolean("autoVipSnapshotOnDropEnabled", false),
                 floatingOverlayConfig = floatingCfg,
-                customCounters = customCounters,
                 counterConfigs = configsMap,
                 version = version,
                 exportedAtMs = root.optLong("exportedAtMs", 0L),
                 monitorPreset = resolvedPreset,
-                targetUrl = root.optString("targetUrl", MonitorTarget.RED_URL)
-                    .ifBlank { MonitorTarget.RED_URL },
-                customCssSelector = root.optString("customCssSelector", ""),
                 isMonitoringEnabled = root.optBoolean("isMonitoringEnabled", false),
                 alertToneUri = root.optString("alertToneUri", ""),
                 alertToneTitle = root.optString("alertToneTitle", "النغمة الافتراضية")

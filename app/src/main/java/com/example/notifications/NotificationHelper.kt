@@ -35,16 +35,12 @@ class NotificationHelper(private val context: Context) {
 
         const val STATUS_NOTIFICATION_ID = 1001
         const val STATUS_COUNTER_BASE_ID = 1010
-        const val MAX_COUNTER_STATUS_IDS = 50
+        const val MAX_COUNTER_STATUS_IDS = 2
         private const val ALERT_NOTIFICATION_BASE_ID = 2000
 
         fun statusNotificationIdFor(counterKey: String): Int = when (counterKey) {
-            MonitorTarget.KEY_RED -> STATUS_COUNTER_BASE_ID
             MonitorTarget.KEY_FLEX -> STATUS_COUNTER_BASE_ID + 1
-            else -> {
-                val slot = (counterKey.hashCode() and 0x7FFFFFFF) % (MAX_COUNTER_STATUS_IDS - 2)
-                STATUS_COUNTER_BASE_ID + 2 + slot
-            }
+            else -> STATUS_COUNTER_BASE_ID
         }
     }
 
@@ -311,11 +307,7 @@ class NotificationHelper(private val context: Context) {
             "⚡ زيادة في $counterTitle ($deltaFormatted)!"
         }
         val shortText = "قفز من $prevFormatted إلى $newFormatted"
-        val bigText = if (resolvedPreset != null) {
-            "تم رصد زيادة بمقدار $deltaFormatted في $counterTitle (من $prevFormatted إلى $newFormatted). افتح التطبيق لمتابعة الأرقام."
-        } else {
-            "تم رصد زيادة بمقدار $deltaFormatted في $counterTitle (من $prevFormatted إلى $newFormatted)."
-        }
+        val bigText = "تم رصد زيادة بمقدار $deltaFormatted في $counterTitle (من $prevFormatted إلى $newFormatted). افتح التطبيق لمتابعة الأرقام."
 
         val notifId = ALERT_NOTIFICATION_BASE_ID + 1000 +
             ((counterKey.hashCode() and 0x3FF)) +
@@ -331,11 +323,7 @@ class NotificationHelper(private val context: Context) {
             .setColor(0xFFFFA000.toInt())
             .setAutoCancel(true)
             .setContentIntent(contentIntent)
-            .apply {
-                if (resolvedPreset != null) {
-                    addAction(0, "⚡ فرز المميز", contentIntent)
-                }
-            }
+            .addAction(0, "⚡ فرز المميز", contentIntent)
 
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
             if (vibrationEnabled) {
@@ -347,15 +335,14 @@ class NotificationHelper(private val context: Context) {
         NotificationManagerCompat.from(context).notify(notifId, builder.build())
     }
 
-    private fun resolveVipPreset(counterKey: String): MonitorPreset? = when (counterKey) {
+    private fun resolveVipPreset(counterKey: String): MonitorPreset = when (counterKey) {
         MonitorTarget.KEY_FLEX -> MonitorPreset.VODAFONE_FLEX
-        MonitorTarget.KEY_RED -> MonitorPreset.VODAFONE_RED
-        else -> null
+        else -> MonitorPreset.VODAFONE_RED
     }
 
     private fun buildVipOrDashboardPendingIntent(
         requestCode: Int,
-        resolvedPreset: MonitorPreset?,
+        resolvedPreset: MonitorPreset,
         newCount: Long,
     ): PendingIntent = PendingIntent.getActivity(
         context,
@@ -365,11 +352,9 @@ class NotificationHelper(private val context: Context) {
                 Intent.FLAG_ACTIVITY_SINGLE_TOP or
                 Intent.FLAG_ACTIVITY_CLEAR_TOP
             attachInternalToken()
-            if (resolvedPreset != null) {
-                putExtra(MainActivity.EXTRA_OPEN_VIP_PRESET, resolvedPreset.name)
-                putExtra(MainActivity.EXTRA_AUTO_START_VIP, true)
-                putExtra(MainActivity.EXTRA_VIP_TARGET_COUNT, newCount)
-            }
+            putExtra(MainActivity.EXTRA_OPEN_VIP_PRESET, resolvedPreset.name)
+            putExtra(MainActivity.EXTRA_AUTO_START_VIP, true)
+            putExtra(MainActivity.EXTRA_VIP_TARGET_COUNT, newCount)
         },
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )

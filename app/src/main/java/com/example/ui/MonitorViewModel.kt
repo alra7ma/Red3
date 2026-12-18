@@ -5,10 +5,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.RedCounterApp
 import com.example.data.CheckOutcome
-import com.example.data.DeletedCustomCounterBackup
 import com.example.data.MonitorRepository
 import com.example.data.local.MonitorSnapshotEntity
-import com.example.data.parser.CounterTextParser
 import com.example.model.AppThemeMode
 import com.example.model.AppThemePalette
 import com.example.model.ChangeDirection
@@ -50,7 +48,6 @@ data class PendingBatchBackupPreview(
     val items: List<PendingBatchBackupItem>,
     val invalidFileNames: List<String>,
     val uniqueSnapshotsCount: Int,
-    val uniqueCustomCountersCount: Int,
     val uniqueVipVaultCount: Int,
     val uniqueVipRunsCount: Int,
     val hasExistingData: Boolean,
@@ -78,9 +75,6 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
 
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val messages = _messages.asSharedFlow()
-
-    private val _undoDeleteEvents = MutableSharedFlow<DeletedCustomCounterBackup>(extraBufferCapacity = 4)
-    val undoDeleteEvents = _undoDeleteEvents.asSharedFlow()
 
     @Volatile
     private var lastOpenCheckTriggerMs: Long = 0L
@@ -268,40 +262,6 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun onCustomElementPicked(
-        cssSelector: String,
-        elementText: String,
-        onResult: (Boolean) -> Unit = {},
-    ) {
-        viewModelScope.launch {
-            val parsed = CounterTextParser.parseTotalCount(
-                rawText = elementText,
-                allowStandaloneInteger = true,
-            )?.takeIf { it > 0L }
-            if (parsed != null) {
-                repository.updateCustomCssSelector(cssSelector)
-                repository.recordLivePageReading(
-                    totalCount = parsed,
-                    rawText = elementText,
-                    source = "CUSTOM_SELECTOR",
-                )
-                _messages.tryEmit("تم قفل العداد يدوياً (${CountFormatter.formatCount(parsed)}) من النص: \"$elementText\"")
-                onResult(true)
-            } else {
-                val preview = elementText.trim().take(28).ifEmpty { "عنصر فارغ" }
-                _messages.tryEmit("العنصر المختار لا يحتوي على رقم صحيح أكبر من الصفر: \"$preview\" — المس الرقم مباشرة")
-                onResult(false)
-            }
-        }
-    }
-
-    fun resetToAutoDetection() {
-        viewModelScope.launch {
-            repository.updateCustomCssSelector("")
-            _messages.tryEmit("تمت العودة إلى الاكتشاف التلقائي للعداد")
-        }
-    }
-
     fun selectCounter(counterKey: String, onSelected: () -> Unit = {}) {
         val chosenTitle = uiState.value.counters.firstOrNull { it.key == counterKey }?.title
         viewModelScope.launch {
@@ -313,64 +273,10 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun addCustomCounter(
-        name: String,
-        url: String,
-        initialConfig: CounterConfig = CounterConfig(),
-        onCreated: (String) -> Unit = {},
-    ) {
-        viewModelScope.launch {
-            val createdKey = repository.addCustomCounter(
-                name = name,
-                url = url,
-                initialConfig = initialConfig,
-                selectAsActive = true,
-            )
-            _messages.tryEmit("تم حفظ «${name.trim().ifEmpty { "عداد مخصص" }}». المس العداد داخل الصفحة لتحديده")
-            onCreated(createdKey)
-        }
-    }
-
-    fun updateCustomCounterDetails(counterKey: String, name: String, url: String) {
-        viewModelScope.launch {
-            repository.updateCustomCounterDetails(counterKey, name, url)
-            _messages.tryEmit("تم تحديث بيانات «$name»")
-        }
-    }
-
-    fun deleteCustomCounter(counterKey: String) {
-        viewModelScope.launch {
-            val backup = repository.deleteCustomCounterWithBackup(counterKey)
-            app.container.notificationHelper.cancelCounterStatusNotification(counterKey)
-            val remaining = repository.getCountersSnapshot().filter { it.isMonitoringEnabled }
-            val prefs = repository.preferencesFlow.first()
-            if (remaining.isEmpty() && repository.runtimeState.value.isServiceRunning) {
-                repository.setServiceRunning(false)
-                RedMonitorService.cancelWatchdog(app)
-                RedMonitorService.stop(app)
-                app.container.notificationHelper.cancelServiceStatusNotification()
-            } else if (repository.runtimeState.value.isServiceRunning) {
-                RedMonitorService.syncNotificationMode(app, prefs.showPersistentNotification)
-            }
-            if (backup != null) {
-                _undoDeleteEvents.tryEmit(backup)
-            } else {
-                _messages.tryEmit("تم حذف العداد المخصص")
-            }
-        }
-    }
-
-    fun undoDeleteCustomCounter(backup: DeletedCustomCounterBackup) {
-        viewModelScope.launch {
-            repository.restoreCustomCounterBackup(backup)
-            _messages.tryEmit("تمت استعادة «${backup.entity.name}»")
-        }
-    }
-
     fun updateCounterConfig(counterKey: String, config: CounterConfig) {
         viewModelScope.launch {
             repository.setCounterConfig(counterKey, config)
-            _messages.tryEmit("تم حفظ إعدادات العداد المخصص")
+            _messages.tryEmit("تم حفظ إعدادات العداد")
         }
     }
 
@@ -481,24 +387,21 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
                     ?: 0L
             }
             val uniqueSnapshotKeys = HashSet<String>()
-            val uniqueCounterKeys = HashSet<String>()
-            val uniqueVaultNumbers = HashSet<String>()
+            val uniqueVipNumbers = HashSet<String>()
             val uniqueRunIds = HashSet<String>()
             sortedItems.forEach { item ->
                 val p = item.payload
                 p.snapshots.forEach { s ->
                     uniqueSnapshotKeys += "${s.counterKey}|${s.timestampMs}|${s.currentCount}|${s.direction.name}"
                 }
-                p.customCounters.forEach { c -> uniqueCounterKeys += c.counterKey }
-                p.vipVaultEntries?.forEach { v -> uniqueVaultNumbers += v.number }
+                p.vipVaultEntries?.forEach { v -> uniqueVipNumbers += v.number }
                 p.vipArchivedRuns?.forEach { r -> uniqueRunIds += r.id }
             }
             _pendingBatchBackupPreview.value = PendingBatchBackupPreview(
                 items = sortedItems,
                 invalidFileNames = invalidNames,
                 uniqueSnapshotsCount = uniqueSnapshotKeys.size,
-                uniqueCustomCountersCount = uniqueCounterKeys.size,
-                uniqueVipVaultCount = uniqueVaultNumbers.size,
+                uniqueVipVaultCount = uniqueVipNumbers.size,
                 uniqueVipRunsCount = uniqueRunIds.size,
                 hasExistingData = hasExisting,
             )
@@ -536,9 +439,6 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
             }
             if (selection.includeSnapshotsAndStats && summary.snapshotsCount > 0) {
                 add("${CountFormatter.formatCount(summary.snapshotsCount)} سجل قراءة")
-            }
-            if (selection.includeCustomCounters && summary.customCountersCount > 0) {
-                add("${CountFormatter.formatCount(summary.customCountersCount)} عداد مخصص")
             }
             if (selection.includeVipData && summary.vipVaultCount > 0) {
                 add("${CountFormatter.formatCount(summary.vipVaultCount)} رقم VIP")
@@ -694,9 +594,8 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             repository.clearHistoryByCounterKey(counterKey)
             val label = counterLabel ?: when (counterKey) {
-                MonitorTarget.KEY_RED -> "فودافون ريد"
                 MonitorTarget.KEY_FLEX -> "فودافون فليكس"
-                else -> "العداد المخصص"
+                else -> "فودافون ريد"
             }
             _messages.tryEmit("تم مسح سجل $label")
         }
