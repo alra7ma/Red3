@@ -438,21 +438,7 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             val summary = repository.importLocalBackupPayload(preview.payload, selection)
             syncPostBackupImportServices()
-            val parts = buildList {
-                if (selection.includeSettings) {
-                    add("الإعدادات")
-                }
-                if (selection.includeSnapshotsAndStats && summary.snapshotsCount > 0) {
-                    add("${CountFormatter.formatCount(summary.snapshotsCount)} سجل قراءة")
-                }
-                if (selection.includeCustomCounters && summary.customCountersCount > 0) {
-                    add("${CountFormatter.formatCount(summary.customCountersCount)} عداد مخصص")
-                }
-                if (selection.includeVipData && summary.vipVaultCount > 0) {
-                    add("${CountFormatter.formatCount(summary.vipVaultCount)} رقم VIP")
-                }
-            }
-            val detailText = if (parts.isNotEmpty()) " (${parts.joinToString(" • ")})" else ""
+            val detailText = buildBackupImportDetailText(selection, summary)
             _messages.tryEmit("تمت استعادة النسخة الاحتياطية بنجاح$detailText")
         }
     }
@@ -533,25 +519,32 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
                 selection = selection,
             )
             syncPostBackupImportServices()
-            val parts = buildList {
-                if (selection.includeSettings) {
-                    add("الإعدادات")
-                }
-                if (selection.includeSnapshotsAndStats && summary.snapshotsCount > 0) {
-                    add("${CountFormatter.formatCount(summary.snapshotsCount)} سجل قراءة")
-                }
-                if (selection.includeCustomCounters && summary.customCountersCount > 0) {
-                    add("${CountFormatter.formatCount(summary.customCountersCount)} عداد مخصص")
-                }
-                if (selection.includeVipData && summary.vipVaultCount > 0) {
-                    add("${CountFormatter.formatCount(summary.vipVaultCount)} رقم VIP")
-                }
-            }
-            val detailText = if (parts.isNotEmpty()) " (${parts.joinToString(" • ")})" else ""
+            val detailText = buildBackupImportDetailText(selection, summary)
             _messages.tryEmit(
                 "تم استيراد ${CountFormatter.formatCount(batch.items.size)} نسخ احتياطية بنجاح$detailText"
             )
         }
+    }
+
+    private fun buildBackupImportDetailText(
+        selection: BackupImportSelection,
+        summary: BackupSummary,
+    ): String {
+        val parts = buildList {
+            if (selection.includeSettings) {
+                add("الإعدادات")
+            }
+            if (selection.includeSnapshotsAndStats && summary.snapshotsCount > 0) {
+                add("${CountFormatter.formatCount(summary.snapshotsCount)} سجل قراءة")
+            }
+            if (selection.includeCustomCounters && summary.customCountersCount > 0) {
+                add("${CountFormatter.formatCount(summary.customCountersCount)} عداد مخصص")
+            }
+            if (selection.includeVipData && summary.vipVaultCount > 0) {
+                add("${CountFormatter.formatCount(summary.vipVaultCount)} رقم VIP")
+            }
+        }
+        return if (parts.isNotEmpty()) " (${parts.joinToString(" • ")})" else ""
     }
 
     private suspend fun syncPostBackupImportServices() {

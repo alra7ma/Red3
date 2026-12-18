@@ -1,9 +1,6 @@
 package com.example.ui.vip
 
 import com.example.ui.icons.AppIcons
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -44,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.SignalAmber
+import com.example.util.copyPlainTextToClipboard
 import com.example.vip.AnalyzedNumber
 import com.example.vip.MatchedParagraphRecord
 import com.example.vip.VipMetricsCalculator
@@ -60,10 +58,6 @@ fun NumberInspectorBottomSheet(
     onCopied: (String) -> Unit,
 ) {
     val context = LocalContext.current
-    fun copyPlainText(text: String) {
-        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-        clipboard?.setPrimaryClip(ClipData.newPlainText("VIP", text))
-    }
     val palette = VipColors.statusPalette(item.acceptanceStatus)
     val resolvedMetrics = remember(item, metrics) {
         metrics ?: if (item.isAccepted) VipMetricsCalculator.computeMetrics(item) else null
@@ -79,7 +73,7 @@ fun NumberInspectorBottomSheet(
                 .padding(horizontal = 20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            item {
+            item(key = "inspector_header") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -126,7 +120,7 @@ fun NumberInspectorBottomSheet(
                         }
                         FilledTonalButton(
                             onClick = {
-                                copyPlainText(item.number)
+                                context.copyPlainTextToClipboard(item.number)
                                 onCopied("تم نسخ الرقم ${item.number}")
                             },
                         ) {
@@ -144,7 +138,7 @@ fun NumberInspectorBottomSheet(
 
             // #8 Rarity + #47 Phonetic + #15 Prominent Reserve CTA
             if (resolvedMetrics != null) {
-                item {
+                item(key = "inspector_metrics") {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -214,7 +208,7 @@ fun NumberInspectorBottomSheet(
             }
 
             // Visual Anatomy Breakdown (LTR)
-            item {
+            item(key = "inspector_anatomy") {
                 Text(
                     text = "التشريح البصري للتكوين",
                     style = MaterialTheme.typography.titleSmall,
@@ -229,7 +223,7 @@ fun NumberInspectorBottomSheet(
             }
 
             // Digit Ruler 0..10 (LTR) + Mirror Lens Highlight (#46)
-            item {
+            item(key = "inspector_ruler") {
                 Text(
                     text = if (mirroredIndices.isNotEmpty()) {
                         "مسطرة الخانات + عدسة التناظر (${resolvedMetrics?.mirrorSummary.orEmpty()})"
@@ -314,7 +308,7 @@ fun NumberInspectorBottomSheet(
             }
 
             // Primary & Secondary rules
-            item {
+            item(key = "inspector_rules") {
                 Surface(
                     shape = MaterialTheme.shapes.medium,
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
@@ -349,7 +343,7 @@ fun NumberInspectorBottomSheet(
             }
 
             // Reference Partitions
-            item {
+            item(key = "inspector_partitions") {
                 Text(
                     text = "التقسيمات المرجعية (P₃ / P₄ / P₅)",
                     style = MaterialTheme.typography.titleSmall,
@@ -391,7 +385,7 @@ fun NumberInspectorBottomSheet(
             }
 
             // Matched Patterns
-            item {
+            item(key = "inspector_patterns") {
                 Text(
                     text = "الأنماط الهيكلية المتطابقة",
                     style = MaterialTheme.typography.titleSmall,
@@ -429,7 +423,7 @@ fun NumberInspectorBottomSheet(
                 }
             }
 
-            item { Spacer(modifier = Modifier.height(24.dp)) }
+            item(key = "inspector_bottom_spacer") { Spacer(modifier = Modifier.height(24.dp)) }
         }
     }
 }
@@ -448,7 +442,7 @@ fun SourceAuditBottomSheet(
                 .padding(horizontal = 20.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            item {
+            item(key = "audit_header") {
                 Text(
                     text = "تدقيق المصدر (${records.size} / $totalParagraphsScanned)",
                     style = MaterialTheme.typography.titleMedium,
@@ -457,7 +451,7 @@ fun SourceAuditBottomSheet(
             }
 
             if (records.isEmpty()) {
-                item {
+                item(key = "audit_empty") {
                     Text(
                         text = "لا توجد سجلات بعد.",
                         style = MaterialTheme.typography.bodyMedium,
@@ -513,7 +507,7 @@ fun SourceAuditBottomSheet(
                 }
             }
 
-            item { Spacer(modifier = Modifier.height(24.dp)) }
+            item(key = "audit_bottom_spacer") { Spacer(modifier = Modifier.height(24.dp)) }
         }
     }
 }

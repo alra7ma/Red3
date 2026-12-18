@@ -125,6 +125,34 @@ fun ExtractTabScreen(
         )
     }
 
+    val cockpitBorderBrush = remember {
+        Brush.linearGradient(
+            colors = listOf(
+                VipColors.GeminiSapphire.copy(alpha = 0.65f),
+                VipColors.GeminiViolet.copy(alpha = 0.55f),
+            )
+        )
+    }
+    val cockpitBgBrush = remember {
+        Brush.linearGradient(
+            colors = listOf(
+                VipColors.GeminiSapphire.copy(alpha = 0.18f),
+                VipColors.GeminiViolet.copy(alpha = 0.14f),
+                Color(0xF00A0D16),
+            )
+        )
+    }
+    val cockpitBadgeBrush = remember {
+        Brush.linearGradient(
+            colors = listOf(VipColors.GeminiSapphire, VipColors.GeminiViolet)
+        )
+    }
+    val stopActionBrush = remember {
+        Brush.linearGradient(
+            colors = listOf(Color(0xFFD32F2F), Color(0xFFB71C1C))
+        )
+    }
+
     Box(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter,
@@ -136,34 +164,17 @@ fun ExtractTabScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            // Unified Gemini Extraction Cockpit
-            item {
+            item(key = "extract_cockpit") {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = MaterialTheme.shapes.extraLarge,
                     colors = CardDefaults.cardColors(containerColor = GeminiCosmicDark),
-                    border = BorderStroke(
-                        1.dp,
-                        Brush.linearGradient(
-                            colors = listOf(
-                                VipColors.GeminiSapphire.copy(alpha = 0.65f),
-                                VipColors.GeminiViolet.copy(alpha = 0.55f),
-                            )
-                        ),
-                    ),
+                    border = BorderStroke(1.dp, cockpitBorderBrush),
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(
-                                Brush.linearGradient(
-                                    colors = listOf(
-                                        VipColors.GeminiSapphire.copy(alpha = 0.18f),
-                                        VipColors.GeminiViolet.copy(alpha = 0.14f),
-                                        Color(0xF00A0D16),
-                                    )
-                                )
-                            )
+                            .background(cockpitBgBrush)
                             .padding(18.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
@@ -180,11 +191,7 @@ fun ExtractTabScreen(
                                     modifier = Modifier
                                         .size(36.dp)
                                         .clip(CircleShape)
-                                        .background(
-                                            Brush.linearGradient(
-                                                colors = listOf(VipColors.GeminiSapphire, VipColors.GeminiViolet)
-                                            )
-                                        ),
+                                        .background(cockpitBadgeBrush),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Icon(
@@ -347,15 +354,7 @@ fun ExtractTabScreen(
                                 .height(52.dp)
                                 .clip(MaterialTheme.shapes.medium)
                                 .background(
-                                    if (uiState.progress.isRunning) {
-                                        Brush.linearGradient(
-                                            colors = listOf(Color(0xFFD32F2F), Color(0xFFB71C1C))
-                                        )
-                                    } else {
-                                        Brush.linearGradient(
-                                            colors = listOf(VipColors.GeminiSapphire, VipColors.GeminiViolet)
-                                        )
-                                    }
+                                    if (uiState.progress.isRunning) stopActionBrush else cockpitBadgeBrush
                                 )
                                 .testTag("vip_start_batch_scroll_button"),
                             shape = MaterialTheme.shapes.medium,
@@ -384,9 +383,8 @@ fun ExtractTabScreen(
                 }
             }
 
-            // Error Card
             uiState.progress.errorText?.let { err ->
-                item {
+                item(key = "extract_error") {
                     Surface(
                         shape = MaterialTheme.shapes.medium,
                         color = MaterialTheme.colorScheme.errorContainer,
@@ -406,7 +404,7 @@ fun ExtractTabScreen(
             uiState.progress.completionNotice?.let { notice ->
                 val result = uiState.analysisResult
                 if (!uiState.progress.isRunning && result != null) {
-                    item {
+                    item(key = "extract_completion") {
                         Surface(
                             shape = MaterialTheme.shapes.medium,
                             color = VipColors.statusPalette(AcceptanceStatus.ACCEPTED_REFERENCE_ONLY).container,
@@ -445,9 +443,8 @@ fun ExtractTabScreen(
                 }
             }
 
-            // #29: Extraction Run Archive
             if (uiState.archivedRuns.isNotEmpty()) {
-                item {
+                item(key = "extract_archive_header") {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,

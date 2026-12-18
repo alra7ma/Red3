@@ -124,8 +124,6 @@ object ReferenceRepository {
         addAll(sextupleUnits)
     }
 
-    val unitByCode: Map<String, ReferenceUnit> = allUnits.associateBy { it.code }
-
     // Sorted longest-first for deterministic fast prefix scanning during DFS
     val unitsByFirstChar: Map<Char, List<ReferenceUnit>> = allUnits
         .groupBy { it.code.first() }

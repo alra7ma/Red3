@@ -12,10 +12,6 @@ data class VipStatusPalette(
 )
 
 object VipColors {
-    val CrimsonPrimary = Color(0xFFB71C1C)
-    val CrimsonDeep = Color(0xFF7F0000)
-    val AmberGold = Color(0xFF8C5D00)
-
     val EmeraldLight = Color(0xFF1B7A4B)
     val EmeraldContainerLight = Color(0xFFD5F5E3)
     val EmeraldDark = Color(0xFF6FE3A4)
@@ -33,8 +29,6 @@ object VipColors {
 
     val GeminiSapphire = Color(0xFF1A73E8)
     val GeminiViolet = Color(0xFF7C4DFF)
-    val GeminiSurfaceLight = Color(0xFFF1F5FF)
-    val GeminiSurfaceDark = Color(0xFF181E30)
 
     @Composable
     fun statusPalette(status: AcceptanceStatus, darkTheme: Boolean = LocalIsDarkTheme.current): VipStatusPalette {

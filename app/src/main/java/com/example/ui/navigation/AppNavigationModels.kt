@@ -17,7 +17,7 @@ enum class AppTab(
     DASHBOARD(
         titleRes = R.string.nav_dashboard,
         selectedIcon = AppIcons.Filled.Radar,
-        unselectedIcon = AppIcons.Outlined.Radar,
+        unselectedIcon = AppIcons.Filled.Radar,
         testTag = "nav_tab_dashboard",
     ),
     LIVE_PAGE(

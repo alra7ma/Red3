@@ -1,9 +1,6 @@
 package com.example.ui.vip
 
 import com.example.ui.icons.AppIcons
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -57,6 +53,7 @@ import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.SignalAmber
 import com.example.ui.theme.SignalEmerald
 import com.example.util.TimeFormatter
+import com.example.util.copyPlainTextToClipboard
 import com.example.vip.AnalyzedNumber
 import com.example.vip.VipAnalysisResult
 import com.example.vip.VipNumberMetrics
@@ -73,10 +70,6 @@ fun VaultTabScreen(
     onCopied: (String) -> Unit,
 ) {
     val context = LocalContext.current
-    fun copyPlainText(text: String) {
-        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-        clipboard?.setPrimaryClip(ClipData.newPlainText("VIP", text))
-    }
     var searchQuery by remember { mutableStateOf("") }
     var availableOnly by remember { mutableStateOf(false) }
     var editingNoteEntry by remember { mutableStateOf<VipVaultEntry?>(null) }
@@ -189,7 +182,7 @@ fun VaultTabScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item {
+            item(key = "vault_header_card") {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = MaterialTheme.shapes.large,
@@ -235,7 +228,7 @@ fun VaultTabScreen(
             }
 
             if (vaultEntries.isNotEmpty()) {
-                item {
+                item(key = "vault_search_row") {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -271,7 +264,7 @@ fun VaultTabScreen(
             }
 
             if (filteredEntries.isEmpty()) {
-                item {
+                item(key = "vault_empty_card") {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         shape = MaterialTheme.shapes.large,
@@ -420,7 +413,7 @@ fun VaultTabScreen(
                                 }
                                 IconButton(
                                     onClick = {
-                                        copyPlainText(entry.number)
+                                        context.copyPlainTextToClipboard(entry.number)
                                         onCopied("تم نسخ ${entry.number}")
                                     },
                                     modifier = Modifier.testTag("vault_copy_btn_${entry.number}"),
@@ -448,7 +441,7 @@ fun VaultTabScreen(
                 }
             }
 
-            item { Spacer(modifier = Modifier.height(16.dp)) }
+            item(key = "vault_bottom_spacer") { Spacer(modifier = Modifier.height(16.dp)) }
         }
     }
 }

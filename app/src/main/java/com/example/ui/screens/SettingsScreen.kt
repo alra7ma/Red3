@@ -137,7 +137,7 @@ fun SettingsScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item {
+        item(key = "settings_monitoring") {
             SettingsAccordionCard(
                 title = stringResource(R.string.settings_section_monitoring_title),
                 subtitle = stringResource(R.string.settings_section_monitoring_sub),
@@ -169,7 +169,7 @@ fun SettingsScreen(
             }
         }
 
-        item {
+        item(key = "settings_alerts") {
             val alertsBadge = if (prefs.quietHoursEnabled) "كتم النوم" else null
             SettingsAccordionCard(
                 title = stringResource(R.string.settings_section_alerts_title),
@@ -198,7 +198,7 @@ fun SettingsScreen(
             }
         }
 
-        item {
+        item(key = "settings_floating") {
             val floatingActive = prefs.floatingOverlayEnabled && hasOverlayPermission
             SettingsAccordionCard(
                 title = stringResource(R.string.settings_section_floating_title),
@@ -220,7 +220,7 @@ fun SettingsScreen(
             }
         }
 
-        item {
+        item(key = "settings_system") {
             SettingsAccordionCard(
                 title = stringResource(R.string.settings_section_system_title),
                 subtitle = stringResource(R.string.settings_section_system_sub),
@@ -238,7 +238,7 @@ fun SettingsScreen(
             }
         }
 
-        item {
+        item(key = "settings_battery_backup") {
             SettingsAccordionCard(
                 title = stringResource(R.string.settings_section_battery_backup_title),
                 subtitle = stringResource(R.string.settings_section_battery_backup_sub),

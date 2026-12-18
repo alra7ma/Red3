@@ -88,8 +88,12 @@ fun HistoryScreen(
     var showConfirmClear by remember { mutableStateOf(false) }
     var pendingDeleteSnapshot by remember { mutableStateOf<MonitorSnapshotEntity?>(null) }
 
-    LaunchedEffect(activeCounterKey, counters) {
-        if (counters.none { it.key == selectedCounterKey } || selectedCounterKey != activeCounterKey) {
+    LaunchedEffect(activeCounterKey) {
+        selectedCounterKey = activeCounterKey
+    }
+
+    LaunchedEffect(counters) {
+        if (counters.isNotEmpty() && counters.none { it.key == selectedCounterKey }) {
             selectedCounterKey = activeCounterKey
         }
     }

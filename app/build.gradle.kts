@@ -73,8 +73,12 @@ android {
       excludes += setOf(
         "/META-INF/{AL2.0,LGPL2.1}",
         "META-INF/*.version",
+        "META-INF/**/*.version",
         "META-INF/LICENSE*",
+        "META-INF/**/LICENSE*",
         "META-INF/NOTICE*",
+        "META-INF/**/NOTICE*",
+        "kotlin-tooling-metadata.json",
         "DebugProbesKt.bin",
       )
     }
@@ -136,7 +140,7 @@ dependencies {
   // implementation(libs.firebase.appcheck.recaptcha)
   // implementation(libs.firebase.appcheck.debug)
   implementation(libs.kotlinx.coroutines.android)
-  implementation(libs.kotlinx.coroutines.core)
+  // implementation(libs.kotlinx.coroutines.core)
   // implementation(libs.logging.interceptor)
   // implementation(libs.moshi.kotlin)
   // implementation(libs.okhttp)

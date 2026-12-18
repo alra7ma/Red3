@@ -1,9 +1,6 @@
 package com.example.ui.vip
 
 import com.example.ui.icons.AppIcons
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
@@ -59,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.SignalAmber
 import com.example.ui.theme.SignalEmerald
+import com.example.util.copyPlainTextToClipboard
 import com.example.vip.VipAnalysisResult
 import com.example.vip.VipMetricsCalculator
 
@@ -114,10 +112,6 @@ fun StatsTabScreen(
     }
 
     val context = LocalContext.current
-    fun copyPlainText(text: String) {
-        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-        clipboard?.setPrimaryClip(ClipData.newPlainText("VIP", text))
-    }
     var subTab by remember { mutableStateOf(StatsSubTab.TABLE_20) }
     var familyStepFilter by remember { mutableStateOf(FamilyStepFilter.ALL) }
 
@@ -146,8 +140,7 @@ fun StatsTabScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // Compact KPI Strip + Actions
-            item {
+            item(key = "stats_kpi_card") {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = MaterialTheme.shapes.large,
@@ -204,7 +197,7 @@ fun StatsTabScreen(
                             }
                             FilledTonalButton(
                                 onClick = {
-                                    copyPlainText(statsSummaryText)
+                                    context.copyPlainTextToClipboard(statsSummaryText)
                                     onCopiedReport("تم نسخ ملخص الإحصاءات")
                                 },
                                 modifier = Modifier
@@ -250,8 +243,7 @@ fun StatsTabScreen(
                 }
             }
 
-            // 2 Sub-tabs only: Table 20 & Group 4
-            item {
+            item(key = "stats_subtab_selector") {
                 SingleChoiceSegmentedButtonRow(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -361,11 +353,11 @@ fun StatsTabScreen(
                 }
 
                 StatsSubTab.GROUP_4 -> {
-                    item {
+                    item(key = "stats_family_filter_row") {
                         LazyRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            items(FamilyStepFilter.entries) { filter ->
+                            items(FamilyStepFilter.entries, key = { it.name }) { filter ->
                                 FilterChip(
                                     selected = familyStepFilter == filter,
                                     onClick = { familyStepFilter = filter },
@@ -377,7 +369,7 @@ fun StatsTabScreen(
                     }
 
                     if (familyStepFilter == FamilyStepFilter.ALL || familyStepFilter == FamilyStepFilter.STEP_1) {
-                        item {
+                        item(key = "g4_chains_header") {
                             Text(
                                 text = "سلاسل +١ (${analysisResult.consecutiveChains.size})",
                                 style = MaterialTheme.typography.titleSmall,
@@ -385,7 +377,7 @@ fun StatsTabScreen(
                             )
                         }
                         if (analysisResult.consecutiveChains.isEmpty()) {
-                            item {
+                            item(key = "g4_chains_empty") {
                                 Text(
                                     text = "لا توجد سلاسل +١ بطول ٣ فأكثر.",
                                     style = MaterialTheme.typography.bodySmall,
@@ -393,19 +385,22 @@ fun StatsTabScreen(
                                 )
                             }
                         } else {
-                            items(analysisResult.consecutiveChains) { chain ->
+                            items(
+                                items = analysisResult.consecutiveChains,
+                                key = { "chain_${it.numbers.firstOrNull().orEmpty()}_${it.length}" },
+                            ) { chain ->
                                 Group4Card(
                                     title = "سلسلة +١ (طول ${chain.length})",
                                     numbers = chain.numbers,
                                     onCopy = { num ->
-                                        copyPlainText(num)
+                                        context.copyPlainTextToClipboard(num)
                                         onCopiedReport("تم نسخ $num")
                                     },
                                 )
                             }
                         }
 
-                        item {
+                        item(key = "g4_pairs_header") {
                             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
@@ -415,7 +410,7 @@ fun StatsTabScreen(
                             )
                         }
                         if (analysisResult.consecutivePairs.isEmpty()) {
-                            item {
+                            item(key = "g4_pairs_empty") {
                                 Text(
                                     text = "لا توجد أزواج +١.",
                                     style = MaterialTheme.typography.bodySmall,
@@ -423,12 +418,15 @@ fun StatsTabScreen(
                                 )
                             }
                         } else {
-                            items(analysisResult.consecutivePairs) { pair ->
+                            items(
+                                items = analysisResult.consecutivePairs,
+                                key = { "pair_${it.first}_${it.second}" },
+                            ) { pair ->
                                 Group4Card(
                                     title = "زوج +١",
                                     numbers = listOf(pair.first, pair.second),
                                     onCopy = { num ->
-                                        copyPlainText(num)
+                                        context.copyPlainTextToClipboard(num)
                                         onCopiedReport("تم نسخ $num")
                                     },
                                 )
@@ -437,7 +435,7 @@ fun StatsTabScreen(
                     }
 
                     if (familyStepFilter == FamilyStepFilter.ALL || familyStepFilter == FamilyStepFilter.STEP_10) {
-                        item {
+                        item(key = "g4_step10_header") {
                             if (familyStepFilter == FamilyStepFilter.ALL) {
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
                                 Spacer(modifier = Modifier.height(4.dp))
@@ -449,7 +447,7 @@ fun StatsTabScreen(
                             )
                         }
                         if (analysisResult.step10Sequences.isEmpty()) {
-                            item {
+                            item(key = "g4_step10_empty") {
                                 Text(
                                     text = "لا توجد متواليات +١٠.",
                                     style = MaterialTheme.typography.bodySmall,
@@ -457,12 +455,15 @@ fun StatsTabScreen(
                                 )
                             }
                         } else {
-                            items(analysisResult.step10Sequences) { seq ->
+                            items(
+                                items = analysisResult.step10Sequences,
+                                key = { "s10_${it.numbers.firstOrNull().orEmpty()}_${it.length}" },
+                            ) { seq ->
                                 Group4Card(
                                     title = "قفز +١٠ (طول ${seq.length})",
                                     numbers = seq.numbers,
                                     onCopy = { num ->
-                                        copyPlainText(num)
+                                        context.copyPlainTextToClipboard(num)
                                         onCopiedReport("تم نسخ $num")
                                     },
                                 )
@@ -471,7 +472,7 @@ fun StatsTabScreen(
                     }
 
                     if (familyStepFilter == FamilyStepFilter.ALL || familyStepFilter == FamilyStepFilter.STEP_100) {
-                        item {
+                        item(key = "g4_step100_header") {
                             if (familyStepFilter == FamilyStepFilter.ALL) {
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
                                 Spacer(modifier = Modifier.height(4.dp))
@@ -483,7 +484,7 @@ fun StatsTabScreen(
                             )
                         }
                         if (step100Seqs.isEmpty()) {
-                            item {
+                            item(key = "g4_step100_empty") {
                                 Text(
                                     text = "لا توجد متواليات +١٠٠.",
                                     style = MaterialTheme.typography.bodySmall,
@@ -491,12 +492,15 @@ fun StatsTabScreen(
                                 )
                             }
                         } else {
-                            items(step100Seqs) { seq ->
+                            items(
+                                items = step100Seqs,
+                                key = { "s100_${it.numbers.firstOrNull().orEmpty()}_${it.length}" },
+                            ) { seq ->
                                 Group4Card(
                                     title = "عائلة +١٠٠ (${seq.length} أرقام)",
                                     numbers = seq.numbers,
                                     onCopy = { num ->
-                                        copyPlainText(num)
+                                        context.copyPlainTextToClipboard(num)
                                         onCopiedReport("تم نسخ $num")
                                     },
                                 )
@@ -505,7 +509,7 @@ fun StatsTabScreen(
                     }
 
                     if (familyStepFilter == FamilyStepFilter.ALL || familyStepFilter == FamilyStepFilter.STEP_1000) {
-                        item {
+                        item(key = "g4_step1000_header") {
                             if (familyStepFilter == FamilyStepFilter.ALL) {
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
                                 Spacer(modifier = Modifier.height(4.dp))
@@ -517,7 +521,7 @@ fun StatsTabScreen(
                             )
                         }
                         if (step1000Seqs.isEmpty()) {
-                            item {
+                            item(key = "g4_step1000_empty") {
                                 Text(
                                     text = "لا توجد متواليات +١٠٠٠.",
                                     style = MaterialTheme.typography.bodySmall,
@@ -525,12 +529,15 @@ fun StatsTabScreen(
                                 )
                             }
                         } else {
-                            items(step1000Seqs) { seq ->
+                            items(
+                                items = step1000Seqs,
+                                key = { "s1000_${it.numbers.firstOrNull().orEmpty()}_${it.length}" },
+                            ) { seq ->
                                 Group4Card(
                                     title = "عائلة +١٠٠٠ (${seq.length} أرقام)",
                                     numbers = seq.numbers,
                                     onCopy = { num ->
-                                        copyPlainText(num)
+                                        context.copyPlainTextToClipboard(num)
                                         onCopiedReport("تم نسخ $num")
                                     },
                                 )
@@ -540,7 +547,7 @@ fun StatsTabScreen(
                 }
             }
 
-            item { Spacer(modifier = Modifier.height(16.dp)) }
+            item(key = "stats_bottom_spacer") { Spacer(modifier = Modifier.height(16.dp)) }
         }
     }
 }

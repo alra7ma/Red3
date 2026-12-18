@@ -268,18 +268,19 @@ fun OnboardingDialog(
             ),
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
+                val headerGradient = remember(animatedAccent) {
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            animatedAccent.copy(alpha = 0.14f),
+                            animatedAccent.copy(alpha = 0.03f),
+                        ),
+                    )
+                }
                 // Top atmospheric header band
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(
-                            brush = Brush.verticalGradient(
-                                colors = listOf(
-                                    animatedAccent.copy(alpha = 0.14f),
-                                    animatedAccent.copy(alpha = 0.03f),
-                                ),
-                            ),
-                        )
+                        .background(brush = headerGradient)
                         .padding(horizontal = 20.dp, vertical = 14.dp),
                 ) {
                     Row(
@@ -384,18 +385,19 @@ fun OnboardingDialog(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                             ) {
+                                val stepGlowBrush = remember(activeStep.accent) {
+                                    Brush.radialGradient(
+                                        colors = listOf(
+                                            activeStep.accent.copy(alpha = 0.24f),
+                                            activeStep.accent.copy(alpha = 0.08f),
+                                        ),
+                                    )
+                                }
                                 Box(
                                     modifier = Modifier
                                         .size(64.dp)
                                         .clip(CircleShape)
-                                        .background(
-                                            Brush.radialGradient(
-                                                colors = listOf(
-                                                    activeStep.accent.copy(alpha = 0.24f),
-                                                    activeStep.accent.copy(alpha = 0.08f),
-                                                ),
-                                            ),
-                                        ),
+                                        .background(stepGlowBrush),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Icon(
