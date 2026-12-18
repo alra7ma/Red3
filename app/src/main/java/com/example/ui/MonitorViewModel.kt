@@ -4,7 +4,6 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.RedCounterApp
-import com.example.data.ActiveCounterSnapshotMetrics
 import com.example.data.CheckOutcome
 import com.example.data.DeletedCustomCounterBackup
 import com.example.data.MonitorRepository
@@ -17,28 +16,21 @@ import com.example.model.CounterConfig
 import com.example.model.CounterProfile
 import com.example.model.LiveMonitorRuntimeState
 import com.example.model.MonitorPreferences
-import com.example.model.MonitorPreset
 import com.example.model.MonitorTarget
 import com.example.service.FloatingCounterOverlayService
 import com.example.service.RedMonitorService
 import com.example.util.BackupImportSelection
 import com.example.util.BackupSummary
 import com.example.util.CountFormatter
-import com.example.util.DropCadenceAnalyzer
-import com.example.util.DropCadenceReport
 import com.example.util.LocalBackupPayload
 import com.example.util.QuietHoursHelper
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -71,7 +63,6 @@ data class MonitorUiState(
     val history: List<MonitorSnapshotEntity> = emptyList(),
     val allHistory: List<MonitorSnapshotEntity> = emptyList(),
     val chartPoints: List<MonitorSnapshotEntity> = emptyList(),
-    val cadenceReport: DropCadenceReport? = null,
     val decreasedSinceLastSuddenIncrease: Long? = null,
     val unchangedCount: Int = 0,
     val errorCount: Int = 0,
@@ -114,25 +105,13 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
         val pendingBatchBackupPreview: PendingBatchBackupPreview?,
     )
 
-    private val cadenceReportFlow = repository.snapshotsFlow
-        .distinctUntilChanged()
-        .map { history -> DropCadenceAnalyzer.analyze(history) }
-        .flowOn(Dispatchers.Default)
-
-    private val cadenceAndMetricsFlow = combine(
-        cadenceReportFlow,
-        repository.activeCounterMetricsFlow,
-    ) { cadence, metrics ->
-        cadence to metrics
-    }
-
     val uiState: StateFlow<MonitorUiState> = combine(
         baseFlow,
         repository.snapshotsFlow,
         repository.allSnapshotsFlow,
         repository.chartSeriesFlow,
-        cadenceAndMetricsFlow,
-    ) { base, history, allHistory, chart, (cadence, metrics) ->
+        repository.activeCounterMetricsFlow,
+    ) { base, history, allHistory, chart, metrics ->
         MonitorUiState(
             prefs = base.prefs,
             runtime = base.runtime,
@@ -140,7 +119,6 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
             history = history,
             allHistory = allHistory,
             chartPoints = chart,
-            cadenceReport = cadence,
             decreasedSinceLastSuddenIncrease = metrics.decreasedSinceLastSuddenIncrease,
             unchangedCount = metrics.unchangedCount,
             errorCount = metrics.errorCount,
@@ -332,18 +310,6 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
                 _messages.tryEmit("العداد النشط: $chosenTitle")
             }
             onSelected()
-        }
-    }
-
-    fun setMonitorPreset(preset: MonitorPreset) {
-        viewModelScope.launch {
-            repository.setMonitorPreset(preset)
-            val msg = when (preset) {
-                MonitorPreset.VODAFONE_RED -> "تم اختيار: مراقبة أرقام فودافون ريد"
-                MonitorPreset.VODAFONE_FLEX -> "تم اختيار: مراقبة أرقام فودافون فليكس"
-                MonitorPreset.CUSTOM -> "تم اختيار: مراقبة عداد آخر"
-            }
-            _messages.tryEmit(msg)
         }
     }
 
@@ -729,10 +695,6 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
             repository.triggerTestIncreaseAlert()
             _messages.tryEmit("تم إرسال إشعار تجريبي للزيادة المفاجئة")
         }
-    }
-
-    fun clearHistory(preset: MonitorPreset) {
-        clearHistoryByCounterKey(preset.name)
     }
 
     fun clearHistoryByCounterKey(counterKey: String, counterLabel: String? = null) {

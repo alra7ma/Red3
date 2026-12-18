@@ -1,7 +1,9 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -14,11 +16,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -33,9 +37,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.MonitorRepository
@@ -44,17 +52,20 @@ import com.example.model.ChangeDirection
 import com.example.model.CounterProfile
 import com.example.model.MonitorPreset
 import com.example.model.MonitorTarget
+import com.example.ui.components.CenteredChartChip
 import com.example.ui.components.SnapshotCleanupCard
 import com.example.ui.components.SnapshotRowCard
 import com.example.ui.icons.AppIcons
+import com.example.ui.screens.settings.iconVector
+import com.example.ui.theme.SignalEmerald
 import com.example.util.CountFormatter
 import com.example.util.TimeFormatter
 
-private enum class HistoryFilter {
-    ALL,
-    INCREASE,
-    DECREASE,
-    ERROR,
+private enum class HistoryFilter(val labelRes: Int, val testTag: String, val weight: Float) {
+    ALL(R.string.filter_all, "filter_all_chip", 0.72f),
+    INCREASE(R.string.filter_increase, "filter_increase_chip", 1.0f),
+    DECREASE(R.string.filter_decrease, "filter_decrease_chip", 1.0f),
+    ERROR(R.string.filter_error, "filter_error_chip", 0.96f),
 }
 
 @Composable
@@ -196,7 +207,7 @@ fun HistoryScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 8.dp, bottom = 6.dp),
+                    .padding(top = 8.dp, bottom = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 LazyRow(
@@ -205,49 +216,64 @@ fun HistoryScreen(
                 ) {
                     items(counters, key = { it.key }) { counter ->
                         val count = snapshotCountByCounter[counter.key] ?: 0
+                        val selected = selectedCounterKey == counter.key
+                        val chipAccent = Color(counter.effectiveAccentColorArgb)
                         FilterChip(
-                            selected = selectedCounterKey == counter.key,
+                            selected = selected,
                             onClick = { selectedCounterKey = counter.key },
-                            label = { Text("${counter.shortTitle} (${CountFormatter.formatCount(count)})") },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = counter.effectiveCategory.iconVector(),
+                                    contentDescription = null,
+                                    tint = if (selected) chipAccent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            },
+                            label = {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                ) {
+                                    if (counter.isMonitoringEnabled) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(7.dp)
+                                                .clip(CircleShape)
+                                                .background(SignalEmerald),
+                                        )
+                                    }
+                                    Text(
+                                        text = "${counter.shortTitle} (${CountFormatter.formatCount(count)})",
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = chipAccent.copy(alpha = 0.16f),
+                                selectedLabelColor = chipAccent,
+                            ),
                             modifier = Modifier.testTag("history_counter_${counter.key}"),
                         )
                     }
                 }
 
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    item {
-                        FilterChip(
-                            selected = selectedFilter == HistoryFilter.ALL,
-                            onClick = { selectedFilter = HistoryFilter.ALL },
-                            label = { Text(stringResource(R.string.filter_all)) },
-                            modifier = Modifier.testTag("filter_all_chip"),
-                        )
-                    }
-                    item {
-                        FilterChip(
-                            selected = selectedFilter == HistoryFilter.INCREASE,
-                            onClick = { selectedFilter = HistoryFilter.INCREASE },
-                            label = { Text(stringResource(R.string.filter_increase)) },
-                            modifier = Modifier.testTag("filter_increase_chip"),
-                        )
-                    }
-                    item {
-                        FilterChip(
-                            selected = selectedFilter == HistoryFilter.DECREASE,
-                            onClick = { selectedFilter = HistoryFilter.DECREASE },
-                            label = { Text(stringResource(R.string.filter_decrease)) },
-                            modifier = Modifier.testTag("filter_decrease_chip"),
-                        )
-                    }
-                    item {
-                        FilterChip(
-                            selected = selectedFilter == HistoryFilter.ERROR,
-                            onClick = { selectedFilter = HistoryFilter.ERROR },
-                            label = { Text(stringResource(R.string.filter_error)) },
-                            modifier = Modifier.testTag("filter_error_chip"),
+                    HistoryFilter.entries.forEach { filter ->
+                        CenteredChartChip(
+                            selected = selectedFilter == filter,
+                            onClick = { selectedFilter = filter },
+                            label = stringResource(filter.labelRes),
+                            modifier = Modifier
+                                .weight(filter.weight)
+                                .testTag(filter.testTag),
                         )
                     }
                 }
@@ -322,13 +348,21 @@ fun HistoryScreen(
                                 .padding(32.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            Icon(
-                                imageVector = AppIcons.Filled.History,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(44.dp),
-                            )
-                            Spacer(modifier = Modifier.height(12.dp))
+                            Box(
+                                modifier = Modifier
+                                    .size(64.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = AppIcons.Filled.History,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(34.dp),
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(14.dp))
                             Text(
                                 text = if (counterSnapshots.isEmpty()) {
                                     stringResource(R.string.empty_history_title)
@@ -337,12 +371,14 @@ fun HistoryScreen(
                                 },
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center,
                             )
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
                                 text = stringResource(R.string.empty_history_tip),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
                             )
                         }
                     }

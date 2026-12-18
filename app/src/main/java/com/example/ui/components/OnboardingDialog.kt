@@ -33,7 +33,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -73,7 +72,6 @@ import com.example.R
 import com.example.ui.theme.GeminiSapphire
 import com.example.ui.theme.GeminiViolet
 import com.example.ui.theme.SignalAmber
-import com.example.ui.theme.SignalEmerald
 
 private data class OnboardingFeaturePoint(
     @StringRes val titleRes: Int,

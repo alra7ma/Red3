@@ -10,7 +10,6 @@
     <string name="nav_settings">الإعدادات</string>
 
     <!-- Dashboard -->
-    <string name="status_monitoring_active">يعمل الآن</string>
     <string name="status_monitoring_idle">متوقف</string>
     <string name="status_scanning_now">جاري الفحص…</string>
     <string name="status_paused_no_internet">متوقف لعدم وجود إنترنت</string>
@@ -19,22 +18,14 @@
     <string name="btn_start_monitoring">بدء المراقبة</string>
     <string name="btn_stop_monitoring">إيقاف المراقبة</string>
     <string name="btn_check_now">فحص فوري</string>
-    <string name="hero_rate_label">السرعة</string>
     <string name="hero_next_check_chip">بعد %1$sث</string>
-    <string name="hero_floating_active_chip">عائم: نشط</string>
-    <string name="hero_floating_chip">عداد عائم</string>
     <string name="hero_quiet_active_chip">كتم النوم</string>
     <string name="dashboard_add_counter">إضافة</string>
 
     <!-- Stats -->
-    <string name="stat_checks">الفحوصات</string>
     <string name="stat_decreased_since_sudden">النقص منذ آخر ضخ مفاجئ</string>
-    <string name="stat_max_reading">الأعلى</string>
-    <string name="stat_min_reading">الأدنى</string>
     <string name="stat_last_check">آخر فحص</string>
     <string name="trend_chart_title">مخطط العداد</string>
-    <string name="recent_changes_title">أحدث التغيرات</string>
-    <string name="view_all_history">عرض الكل</string>
     <string name="empty_history_title">لا توجد تغيرات بعد</string>
     <string name="empty_history_tip">تُحفظ هنا كل زيادة أو تناقص تلقائياً</string>
 
@@ -43,7 +34,6 @@
     <string name="chart_style_line">خط</string>
     <string name="chart_hide_dots">بدون نقاط</string>
     <string name="chart_sudden_increase">ضخ مفاجئ</string>
-    <string name="chart_window_custom">مخصص</string>
     <string name="chart_custom_title">تخصيص عرض المخطط</string>
     <string name="chart_custom_subtitle">اختر نطاق العرض حسب عدد الأيام أو الساعات أو عدد القراءات.</string>
     <string name="chart_custom_unit_days">الأيام</string>
@@ -63,24 +53,15 @@
     <string name="chart_shrink_short">تصغير</string>
     <string name="chart_hint_default">اسحب للمعاينة • اضغط مرتين أو باعد إصبعين للتكبير</string>
     <string name="chart_hint_zoomed">اسحب يميناً أو يساراً للتمرير • اضغط على نقطة للمعاينة</string>
-    <string name="chart_prev_point">القراءة السابقة</string>
-    <string name="chart_next_point">القراءة التالية</string>
 
     <!-- Live Page & Picker -->
-    <string name="btn_auto_detect">اكتشاف تلقائي</string>
     <string name="btn_pick_element">تحديد يدوي</string>
     <string name="btn_cancel_pick">إلغاء التحديد</string>
     <string name="btn_reset_selector">الوضع التلقائي</string>
     <string name="picker_instruction">المس العداد على الصفحة لقفل المراقبة عليه</string>
-    <string name="mode_auto_label">اكتشاف تلقائي</string>
-    <string name="mode_locked_label">محدد يدوياً</string>
-    <string name="btn_fullscreen_page">ملء الشاشة</string>
-    <string name="btn_exit_fullscreen_page">إنهاء ملء الشاشة</string>
     <string name="btn_reload_page">إعادة التحميل</string>
-    <string name="btn_back_to_app">الرجوع للتطبيق</string>
 
     <!-- History -->
-    <string name="history_title">سجل التغيرات</string>
     <string name="history_clear_confirm_title">مسح السجل</string>
     <string name="history_clear_confirm_body">حذف جميع قراءات %1$s نهائياً؟</string>
     <string name="history_delete_unchanged_title">حذف القراءات الثابتة</string>
@@ -94,7 +75,6 @@
     <string name="dashboard_delete_small_increases_body">هل تريد حذف جميع الزيادات البسيطة بمقدار ١ إلى ٩ (%1$s) من سجل %2$s؟ ستظل زيادات الضخ المفاجئ (١٠ فأكثر) محفوظة ولن تُمس.</string>
     <string name="history_empty_for_filter">لا توجد سجلات مطابقة</string>
     <string name="filter_all">الكل</string>
-    <string name="filter_alert_increase">تنبيهات (%1$s+)</string>
     <string name="filter_increase">الزيادات</string>
     <string name="filter_decrease">التناقص</string>
     <string name="filter_error">الأخطاء</string>
@@ -206,7 +186,6 @@
     <string name="onboarding_step5_p2_desc">حدّد أوقات الهدوء لإيقاف الإزعاج ليلاً مع تقرير صباحي يلخّص ما فاتك أثناء النوم.</string>
     <string name="onboarding_step5_p3_title">النسخ الاحتياطي الانتقائي</string>
     <string name="onboarding_step5_p3_desc">صدّر الإعدادات والعدادات والقراءات والأرقام المميزة، وعند الاستيراد اختر الدمج أو الاستبدال وحدد الأقسام المطلوبة بدقة.</string>
-    <string name="onboarding_tip_replay">استخدم زر «تجربة التنبيه» في الإعدادات للتأكد من وضوح الصوت والاهتزاز قبل بدء المراقبة.</string>
     <string name="onboarding_step5_tip">احرص على تصدير نسخة احتياطية كاملة بشكل دوري لتتمكن من استئناف عملك فوراً عند إعادة تثبيت التطبيق.</string>
 
     <!-- Notifications -->

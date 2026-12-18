@@ -1,7 +1,6 @@
 package com.example.vip
 
 import android.app.Application
-import android.content.Context
 import android.net.Uri
 import android.webkit.JavascriptInterface
 import android.webkit.WebView

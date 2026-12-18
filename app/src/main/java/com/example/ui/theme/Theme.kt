@@ -23,7 +23,6 @@ import com.example.model.AppThemePalette
 
 val LocalIsDarkTheme = compositionLocalOf { false }
 val LocalOledProMode = compositionLocalOf { false }
-val LocalThemePalette = compositionLocalOf { AppThemePalette.GEMINI_SAPPHIRE }
 
 private data class PaletteAccentBundle(
     val primary: Color,
@@ -207,7 +206,6 @@ fun RedCounterTheme(
     CompositionLocalProvider(
         LocalIsDarkTheme provides effectiveDark,
         LocalOledProMode provides oledMode,
-        LocalThemePalette provides themePalette,
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

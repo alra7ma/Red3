@@ -1,16 +1,10 @@
 package com.example
 
-import com.example.ui.icons.AppIcons
 import android.Manifest
-import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.PowerManager
-import android.provider.OpenableColumns
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -20,7 +14,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -31,37 +24,25 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -78,7 +59,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -87,7 +67,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -102,6 +81,8 @@ import com.example.ui.MonitorViewModel
 import com.example.ui.components.BatchBackupImportDialog
 import com.example.ui.components.OnboardingDialog
 import com.example.ui.components.SelectiveBackupImportDialog
+import com.example.ui.navigation.AppTab
+import com.example.ui.navigation.VipNumbersLaunch
 import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.HistoryScreen
 import com.example.ui.screens.LiveWebViewScreen
@@ -111,58 +92,15 @@ import com.example.ui.theme.SignalAmber
 import com.example.ui.theme.SignalEmerald
 import com.example.ui.vip.VipNumbersOverlay
 import com.example.util.InternalLaunchGuard
+import com.example.util.SystemSettingsHelper
 import com.example.vip.VipNumbersViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
-enum class AppTab(
-    val titleRes: Int,
-    val selectedIcon: ImageVector,
-    val unselectedIcon: ImageVector,
-    val testTag: String,
-) {
-    DASHBOARD(
-        titleRes = R.string.nav_dashboard,
-        selectedIcon = AppIcons.Filled.Radar,
-        unselectedIcon = AppIcons.Outlined.Radar,
-        testTag = "nav_tab_dashboard",
-    ),
-    LIVE_PAGE(
-        titleRes = R.string.nav_live_page,
-        selectedIcon = AppIcons.Filled.Public,
-        unselectedIcon = AppIcons.Outlined.Public,
-        testTag = "nav_tab_live_page",
-    ),
-    VIP(
-        titleRes = R.string.nav_vip,
-        selectedIcon = AppIcons.Filled.AutoAwesome,
-        unselectedIcon = AppIcons.Outlined.AutoAwesome,
-        testTag = "nav_tab_vip",
-    ),
-    HISTORY(
-        titleRes = R.string.nav_history,
-        selectedIcon = AppIcons.Filled.History,
-        unselectedIcon = AppIcons.Outlined.History,
-        testTag = "nav_tab_history",
-    ),
-    SETTINGS(
-        titleRes = R.string.nav_settings,
-        selectedIcon = Icons.Filled.Settings,
-        unselectedIcon = Icons.Outlined.Settings,
-        testTag = "nav_tab_settings",
-    ),
-}
-
-data class VipNumbersLaunch(
-    val url: String,
-    val title: String,
-    val preset: MonitorPreset = MonitorPreset.VODAFONE_RED,
-    val targetCount: Long? = null,
-    val autoStartOnOpen: Boolean = true,
-    val launchNonce: Long = System.currentTimeMillis(),
-)
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class MainActivity : ComponentActivity() {
     companion object {
@@ -183,9 +121,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        handleVipLaunchIntent(intent)
-        handleShortcutIntent(intent)
-        handleFloatingOverlayExtras(intent)
+        handleIncomingIntent(intent)
         setContent {
             val viewModel: MonitorViewModel = viewModel()
             val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -194,14 +130,13 @@ class MainActivity : ComponentActivity() {
                 AppThemeMode.DARK, AppThemeMode.OLED -> true
                 AppThemeMode.SYSTEM -> isSystemInDarkTheme()
             }
-            val useOledMode = state.prefs.themeMode == AppThemeMode.OLED
             val activeCounter = state.counters.firstOrNull { it.key == state.prefs.activeCounterKey }
             val activeAccentColor = Color(
                 activeCounter?.effectiveAccentColorArgb ?: CounterAccentPalette.CRIMSON_ARGB
             )
             RedCounterTheme(
                 darkTheme = useDarkTheme,
-                oledMode = useOledMode,
+                oledMode = state.prefs.themeMode == AppThemeMode.OLED,
                 accentColor = activeAccentColor,
                 themePalette = state.prefs.themePalette,
             ) {
@@ -223,9 +158,13 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        handleVipLaunchIntent(intent)
-        handleShortcutIntent(intent)
-        handleFloatingOverlayExtras(intent)
+        handleIncomingIntent(intent)
+    }
+
+    private fun handleIncomingIntent(incoming: Intent?) {
+        handleVipLaunchIntent(incoming)
+        handleShortcutIntent(incoming)
+        handleFloatingOverlayExtras(incoming)
     }
 
     private fun handleShortcutIntent(incoming: Intent?) {
@@ -261,9 +200,7 @@ class MainActivity : ComponentActivity() {
         incoming.removeExtra(EXTRA_OPEN_VIP_PRESET)
         incoming.removeExtra(EXTRA_AUTO_START_VIP)
         incoming.removeExtra(EXTRA_VIP_TARGET_COUNT)
-        if (!InternalLaunchGuard.hasValidInternalToken(incoming)) {
-            return
-        }
+        if (!InternalLaunchGuard.hasValidInternalToken(incoming)) return
         val preset = runCatching { MonitorPreset.valueOf(presetName) }.getOrNull()
             ?: MonitorPreset.VODAFONE_RED
         val (url, title) = when (preset) {
@@ -282,8 +219,7 @@ class MainActivity : ComponentActivity() {
     private fun handleFloatingOverlayExtras(incoming: Intent?) {
         if (incoming == null) return
         val hasToken = InternalLaunchGuard.hasValidInternalToken(incoming)
-        val tabName = incoming.getStringExtra(EXTRA_OPEN_TAB)
-        if (!tabName.isNullOrBlank()) {
+        incoming.getStringExtra(EXTRA_OPEN_TAB)?.takeIf { it.isNotBlank() }?.let { tabName ->
             incoming.removeExtra(EXTRA_OPEN_TAB)
             if (hasToken) {
                 runCatching { AppTab.valueOf(tabName) }.getOrNull()?.let { tab ->
@@ -291,11 +227,10 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        val selectCounterKey = incoming.getStringExtra(EXTRA_SELECT_COUNTER_KEY)
-        if (!selectCounterKey.isNullOrBlank()) {
+        incoming.getStringExtra(EXTRA_SELECT_COUNTER_KEY)?.takeIf { it.isNotBlank() }?.let { key ->
             incoming.removeExtra(EXTRA_SELECT_COUNTER_KEY)
             if (hasToken) {
-                pendingSelectedCounterKey.value = selectCounterKey
+                pendingSelectedCounterKey.value = key
             }
         }
     }
@@ -332,13 +267,6 @@ fun RedCounterMonitorRoot(
             )
         )
     }
-    val survivalGuidePrefs = remember(context) {
-        context.getSharedPreferences("survival_guide_prefs", Context.MODE_PRIVATE)
-    }
-    var hasAcknowledgedSurvivalGuide by remember {
-        mutableStateOf(survivalGuidePrefs.getBoolean("acknowledged_v1", false))
-    }
-    var showBackgroundSurvivalDialog by remember { mutableStateOf(false) }
 
     val activeCounter = state.counters.firstOrNull { it.key == state.prefs.activeCounterKey }
     val activeAccent = Color(
@@ -378,35 +306,13 @@ fun RedCounterMonitorRoot(
     }
 
     var hasNotificationPermission by remember {
-        mutableStateOf(
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                ContextCompat.checkSelfPermission(
-                    context,
-                    Manifest.permission.POST_NOTIFICATIONS,
-                ) == PackageManager.PERMISSION_GRANTED
-            } else {
-                true
-            }
-        )
+        mutableStateOf(SystemSettingsHelper.hasNotificationPermission(context))
     }
-
-    fun checkIgnoringBattery(): Boolean {
-        val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return true
-        return pm.isIgnoringBatteryOptimizations(context.packageName)
-    }
-
-    fun checkUnrestrictedData(): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return true
-        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-            ?: return true
-        return cm.restrictBackgroundStatus != ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED
-    }
-
     var isIgnoringBatteryOptimizations by remember {
-        mutableStateOf(checkIgnoringBattery())
+        mutableStateOf(SystemSettingsHelper.isIgnoringBatteryOptimizations(context))
     }
     var isBackgroundDataUnrestricted by remember {
-        mutableStateOf(checkUnrestrictedData())
+        mutableStateOf(SystemSettingsHelper.isBackgroundDataUnrestricted(context))
     }
     var hasOverlayPermission by remember {
         mutableStateOf(FloatingCounterOverlayService.canDrawOverlays(context))
@@ -414,19 +320,17 @@ fun RedCounterMonitorRoot(
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_START) {
-                viewModel.checkOnAppOpen()
-            }
-            if (event == Lifecycle.Event.ON_RESUME) {
-                isIgnoringBatteryOptimizations = checkIgnoringBattery()
-                isBackgroundDataUnrestricted = checkUnrestrictedData()
-                hasOverlayPermission = FloatingCounterOverlayService.canDrawOverlays(context)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    hasNotificationPermission = ContextCompat.checkSelfPermission(
-                        context,
-                        Manifest.permission.POST_NOTIFICATIONS,
-                    ) == PackageManager.PERMISSION_GRANTED
+            when (event) {
+                Lifecycle.Event.ON_START -> viewModel.checkOnAppOpen()
+                Lifecycle.Event.ON_RESUME -> {
+                    isIgnoringBatteryOptimizations =
+                        SystemSettingsHelper.isIgnoringBatteryOptimizations(context)
+                    isBackgroundDataUnrestricted =
+                        SystemSettingsHelper.isBackgroundDataUnrestricted(context)
+                    hasOverlayPermission = FloatingCounterOverlayService.canDrawOverlays(context)
+                    hasNotificationPermission = SystemSettingsHelper.hasNotificationPermission(context)
                 }
+                else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -445,11 +349,9 @@ fun RedCounterMonitorRoot(
         val granted = FloatingCounterOverlayService.canDrawOverlays(context)
         hasOverlayPermission = granted
         if (granted && pendingOverlayEnableAfterGrant) {
-            pendingOverlayEnableAfterGrant = false
             viewModel.setFloatingOverlayEnabled(true)
-        } else {
-            pendingOverlayEnableAfterGrant = false
         }
+        pendingOverlayEnableAfterGrant = false
     }
 
     val exportBackupLauncher = rememberLauncherForActivityResult(
@@ -472,44 +374,13 @@ fun RedCounterMonitorRoot(
         }
     }
 
-    val importMultipleBackupsLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenMultipleDocuments(),
-    ) { uris ->
-        if (uris.isEmpty()) return@rememberLauncherForActivityResult
+    fun handleBackupUris(uris: List<Uri>, preferSinglePreview: Boolean) {
+        if (uris.isEmpty()) return
         coroutineScope.launch {
-            val loaded = withContext(Dispatchers.IO) {
-                uris.mapIndexedNotNull { idx, uri ->
-                    val name = readUriDisplayName(context, uri) ?: "backup_${idx + 1}.json"
-                    val json = runCatching {
-                        context.contentResolver.openInputStream(uri)?.use { stream ->
-                            stream.bufferedReader(Charsets.UTF_8).readText()
-                        }
-                    }.getOrNull()
-                    if (json != null) name to json else null
+            if (preferSinglePreview && uris.size == 1) {
+                val jsonText = withContext(Dispatchers.IO) {
+                    SystemSettingsHelper.readUriUtf8Text(context, uris.first())
                 }
-            }
-            if (loaded.isNotEmpty()) {
-                viewModel.prepareMultipleBackupImports(loaded)
-            } else {
-                snackbarHostState.showSnackbar("تعذر قراءة الملفات المختارة")
-            }
-        }
-    }
-
-    val importBackupLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenMultipleDocuments(),
-    ) { uris ->
-        if (uris.isEmpty()) return@rememberLauncherForActivityResult
-        coroutineScope.launch {
-            if (uris.size == 1) {
-                val uri = uris.first()
-                val jsonText = runCatching {
-                    withContext(Dispatchers.IO) {
-                        context.contentResolver.openInputStream(uri)?.use { stream ->
-                            stream.bufferedReader(Charsets.UTF_8).readText()
-                        }
-                    }
-                }.getOrNull()
                 if (jsonText != null) {
                     viewModel.prepareBackupImport(jsonText)
                 } else {
@@ -517,15 +388,7 @@ fun RedCounterMonitorRoot(
                 }
             } else {
                 val loaded = withContext(Dispatchers.IO) {
-                    uris.mapIndexedNotNull { idx, uri ->
-                        val name = readUriDisplayName(context, uri) ?: "backup_${idx + 1}.json"
-                        val json = runCatching {
-                            context.contentResolver.openInputStream(uri)?.use { stream ->
-                                stream.bufferedReader(Charsets.UTF_8).readText()
-                            }
-                        }.getOrNull()
-                        if (json != null) name to json else null
-                    }
+                    SystemSettingsHelper.loadBackupFilesFromUris(context, uris)
                 }
                 if (loaded.isNotEmpty()) {
                     viewModel.prepareMultipleBackupImports(loaded)
@@ -535,6 +398,14 @@ fun RedCounterMonitorRoot(
             }
         }
     }
+
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenMultipleDocuments(),
+    ) { uris -> handleBackupUris(uris, preferSinglePreview = true) }
+
+    val importMultipleBackupsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenMultipleDocuments(),
+    ) { uris -> handleBackupUris(uris, preferSinglePreview = false) }
 
     fun requestOverlayPermission() {
         pendingOverlayEnableAfterGrant = true
@@ -549,40 +420,6 @@ fun RedCounterMonitorRoot(
                     context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION))
                 }
             }
-    }
-
-    fun requestBatteryOptimizationExemption() {
-        val directIntent = Intent(
-            Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-            Uri.parse("package:${context.packageName}"),
-        )
-        val fallbackIntent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
-        runCatching { context.startActivity(directIntent) }
-            .onFailure { runCatching { context.startActivity(fallbackIntent) } }
-    }
-
-    fun openUnrestrictedDataSettings() {
-        val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            Intent(
-                Settings.ACTION_IGNORE_BACKGROUND_DATA_RESTRICTIONS_SETTINGS,
-                Uri.parse("package:${context.packageName}"),
-            )
-        } else {
-            Intent(Settings.ACTION_WIRELESS_SETTINGS)
-        }
-        val fallback = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-            data = Uri.parse("package:${context.packageName}")
-        }
-        runCatching { context.startActivity(intent) }
-            .onFailure { runCatching { context.startActivity(fallback) } }
-    }
-
-    fun openAppDetailsSettings() {
-        val intent = Intent(
-            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-            Uri.parse("package:${context.packageName}"),
-        )
-        runCatching { context.startActivity(intent) }
     }
 
     LaunchedEffect(Unit) {
@@ -614,7 +451,6 @@ fun RedCounterMonitorRoot(
         }
     }
 
-    // Detailed First-Launch Onboarding
     if (!state.prefs.hasCompletedOnboarding &&
         state.pendingBackupPreview == null &&
         state.pendingBatchBackupPreview == null
@@ -642,48 +478,53 @@ fun RedCounterMonitorRoot(
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             topBar = {
                 if (!isLiveFullscreenActive) {
-                val topBarTitle = when (state.prefs.monitorPreset) {
-                    MonitorPreset.VODAFONE_RED -> "عداد أرقام ريد"
-                    MonitorPreset.VODAFONE_FLEX -> "عداد أرقام فليكس"
-                    MonitorPreset.CUSTOM -> activeCounter?.shortTitle ?: stringResource(R.string.app_name)
-                }
-                val isLive = activeCounter?.isMonitoringEnabled ?: state.prefs.isMonitoringEnabled
-                CenterAlignedTopAppBar(
-                    title = {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(9.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        when {
-                                            state.runtime.isPausedNoInternet -> com.example.ui.theme.SignalAmber
-                                            isLive -> SignalEmerald
-                                            else -> activeAccent
-                                        }
-                                    ),
-                            )
-                            Text(
-                                text = topBarTitle,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.testTag("top_bar_title"),
-                            )
-                        }
-                    },
-                    colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.background,
-                    ),
-                )
+                    val topBarTitle = when (state.prefs.monitorPreset) {
+                        MonitorPreset.VODAFONE_RED -> "عداد أرقام ريد"
+                        MonitorPreset.VODAFONE_FLEX -> "عداد أرقام فليكس"
+                        MonitorPreset.CUSTOM -> activeCounter?.shortTitle ?: stringResource(R.string.app_name)
+                    }
+                    val isLive = activeCounter?.isMonitoringEnabled ?: state.prefs.isMonitoringEnabled
+                    Column {
+                        CenterAlignedTopAppBar(
+                            title = {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(9.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                when {
+                                                    state.runtime.isPausedNoInternet -> SignalAmber
+                                                    isLive -> SignalEmerald
+                                                    else -> activeAccent
+                                                }
+                                            ),
+                                    )
+                                    Text(
+                                        text = topBarTitle,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.testTag("top_bar_title"),
+                                    )
+                                }
+                            },
+                            colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                                containerColor = MaterialTheme.colorScheme.background,
+                            ),
+                        )
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f),
+                        )
+                    }
                 }
             },
             bottomBar = {
                 if (!useRail && !isLiveFullscreenActive) {
-                    NavigationBar {
+                    NavigationBar(tonalElevation = 2.dp) {
                         AppTab.entries.forEach { tab ->
                             val selected = currentTab == tab
                             NavigationBarItem(
@@ -743,17 +584,21 @@ fun RedCounterMonitorRoot(
                 }
 
                 Box(
-                    modifier = Modifier.weight(1f).fillMaxSize(),
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxSize(),
                     contentAlignment = Alignment.TopCenter,
                 ) {
                     val contentWidthModifier = if (currentTab == AppTab.LIVE_PAGE) {
                         Modifier.fillMaxSize()
                     } else {
-                        Modifier.fillMaxSize().widthIn(max = 760.dp)
+                        Modifier
+                            .fillMaxSize()
+                            .widthIn(max = 760.dp)
                     }
                     Crossfade(
                         targetState = currentTab,
-                        animationSpec = tween(durationMillis = 65),
+                        animationSpec = tween(durationMillis = 85),
                         label = "tab_crossfade",
                         modifier = contentWidthModifier,
                     ) { tab ->
@@ -770,14 +615,14 @@ fun RedCounterMonitorRoot(
                                         )
                                     }
                                 },
-                                onRequestIgnoreBatteryOptimizations = ::requestBatteryOptimizationExemption,
-                                onRequestUnrestrictedData = ::openUnrestrictedDataSettings,
-                                onStartMonitoring = {
-                                    viewModel.startMonitoring()
+                                onRequestIgnoreBatteryOptimizations = {
+                                    SystemSettingsHelper.requestBatteryOptimizationExemption(context)
                                 },
-                                onStopMonitoring = {
-                                    viewModel.stopMonitoring()
+                                onRequestUnrestrictedData = {
+                                    SystemSettingsHelper.openUnrestrictedDataSettings(context)
                                 },
+                                onStartMonitoring = { viewModel.startMonitoring() },
+                                onStopMonitoring = { viewModel.stopMonitoring() },
                                 onCheckNow = viewModel::checkNow,
                                 onSelectCounter = viewModel::selectCounter,
                                 onAddCustomCounter = { name, url, initialConfig ->
@@ -786,7 +631,6 @@ fun RedCounterMonitorRoot(
                                         currentTab = AppTab.LIVE_PAGE
                                     }
                                 },
-                                onDeleteCustomCounter = viewModel::deleteCustomCounter,
                                 onDeleteUnchangedSnapshots = viewModel::deleteUnchangedSnapshots,
                                 onDeleteErrorSnapshots = viewModel::deleteErrorSnapshots,
                                 onDeleteSmallIncreases = viewModel::deleteSmallIncreases,
@@ -818,12 +662,10 @@ fun RedCounterMonitorRoot(
                                     ?.stats
                                     ?.lastKnownCount
                                     ?.takeIf { it > 0L }
-                                val preferredUrl = if (vipTabLaunch.launchNonce > 0L) {
-                                    vipTabLaunch.url
-                                } else if (state.prefs.monitorPreset == MonitorPreset.VODAFONE_FLEX) {
-                                    MonitorTarget.FLEX_URL
-                                } else {
-                                    MonitorTarget.RED_URL
+                                val preferredUrl = when {
+                                    vipTabLaunch.launchNonce > 0L -> vipTabLaunch.url
+                                    state.prefs.monitorPreset == MonitorPreset.VODAFONE_FLEX -> MonitorTarget.FLEX_URL
+                                    else -> MonitorTarget.RED_URL
                                 }
                                 val preferredTitle = if (preferredUrl == MonitorTarget.FLEX_URL) {
                                     "فودافون فليكس"
@@ -881,8 +723,12 @@ fun RedCounterMonitorRoot(
                                 onSelectAlertTone = viewModel::setAlertTone,
                                 onThemeModeChange = viewModel::setThemeMode,
                                 onThemePaletteChange = viewModel::setThemePalette,
-                                onRequestIgnoreBatteryOptimizations = ::requestBatteryOptimizationExemption,
-                                onRequestUnrestrictedData = ::openUnrestrictedDataSettings,
+                                onRequestIgnoreBatteryOptimizations = {
+                                    SystemSettingsHelper.requestBatteryOptimizationExemption(context)
+                                },
+                                onRequestUnrestrictedData = {
+                                    SystemSettingsHelper.openUnrestrictedDataSettings(context)
+                                },
                                 onFloatingOverlayChange = viewModel::setFloatingOverlayEnabled,
                                 onFloatingOverlayConfigChange = viewModel::updateFloatingOverlayConfig,
                                 onRequestOverlayPermission = ::requestOverlayPermission,
@@ -906,8 +752,8 @@ fun RedCounterMonitorRoot(
                                 onClearCustomSelector = viewModel::resetToAutoDetection,
                                 onReplayOnboarding = viewModel::replayOnboarding,
                                 onExportLocalBackup = {
-                                    val stamp = java.text.SimpleDateFormat("yyyyMMdd_HHmm", java.util.Locale.US)
-                                        .format(java.util.Date())
+                                    val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US)
+                                        .format(Date())
                                     exportBackupLauncher.launch("red_counter_backup_$stamp.json")
                                 },
                                 onImportLocalBackup = {
@@ -923,27 +769,6 @@ fun RedCounterMonitorRoot(
                     }
                 }
             }
-        }
-
-        if (showBackgroundSurvivalDialog) {
-            BackgroundSurvivalDialog(
-                hasNotificationPermission = hasNotificationPermission,
-                isIgnoringBatteryOptimizations = isIgnoringBatteryOptimizations,
-                isBackgroundDataUnrestricted = isBackgroundDataUnrestricted,
-                onRequestNotificationPermission = {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                    }
-                },
-                onRequestBatteryExemption = ::requestBatteryOptimizationExemption,
-                onRequestUnrestrictedData = ::openUnrestrictedDataSettings,
-                onOpenAppDetails = ::openAppDetailsSettings,
-                onDismiss = {
-                    hasAcknowledgedSurvivalGuide = true
-                    survivalGuidePrefs.edit().putBoolean("acknowledged_v1", true).apply()
-                    showBackgroundSurvivalDialog = false
-                },
-            )
         }
 
         state.pendingBackupPreview?.let { preview ->
@@ -963,157 +788,3 @@ fun RedCounterMonitorRoot(
         }
     }
 }
-
-private fun readUriDisplayName(context: Context, uri: Uri): String? {
-    return runCatching {
-        context.contentResolver.query(
-            uri,
-            arrayOf(OpenableColumns.DISPLAY_NAME),
-            null,
-            null,
-            null,
-        )?.use { cursor ->
-            if (cursor.moveToFirst()) {
-                val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                if (idx >= 0) cursor.getString(idx) else null
-            } else null
-        }
-    }.getOrNull() ?: uri.lastPathSegment
-}
-
-@Composable
-private fun BackgroundSurvivalDialog(
-    hasNotificationPermission: Boolean,
-    isIgnoringBatteryOptimizations: Boolean,
-    isBackgroundDataUnrestricted: Boolean,
-    onRequestNotificationPermission: () -> Unit,
-    onRequestBatteryExemption: () -> Unit,
-    onRequestUnrestrictedData: () -> Unit,
-    onOpenAppDetails: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                text = "استمرار المراقبة في الخلفية",
-                fontWeight = FontWeight.Bold,
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Text(
-                    text = "لضمان عدم توقف المراقبة عند إغلاق التطبيق أو إطفاء الشاشة، تأكد من تفعيل الخيارات التالية:",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                SurvivalActionRow(
-                    title = "١. الإزالة من تحسين البطارية",
-                    subtitle = if (isIgnoringBatteryOptimizations) "مفعّل: مستثنى من القيود" else "مطلوب لمنع النظام من إيقاف التطبيق",
-                    isDone = isIgnoringBatteryOptimizations,
-                    actionLabel = if (isIgnoringBatteryOptimizations) "تم" else "تفعيل",
-                    testTag = "survival_battery_btn",
-                    onClick = onRequestBatteryExemption,
-                )
-                SurvivalActionRow(
-                    title = "٢ و ٣. بيانات الجوال في الخلفية والاستخدام غير المقيد",
-                    subtitle = if (isBackgroundDataUnrestricted) "الاستخدام غير المقيد متاح (تأكد من إعدادات بيانات التطبيق)" else "مقيّد — افتح إعدادات بيانات الجوال لتفعيل البيانات بالخلفية والبيانات غير المقيدة",
-                    isDone = isBackgroundDataUnrestricted,
-                    actionLabel = "إعدادات البيانات",
-                    testTag = "survival_data_btn",
-                    onClick = onRequestUnrestrictedData,
-                )
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    SurvivalActionRow(
-                        title = "إذن الإشعارات",
-                        subtitle = if (hasNotificationPermission) "مفعّل لعرض التنبيهات" else "مطلوب لتلقي إشعارات الزيادة",
-                        isDone = hasNotificationPermission,
-                        actionLabel = if (hasNotificationPermission) "تم" else "سماح",
-                        testTag = "survival_notif_btn",
-                        onClick = onRequestNotificationPermission,
-                    )
-                }
-                SurvivalActionRow(
-                    title = "٤. التشغيل التلقائي والعمل أثناء إطفاء الشاشة",
-                    subtitle = "افتح معلومات التطبيق ← البطارية (غير مقيد) وبيانات الجوال (السماح بالخلفية والاستخدام غير المقيد) والتشغيل التلقائي.",
-                    isDone = false,
-                    actionLabel = "معلومات التطبيق",
-                    testTag = "survival_app_details_btn",
-                    onClick = onOpenAppDetails,
-                )
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = onDismiss,
-                modifier = Modifier.testTag("survival_done_btn"),
-            ) {
-                Text("تم")
-            }
-        },
-    )
-}
-
-@Composable
-private fun SurvivalActionRow(
-    title: String,
-    subtitle: String,
-    isDone: Boolean,
-    actionLabel: String,
-    testTag: String,
-    onClick: () -> Unit,
-) {
-    Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-        border = BorderStroke(
-            1.dp,
-            if (isDone) SignalEmerald.copy(alpha = 0.5f) else SignalAmber.copy(alpha = 0.45f),
-        ),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Icon(
-                imageVector = if (isDone) Icons.Filled.CheckCircle else Icons.Filled.Warning,
-                contentDescription = null,
-                tint = if (isDone) SignalEmerald else SignalAmber,
-                modifier = Modifier.size(20.dp),
-            )
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            OutlinedButton(
-                onClick = onClick,
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .testTag(testTag),
-            ) {
-                Text(actionLabel, style = MaterialTheme.typography.labelSmall)
-            }
-        }
-    }
-}
-

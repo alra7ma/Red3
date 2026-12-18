@@ -39,13 +39,9 @@ class SettingsDataStore(private val context: Context) {
         val TARGET_URL = stringPreferencesKey("target_url")
         val INTERVAL_SECONDS = intPreferencesKey("interval_seconds")
         val CUSTOM_CSS_SELECTOR = stringPreferencesKey("custom_css_selector")
-        val PARALLEL_MONITORING = booleanPreferencesKey("parallel_monitoring")
         val PARALLEL_RED_ENABLED = booleanPreferencesKey("parallel_red_enabled")
         val PARALLEL_FLEX_ENABLED = booleanPreferencesKey("parallel_flex_enabled")
-        val NOTIFY_ON_INCREASE = booleanPreferencesKey("notify_on_increase")
-        val NOTIFY_ON_DECREASE = booleanPreferencesKey("notify_on_decrease")
         val FLASH_DROP_ALERT_ENABLED = booleanPreferencesKey("flash_drop_alert_enabled")
-        val FLASH_DROP_MIN_DELTA = longPreferencesKey("flash_drop_min_delta")
         val QUIET_HOURS_ENABLED = booleanPreferencesKey("quiet_hours_enabled")
         val QUIET_START_MINUTES = intPreferencesKey("quiet_start_minutes")
         val QUIET_END_MINUTES = intPreferencesKey("quiet_end_minutes")
@@ -56,7 +52,6 @@ class SettingsDataStore(private val context: Context) {
         val FLOATING_OVERLAY_CONFIG_JSON = stringPreferencesKey("floating_overlay_config_json")
         val COUNTER_CONFIGS_JSON = stringPreferencesKey("counter_configs_json")
         val HAS_COMPLETED_ONBOARDING = booleanPreferencesKey("has_completed_onboarding")
-        val SOUND_ENABLED = booleanPreferencesKey("sound_enabled")
         val VIBRATION_ENABLED = booleanPreferencesKey("vibration_enabled")
         val ALERT_TONE_URI = stringPreferencesKey("alert_tone_uri")
         val ALERT_TONE_TITLE = stringPreferencesKey("alert_tone_title")
@@ -342,34 +337,8 @@ class SettingsDataStore(private val context: Context) {
         }
     }
 
-    suspend fun setParallelMonitoringEnabled(enabled: Boolean) {
-        context.monitorDataStore.edit { it[Keys.PARALLEL_MONITORING] = enabled }
-    }
-
-    suspend fun setBuiltInParallelEnabled(preset: MonitorPreset, enabled: Boolean) {
-        context.monitorDataStore.edit { prefs ->
-            when (preset) {
-                MonitorPreset.VODAFONE_RED -> prefs[Keys.PARALLEL_RED_ENABLED] = enabled
-                MonitorPreset.VODAFONE_FLEX -> prefs[Keys.PARALLEL_FLEX_ENABLED] = enabled
-                MonitorPreset.CUSTOM -> Unit
-            }
-        }
-    }
-
-    suspend fun setNotifyOnIncrease(enabled: Boolean) {
-        context.monitorDataStore.edit { it[Keys.NOTIFY_ON_INCREASE] = enabled }
-    }
-
-    suspend fun setNotifyOnDecrease(enabled: Boolean) {
-        context.monitorDataStore.edit { it[Keys.NOTIFY_ON_DECREASE] = enabled }
-    }
-
     suspend fun setFlashDropAlertEnabled(enabled: Boolean) {
         context.monitorDataStore.edit { it[Keys.FLASH_DROP_ALERT_ENABLED] = enabled }
-    }
-
-    suspend fun setFlashDropMinDelta(minDelta: Long) {
-        context.monitorDataStore.edit { it[Keys.FLASH_DROP_MIN_DELTA] = minDelta.coerceAtLeast(1L) }
     }
 
     suspend fun setQuietHoursEnabled(enabled: Boolean) {
@@ -592,18 +561,13 @@ class SettingsDataStore(private val context: Context) {
                     com.example.util.IntervalDurationHelper.MIN_INTERVAL_SECONDS,
                     com.example.util.IntervalDurationHelper.MAX_INTERVAL_SECONDS,
                 )
-                prefs[Keys.PARALLEL_MONITORING] = false
                 prefs[Keys.PARALLEL_RED_ENABLED] = payload.parallelRedEnabled
                 prefs[Keys.PARALLEL_FLEX_ENABLED] = payload.parallelFlexEnabled
-                prefs[Keys.NOTIFY_ON_INCREASE] = true
-                prefs[Keys.NOTIFY_ON_DECREASE] = false
                 prefs[Keys.FLASH_DROP_ALERT_ENABLED] = payload.flashDropAlertEnabled
-                prefs[Keys.FLASH_DROP_MIN_DELTA] = MonitorTarget.INCREASE_ALERT_MIN_DELTA.toLong()
                 prefs[Keys.QUIET_HOURS_ENABLED] = payload.quietHoursEnabled
                 prefs[Keys.QUIET_START_MINUTES] = payload.quietStartMinutes.coerceIn(0, 23 * 60 + 59)
                 prefs[Keys.QUIET_END_MINUTES] = payload.quietEndMinutes.coerceIn(0, 23 * 60 + 59)
                 prefs[Keys.MORNING_SUMMARY_ENABLED] = payload.morningSummaryEnabled
-                prefs[Keys.SOUND_ENABLED] = true
                 prefs[Keys.VIBRATION_ENABLED] = payload.vibrationEnabled
                 prefs[Keys.SHOW_PERSISTENT_NOTIFICATION] = payload.showPersistentNotification
                 prefs[Keys.THEME_MODE] = payload.themeMode.name
@@ -706,10 +670,6 @@ class SettingsDataStore(private val context: Context) {
                 }
             }
         }
-    }
-
-    suspend fun setSoundEnabled(enabled: Boolean) {
-        context.monitorDataStore.edit { it[Keys.SOUND_ENABLED] = true }
     }
 
     suspend fun setVibrationEnabled(enabled: Boolean) {

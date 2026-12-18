@@ -4,8 +4,6 @@ import androidx.compose.ui.graphics.Color
 
 val VodafoneCrimson = Color(0xFFE60000)
 val VodafoneDeepRed = Color(0xFFB8000F)
-val VodafoneSoftRose = Color(0xFFFFDADA)
-val VodafoneRoseDark = Color(0xFF5C0007)
 
 val ObsidianBg = Color(0xFF0C0D12)
 val ObsidianSurface = Color(0xFF14161D)
@@ -33,7 +31,6 @@ val SignalAmberContainer = Color(0xFFFFE6D1)
 val GeminiSapphire = Color(0xFF1A73E8)
 val GeminiViolet = Color(0xFF7C4DFF)
 val GeminiCosmicDark = Color(0xFF0A0D16)
-val GeminiCosmicSurface = Color(0xFF121726)
 
 val TextPrimaryDark = Color(0xFFF5F6FA)
 val TextSecondaryDark = Color(0xFF9EA5B8)
