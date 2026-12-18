@@ -59,6 +59,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -68,6 +69,7 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -380,20 +382,22 @@ fun TelemetrySparklineCard(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        val isCustomActive = activeWindow == ChartTimeWindow.CUSTOM
                         ChartTimeWindow.entries.forEach { window ->
                             val isCustomChip = window == ChartTimeWindow.CUSTOM
-                            val chipLabel = if (isCustomChip && activeWindow == ChartTimeWindow.CUSTOM) {
+                            val chipLabel = if (isCustomChip && isCustomActive) {
                                 "${window.label} (${activeCustomFilter.formatValueUnit()})"
                             } else {
                                 window.label
                             }
                             val chipWeight = when {
-                                window == ChartTimeWindow.ALL -> 0.65f
-                                isCustomChip && activeWindow == ChartTimeWindow.CUSTOM -> 1.40f
-                                isCustomChip -> 1.20f
-                                else -> 1.10f
+                                window == ChartTimeWindow.ALL -> if (isCustomActive) 0.58f else 0.62f
+                                isCustomChip && isCustomActive -> 1.45f
+                                isCustomChip -> 1.05f
+                                isCustomActive -> 1.12f
+                                else -> 1.22f
                             }
-                            FilterChip(
+                            CenteredChartChip(
                                 selected = activeWindow == window,
                                 onClick = {
                                     if (isCustomChip) {
@@ -408,25 +412,8 @@ fun TelemetrySparklineCard(
                                         zoomViewport = zoomViewport.reset()
                                     }
                                 },
-                                leadingIcon = if (isCustomChip) {
-                                    {
-                                        Icon(
-                                            imageVector = AppIcons.Filled.Tune,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(15.dp),
-                                        )
-                                    }
-                                } else {
-                                    null
-                                },
-                                label = {
-                                    Text(
-                                        text = chipLabel,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
+                                label = chipLabel,
+                                leadingIcon = if (isCustomChip) AppIcons.Filled.Tune else null,
                                 modifier = Modifier
                                     .weight(chipWeight)
                                     .testTag("chart_window_${window.name.lowercase()}"),
@@ -440,23 +427,17 @@ fun TelemetrySparklineCard(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         ChartPlotStyle.entries.forEach { style ->
-                            FilterChip(
+                            val styleWeight = if (style == ChartPlotStyle.LINEAR) 0.85f else 0.95f
+                            CenteredChartChip(
                                 selected = plotStyle == style,
                                 onClick = { plotStyle = style },
-                                label = {
-                                    Text(
-                                        text = stringResource(style.labelRes),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
+                                label = stringResource(style.labelRes),
                                 modifier = Modifier
-                                    .weight(0.9f)
+                                    .weight(styleWeight)
                                     .testTag("chart_style_${style.name.lowercase()}"),
                             )
                         }
-                        FilterChip(
+                        CenteredChartChip(
                             selected = activeHideDots,
                             onClick = {
                                 val next = !activeHideDots
@@ -466,28 +447,12 @@ fun TelemetrySparklineCard(
                                     internalHideDots = next
                                 }
                             },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = AppIcons.AutoMirrored.Filled.ShowChart,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(15.dp),
-                                )
-                            },
-                            label = {
-                                Text(
-                                    text = stringResource(R.string.chart_hide_dots),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = accentColor.copy(alpha = 0.14f),
-                                selectedLabelColor = accentColor,
-                                selectedLeadingIconColor = accentColor,
-                            ),
+                            label = stringResource(R.string.chart_hide_dots),
+                            leadingIcon = AppIcons.AutoMirrored.Filled.ShowChart,
+                            selectedContainerColor = accentColor.copy(alpha = 0.14f),
+                            selectedContentColor = accentColor,
                             modifier = Modifier
-                                .weight(1.2f)
+                                .weight(1.20f)
                                 .testTag("chart_toggle_hide_dots"),
                         )
                     }
@@ -1402,3 +1367,61 @@ private fun filterSinceWithAnchor(
     return sorted.subList(startIdx, sorted.size)
 }
 
+@Composable
+private fun CenteredChartChip(
+    selected: Boolean,
+    onClick: () -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    leadingIcon: ImageVector? = null,
+    selectedContainerColor: Color = MaterialTheme.colorScheme.secondaryContainer,
+    selectedContentColor: Color = MaterialTheme.colorScheme.onSecondaryContainer,
+) {
+    val containerColor = if (selected) selectedContainerColor else Color.Transparent
+    val contentColor = if (selected) selectedContentColor else MaterialTheme.colorScheme.onSurfaceVariant
+    val iconColor = if (selected) selectedContentColor else MaterialTheme.colorScheme.primary
+    val border = if (selected) {
+        null
+    } else {
+        BorderStroke(
+            width = 1.dp,
+            color = MaterialTheme.colorScheme.outlineVariant,
+        )
+    }
+
+    Surface(
+        selected = selected,
+        onClick = onClick,
+        shape = MaterialTheme.shapes.small,
+        color = containerColor,
+        contentColor = contentColor,
+        border = border,
+        modifier = modifier.minimumInteractiveComponentSize(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 6.dp, vertical = 7.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (leadingIcon != null) {
+                Icon(
+                    imageVector = leadingIcon,
+                    contentDescription = null,
+                    tint = iconColor,
+                    modifier = Modifier.size(15.dp),
+                )
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = contentColor,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}

@@ -16,11 +16,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -59,6 +57,7 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.example.R
@@ -262,12 +261,13 @@ fun ChartZoomControlBar(
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(
+                modifier = Modifier.weight(1f),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Surface(
                     shape = MaterialTheme.shapes.small,
@@ -277,10 +277,16 @@ fun ChartZoomControlBar(
                         color = if (viewport.isZoomed) accentColor.copy(alpha = 0.45f)
                         else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
                     ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("${tagPrefix}_zoom_pill"),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 2.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp),
                     ) {
                         HoldRepeatableZoomButton(
                             enabled = viewport.isZoomed,
@@ -299,10 +305,13 @@ fun ChartZoomControlBar(
                             ),
                             color = if (viewport.isZoomed) accentColor
                             else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            softWrap = false,
+                            textAlign = TextAlign.Center,
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
                                 .clickable(enabled = viewport.isZoomed) { onResetZoom() }
-                                .padding(horizontal = 6.dp, vertical = 6.dp)
+                                .padding(horizontal = 8.dp, vertical = 6.dp)
                                 .testTag("${tagPrefix}_zoom_reset"),
                         )
 
@@ -318,12 +327,13 @@ fun ChartZoomControlBar(
                 }
 
                 if (viewport.isZoomed) {
-                    Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = stringResource(R.string.chart_zoom_reset),
                         style = MaterialTheme.typography.labelSmall,
                         color = accentColor,
                         fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false,
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .clickable { onResetZoom() }
@@ -366,6 +376,8 @@ fun ChartZoomControlBar(
                         ),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false,
                         color = if (isExpanded) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }

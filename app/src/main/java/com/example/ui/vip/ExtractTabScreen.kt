@@ -8,9 +8,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -36,7 +38,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -283,7 +284,9 @@ fun ExtractTabScreen(
                         }
 
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(IntrinsicSize.Min),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             val detectedLabel = uiState.progress.targetCount?.takeIf { it > 0L }?.let { target ->
@@ -292,53 +295,38 @@ fun ExtractTabScreen(
                             CockpitMetricTile(
                                 label = "المرصود",
                                 value = detectedLabel,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Surface(
-                                onClick = { viewModel.setLiteExtractionMode(!uiState.liteExtractionMode) },
                                 modifier = Modifier
                                     .weight(1f)
+                                    .fillMaxHeight(),
+                            )
+                            Surface(
+                                onClick = viewModel::reloadAndStartExtraction,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
                                     .heightIn(min = 64.dp)
-                                    .testTag("vip_lite_mode_chip"),
+                                    .testTag("vip_reload_and_extract_button"),
                                 shape = MaterialTheme.shapes.medium,
-                                color = if (uiState.liteExtractionMode) {
-                                    SignalEmerald.copy(alpha = 0.2f)
-                                } else {
-                                    Color.White.copy(alpha = 0.08f)
-                                },
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (uiState.liteExtractionMode) SignalEmerald.copy(alpha = 0.65f)
-                                    else Color.White.copy(alpha = 0.12f),
-                                ),
+                                color = Color.White.copy(alpha = 0.08f),
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
                             ) {
                                 Column(
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    verticalArrangement = Arrangement.Center,
                                 ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                    ) {
-                                        Icon(
-                                            imageVector = AppIcons.Filled.Speed,
-                                            contentDescription = null,
-                                            tint = if (uiState.liteExtractionMode) SignalEmerald else Color.White,
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                        Text(
-                                            text = if (uiState.liteExtractionMode) "مفعّل" else "إيقاف",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (uiState.liteExtractionMode) SignalEmerald else Color.White,
-                                            maxLines = 1,
-                                        )
-                                    }
+                                    Icon(
+                                        imageVector = Icons.Filled.Refresh,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                    Spacer(modifier = Modifier.height(4.dp))
                                     Text(
-                                        text = "تفعيل السحب الخفيف",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (uiState.liteExtractionMode) SignalEmerald else Color(0xFFB8C0D4),
+                                        text = "إعادة الفرز",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
@@ -388,30 +376,6 @@ fun ExtractTabScreen(
                                     "بدء الفرز الفوري"
                                 },
                                 fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-
-                        OutlinedButton(
-                            onClick = viewModel::reloadAndStartExtraction,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .testTag("vip_reload_and_extract_button"),
-                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                contentColor = Color.White,
-                            ),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Refresh,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "تحديث وإعادة الفرز",
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )

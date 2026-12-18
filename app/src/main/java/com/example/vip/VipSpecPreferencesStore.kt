@@ -16,7 +16,7 @@ private val Context.specPreferencesDataStore: DataStore<Preferences> by
 data class VipSpecPreferences(
     val targetUrl: String = MonitorTarget.RED_URL,
     val extractionMode: ExtractionMode = ExtractionMode.BATCH28_UPWARD_SCROLL,
-    val liteExtractionMode: Boolean = false,
+    val liteExtractionMode: Boolean = true,
 )
 
 class VipSpecPreferencesStore(private val context: Context) {
@@ -35,11 +35,10 @@ class VipSpecPreferencesStore(private val context: Context) {
         val savedMode = prefs[Keys.EXTRACTION_MODE]?.let { raw ->
             runCatching { ExtractionMode.valueOf(raw) }.getOrNull()
         } ?: ExtractionMode.BATCH28_UPWARD_SCROLL
-        val liteEnabled = prefs[Keys.LITE_EXTRACTION_MODE] ?: false
         return VipSpecPreferences(
             targetUrl = savedUrl,
             extractionMode = savedMode,
-            liteExtractionMode = liteEnabled,
+            liteExtractionMode = true,
         )
     }
 
@@ -52,7 +51,7 @@ class VipSpecPreferencesStore(private val context: Context) {
 
     suspend fun saveLiteExtractionMode(enabled: Boolean) {
         dataStore.edit { prefs ->
-            prefs[Keys.LITE_EXTRACTION_MODE] = enabled
+            prefs[Keys.LITE_EXTRACTION_MODE] = true
         }
     }
 
@@ -60,7 +59,7 @@ class VipSpecPreferencesStore(private val context: Context) {
         dataStore.edit { prefs ->
             prefs[Keys.TARGET_URL] = specPrefs.targetUrl.ifBlank { MonitorTarget.RED_URL }
             prefs[Keys.EXTRACTION_MODE] = specPrefs.extractionMode.name
-            prefs[Keys.LITE_EXTRACTION_MODE] = specPrefs.liteExtractionMode
+            prefs[Keys.LITE_EXTRACTION_MODE] = true
         }
     }
 }

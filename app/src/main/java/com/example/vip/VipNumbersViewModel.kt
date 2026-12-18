@@ -23,7 +23,7 @@ import java.lang.ref.WeakReference
 data class VipNumbersUiState(
     val targetUrl: String = MonitorTarget.RED_URL,
     val extractionMode: ExtractionMode = ExtractionMode.BATCH28_UPWARD_SCROLL,
-    val liteExtractionMode: Boolean = false,
+    val liteExtractionMode: Boolean = true,
     val activeTab: VipTab = VipTab.EXTRACT,
     val progress: VipExtractionProgress = VipExtractionProgress(),
     val analysisTelemetry: VipAnalysisTelemetry = VipAnalysisTelemetry(),
@@ -85,7 +85,7 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
                 state.copy(
                     targetUrl = if (hasPreparedLaunch) state.targetUrl else saved.targetUrl,
                     extractionMode = saved.extractionMode,
-                    liteExtractionMode = saved.liteExtractionMode,
+                    liteExtractionMode = true,
                 )
             }
         }
@@ -237,9 +237,9 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun setLiteExtractionMode(enabled: Boolean) {
-        _uiState.update { it.copy(liteExtractionMode = enabled) }
+        _uiState.update { it.copy(liteExtractionMode = true) }
         viewModelScope.launch {
-            specPrefsStore.saveLiteExtractionMode(enabled)
+            specPrefsStore.saveLiteExtractionMode(true)
         }
     }
 
@@ -491,7 +491,7 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
             wv.evaluateJavascript(
                 VipBatchScrollScript.buildBatch28ScrollJs(
                     targetCount = targetSnapshot,
-                    liteMode = _uiState.value.liteExtractionMode,
+                    liteMode = true,
                     preScrollDelayMs = if (isAutoTrigger) 0L else 400L,
                 ),
                 null,

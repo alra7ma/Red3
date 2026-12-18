@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -73,7 +74,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -109,7 +109,6 @@ fun VipNumbersOverlay(
     val coroutineScope = rememberCoroutineScope()
 
     var inspectedNumber by remember { mutableStateOf<AnalyzedNumber?>(null) }
-    var showReferenceSheet by remember { mutableStateOf(false) }
     var showSourceAuditSheet by remember { mutableStateOf(false) }
     var webViewGeneration by remember { mutableIntStateOf(0) }
     val pageHost = remember(uiState.targetUrl) {
@@ -313,10 +312,6 @@ fun VipNumbersOverlay(
         )
     }
 
-    if (showReferenceSheet) {
-        SpecReferenceBottomSheet(onDismiss = { showReferenceSheet = false })
-    }
-
     if (showSourceAuditSheet) {
         val result = uiState.analysisResult
         SourceAuditBottomSheet(
@@ -328,7 +323,6 @@ fun VipNumbersOverlay(
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useRail = !isEmbeddedTab && maxWidth >= 680.dp
-        val acceptedBadge = uiState.analysisResult?.acceptedCount ?: 0
         val vaultBadge = uiState.vaultEntries.size
 
         Scaffold(
@@ -339,103 +333,30 @@ fun VipNumbersOverlay(
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             topBar = {
                 if (isEmbeddedTab) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.surface,
-                        tonalElevation = 1.dp,
-                    ) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    FilterChip(
-                                        selected = uiState.targetUrl == MonitorTarget.RED_URL,
-                                        onClick = {
-                                            if (uiState.targetUrl != MonitorTarget.RED_URL) {
-                                                vipViewModel.prepareLaunch(
-                                                    initialUrl = MonitorTarget.RED_URL,
-                                                    autoStartOnOpen = false,
-                                                    targetCount = redTargetCount,
-                                                )
-                                            }
-                                        },
-                                        label = { Text("فودافون ريد", maxLines = 1) },
-                                        modifier = Modifier.testTag("vip_source_red_chip"),
-                                    )
-                                    FilterChip(
-                                        selected = uiState.targetUrl == MonitorTarget.FLEX_URL,
-                                        onClick = {
-                                            if (uiState.targetUrl != MonitorTarget.FLEX_URL) {
-                                                vipViewModel.prepareLaunch(
-                                                    initialUrl = MonitorTarget.FLEX_URL,
-                                                    autoStartOnOpen = false,
-                                                    targetCount = flexTargetCount,
-                                                )
-                                            }
-                                        },
-                                        label = { Text("فودافون فليكس", maxLines = 1) },
-                                        modifier = Modifier.testTag("vip_source_flex_chip"),
-                                    )
-                                }
-                                IconButton(
-                                    onClick = { showReferenceSheet = true },
-                                    modifier = Modifier.testTag("vip_spec_reference_button"),
-                                ) {
-                                    Icon(
-                                        imageVector = AppIcons.AutoMirrored.Filled.MenuBook,
-                                        contentDescription = "مرجع المواصفة",
-                                    )
-                                }
+                    VipEmbeddedTopHeader(
+                        targetUrl = uiState.targetUrl,
+                        activeTab = uiState.activeTab,
+                        vaultBadge = vaultBadge,
+                        onSelectRed = {
+                            if (uiState.targetUrl != MonitorTarget.RED_URL) {
+                                vipViewModel.prepareLaunch(
+                                    initialUrl = MonitorTarget.RED_URL,
+                                    autoStartOnOpen = false,
+                                    targetCount = redTargetCount,
+                                )
                             }
-
-                            PrimaryTabRow(
-                                selectedTabIndex = VipTab.entries.indexOf(uiState.activeTab).coerceAtLeast(0),
-                                containerColor = MaterialTheme.colorScheme.surface,
-                            ) {
-                                VipTab.entries.forEach { tab ->
-                                    val badgeCount = when (tab) {
-                                        VipTab.REGISTRY -> acceptedBadge
-                                        VipTab.VAULT -> vaultBadge
-                                        else -> 0
-                                    }
-                                    Tab(
-                                        selected = uiState.activeTab == tab,
-                                        onClick = { vipViewModel.setActiveTab(tab) },
-                                        text = {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                            ) {
-                                                Text(
-                                                    text = tab.arabicTitle,
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    fontWeight = FontWeight.Bold,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
-                                                if (badgeCount > 0) {
-                                                    Badge {
-                                                        Text(
-                                                            text = if (badgeCount > 999) "999+" else badgeCount.toString(),
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        },
-                                        modifier = Modifier.testTag("vip_tab_${tab.name}"),
-                                    )
-                                }
+                        },
+                        onSelectFlex = {
+                            if (uiState.targetUrl != MonitorTarget.FLEX_URL) {
+                                vipViewModel.prepareLaunch(
+                                    initialUrl = MonitorTarget.FLEX_URL,
+                                    autoStartOnOpen = false,
+                                    targetCount = flexTargetCount,
+                                )
                             }
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
-                        }
-                    }
+                        },
+                        onSelectTab = vipViewModel::setActiveTab,
+                    )
                 } else {
                     CenterAlignedTopAppBar(
                         title = {
@@ -456,17 +377,6 @@ fun VipNumbersOverlay(
                                 )
                             }
                         },
-                        actions = {
-                            IconButton(
-                                onClick = { showReferenceSheet = true },
-                                modifier = Modifier.testTag("vip_spec_reference_button"),
-                            ) {
-                                Icon(
-                                    imageVector = AppIcons.AutoMirrored.Filled.MenuBook,
-                                    contentDescription = "مرجع المواصفة",
-                                )
-                            }
-                        },
                         colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
                             containerColor = MaterialTheme.colorScheme.surface,
                         ),
@@ -478,7 +388,6 @@ fun VipNumbersOverlay(
                     NavigationBar {
                         VipTab.entries.forEach { tab ->
                             val badgeCount = when (tab) {
-                                VipTab.REGISTRY -> acceptedBadge
                                 VipTab.VAULT -> vaultBadge
                                 else -> 0
                             }
@@ -523,7 +432,6 @@ fun VipNumbersOverlay(
                     NavigationRail(modifier = Modifier.fillMaxHeight()) {
                         VipTab.entries.forEach { tab ->
                             val badgeCount = when (tab) {
-                                VipTab.REGISTRY -> acceptedBadge
                                 VipTab.VAULT -> vaultBadge
                                 else -> 0
                             }
@@ -630,6 +538,86 @@ fun VipNumbersOverlay(
                     }
                 }
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun VipEmbeddedTopHeader(
+    targetUrl: String,
+    activeTab: VipTab,
+    vaultBadge: Int,
+    onSelectRed: () -> Unit,
+    onSelectFlex: () -> Unit,
+    onSelectTab: (VipTab) -> Unit,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 1.dp,
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                FilterChip(
+                    selected = targetUrl == MonitorTarget.RED_URL,
+                    onClick = onSelectRed,
+                    label = { Text("فودافون ريد", maxLines = 1) },
+                    modifier = Modifier.testTag("vip_source_red_chip"),
+                )
+                FilterChip(
+                    selected = targetUrl == MonitorTarget.FLEX_URL,
+                    onClick = onSelectFlex,
+                    label = { Text("فودافون فليكس", maxLines = 1) },
+                    modifier = Modifier.testTag("vip_source_flex_chip"),
+                )
+            }
+
+            PrimaryTabRow(
+                selectedTabIndex = VipTab.entries.indexOf(activeTab).coerceAtLeast(0),
+                containerColor = MaterialTheme.colorScheme.surface,
+            ) {
+                VipTab.entries.forEach { tab ->
+                    val badgeCount = when (tab) {
+                        VipTab.VAULT -> vaultBadge
+                        else -> 0
+                    }
+                    Tab(
+                        selected = activeTab == tab,
+                        onClick = { onSelectTab(tab) },
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("vip_tab_${tab.name}"),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            Text(
+                                text = tab.arabicTitle,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                            if (badgeCount > 0) {
+                                Badge {
+                                    Text(
+                                        text = if (badgeCount > 999) "999+" else badgeCount.toString(),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
         }
     }
 }

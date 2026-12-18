@@ -45,7 +45,7 @@ data class BackupSnapshot(
 data class BackupVipSpecPreferences(
     val targetUrl: String = MonitorTarget.RED_URL,
     val extractionMode: ExtractionMode = ExtractionMode.BATCH28_UPWARD_SCROLL,
-    val liteExtractionMode: Boolean = false,
+    val liteExtractionMode: Boolean = true,
 )
 
 data class BackupSummary(
@@ -513,7 +513,7 @@ object LocalBackupHelper {
                     extractionMode = runCatching {
                         ExtractionMode.valueOf(sp.optString("extractionMode", ExtractionMode.BATCH28_UPWARD_SCROLL.name))
                     }.getOrDefault(ExtractionMode.BATCH28_UPWARD_SCROLL),
-                    liteExtractionMode = sp.optBoolean("liteExtractionMode", false),
+                    liteExtractionMode = sp.optBoolean("liteExtractionMode", true),
                 )
             }
 

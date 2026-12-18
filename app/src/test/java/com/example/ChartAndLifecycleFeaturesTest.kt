@@ -3,15 +3,20 @@ package com.example
 import android.content.Context
 import android.widget.FrameLayout
 import android.widget.TextView
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -19,10 +24,13 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.MonitorRepository
 import com.example.data.local.AppDatabase
+import com.example.data.local.MonitorSnapshotEntity
 import com.example.data.local.SettingsDataStore
 import com.example.data.web.CounterFetcher
 import com.example.model.ChangeDirection
@@ -36,8 +44,10 @@ import com.example.model.MonitorPreferences
 import com.example.model.MonitorPreset
 import com.example.model.MonitorTarget
 import com.example.notifications.NotificationHelper
+import com.example.ui.components.ChartZoomControlBar
 import com.example.ui.components.ChartZoomViewport
 import com.example.ui.components.OnboardingDialog
+import com.example.ui.components.TelemetrySparklineCard
 import com.example.ui.components.computeNiceAxisBounds
 import com.example.ui.components.computeVisibleSeriesSlice
 import com.example.ui.components.formatAdaptiveAxisTime
@@ -47,9 +57,16 @@ import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.settings.FloatingOverlayCustomizerCard
 import com.example.ui.screens.settings.SettingsMonitoringContent
 import com.example.ui.theme.RedCounterTheme
+import com.example.ui.vip.ExtractTabScreen
+import com.example.ui.vip.VipEmbeddedTopHeader
 import com.example.util.IntervalDurationHelper
 import com.example.util.IntervalUnit
 import com.example.util.LocalBackupHelper
+import com.example.vip.VipNumbersUiState
+import com.example.vip.VipNumbersViewModel
+import com.example.vip.VipSpecPreferences
+import com.example.vip.VipSpecPreferencesStore
+import com.example.vip.VipTab
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -825,5 +842,178 @@ class ChartAndLifecycleFeaturesTest {
         composeRule.onNodeWithTag("switch_floating_overlay").assertExists()
         composeRule.onNodeWithTag("grant_overlay_permission_button").assertExists()
         composeRule.onNodeWithTag("floating_overlay_customizer_card").assertExists()
+    }
+
+    @Test
+    fun `VIP light extraction is always enabled and toggle, book icon, and registry badge are removed`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<android.app.Application>()
+        val store = VipSpecPreferencesStore(context)
+        store.saveLiteExtractionMode(false)
+        assertTrue(store.readOnce().liteExtractionMode)
+        store.replaceAll(VipSpecPreferences(liteExtractionMode = false))
+        assertTrue(store.readOnce().liteExtractionMode)
+
+        val vipVm = VipNumbersViewModel(context)
+        assertTrue(vipVm.uiState.value.liteExtractionMode)
+        vipVm.setLiteExtractionMode(false)
+        assertTrue(vipVm.uiState.value.liteExtractionMode)
+
+        composeRule.setContent {
+            RedCounterTheme {
+                Column {
+                    VipEmbeddedTopHeader(
+                        targetUrl = MonitorTarget.RED_URL,
+                        activeTab = VipTab.EXTRACT,
+                        vaultBadge = 0,
+                        onSelectRed = {},
+                        onSelectFlex = {},
+                        onSelectTab = {},
+                    )
+                    ExtractTabScreen(
+                        uiState = VipNumbersUiState(liteExtractionMode = true),
+                        viewModel = vipVm,
+                        onOpenRegistry = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("vip_spec_reference_button").assertDoesNotExist()
+        composeRule.onNodeWithTag("vip_lite_mode_chip").assertDoesNotExist()
+        composeRule.onNodeWithText("تفعيل السحب الخفيف").assertDoesNotExist()
+        composeRule.onNodeWithTag("vip_reload_and_extract_button").assertIsDisplayed()
+        composeRule.onNodeWithText("إعادة الفرز").assertIsDisplayed()
+        composeRule.onNodeWithText("تحديث وإعادة الفرز").assertDoesNotExist()
+        composeRule.onNodeWithText("الإحصاءات").assertIsDisplayed()
+        composeRule.onNodeWithTag("vip_tab_REGISTRY").assertExists()
+        composeRule.onNodeWithText("35").assertDoesNotExist()
+    }
+
+    @Test
+    fun `ChartZoomControlBar expands zoom pill to fill space before toggle button`() {
+        var viewport by mutableStateOf(ChartZoomViewport())
+        composeRule.setContent {
+            RedCounterTheme {
+                Box(modifier = Modifier.width(360.dp)) {
+                    ChartZoomControlBar(
+                        viewport = viewport,
+                        isExpanded = false,
+                        accentColor = Color(0xFF2E7D32),
+                        tagPrefix = "telemetry_chart",
+                        onZoomIn = {},
+                        onZoomOut = {},
+                        onResetZoom = {},
+                        onPanProgressChange = {},
+                        onToggleExpanded = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val pillBounds = composeRule.onNodeWithTag("telemetry_chart_zoom_pill").getUnclippedBoundsInRoot()
+        val toggleBounds = composeRule.onNodeWithTag("telemetry_chart_toggle_size").getUnclippedBoundsInRoot()
+        // Zoom pill should expand beyond minimal wrap width (~136dp) to fill available space (~250dp+).
+        assertTrue(
+            "Expected zoom pill width >= 200.dp, got ${pillBounds.width}",
+            pillBounds.width >= 200.dp,
+        )
+        // Gap between zoom pill and toggle button should match 8.dp spacing (tolerance for density rounding).
+        val gap = minOf(
+            kotlin.math.abs((toggleBounds.left - pillBounds.right).value),
+            kotlin.math.abs((pillBounds.left - toggleBounds.right).value),
+        )
+        assertTrue("Expected ~8dp gap between zoom pill and toggle button, got $gap", gap <= 12f)
+
+        composeRule.onNodeWithTag("telemetry_chart_zoom_out").assertIsDisplayed()
+        composeRule.onNodeWithTag("telemetry_chart_zoom_reset").assertIsDisplayed()
+        composeRule.onNodeWithTag("telemetry_chart_zoom_in").assertIsDisplayed()
+        composeRule.onNodeWithTag("telemetry_chart_toggle_size").assertIsDisplayed()
+
+        // Switch to zoomed state and verify reset text + pan slider remain cleanly visible alongside expanded pill.
+        composeRule.runOnIdle {
+            viewport = ChartZoomViewport(zoomScale = 2.5f, centerFraction = 0.5f)
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("telemetry_chart_zoom_pill").assertIsDisplayed()
+        composeRule.onNodeWithTag("telemetry_chart_zoom_reset_text").assertIsDisplayed()
+        composeRule.onNodeWithTag("telemetry_chart_toggle_size").assertIsDisplayed()
+        composeRule.onNodeWithTag("telemetry_chart_pan_slider").assertExists()
+    }
+
+    @Test
+    fun `TelemetrySparklineCard chips display complete centered labels without clipping`() {
+        val now = System.currentTimeMillis()
+        val snapshots = listOf(
+            MonitorSnapshotEntity(
+                timestampMs = now - 3_600_000L,
+                previousCount = 995L,
+                currentCount = 1000L,
+                delta = 5L,
+                direction = ChangeDirection.INCREASED,
+                rawCounterText = "1000",
+                extractionSource = "test",
+            ),
+            MonitorSnapshotEntity(
+                timestampMs = now - 1_800_000L,
+                previousCount = 1000L,
+                currentCount = 1010L,
+                delta = 10L,
+                direction = ChangeDirection.INCREASED,
+                rawCounterText = "1010",
+                extractionSource = "test",
+            ),
+            MonitorSnapshotEntity(
+                timestampMs = now - 60_000L,
+                previousCount = 1010L,
+                currentCount = 1025L,
+                delta = 15L,
+                direction = ChangeDirection.INCREASED,
+                rawCounterText = "1025",
+                extractionSource = "test",
+            ),
+        )
+
+        composeRule.setContent {
+            RedCounterTheme {
+                Box(modifier = Modifier.width(360.dp)) {
+                    TelemetrySparklineCard(points = snapshots)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        listOf(
+            "chart_window_all",
+            "chart_window_last_24h",
+            "chart_window_custom",
+            "chart_style_linear",
+            "chart_style_smooth",
+            "chart_toggle_hide_dots",
+        ).forEach { tag ->
+            composeRule.onNodeWithTag(tag).assertIsDisplayed()
+        }
+
+        listOf("الكل", "آخر ٢٤ ساعة", "مخصص", "خط", "منحني", "بدون نقاط").forEach { label ->
+            composeRule.onNodeWithText(label).assertIsDisplayed()
+        }
+
+        val last24Bounds = composeRule.onNodeWithTag("chart_window_last_24h").getUnclippedBoundsInRoot()
+        val customBounds = composeRule.onNodeWithTag("chart_window_custom").getUnclippedBoundsInRoot()
+        val hideDotsBounds = composeRule.onNodeWithTag("chart_toggle_hide_dots").getUnclippedBoundsInRoot()
+        assertTrue("Expected last_24h chip width >= 100.dp, got ${last24Bounds.width}", last24Bounds.width >= 100.dp)
+        assertTrue("Expected custom chip width >= 85.dp, got ${customBounds.width}", customBounds.width >= 85.dp)
+        assertTrue("Expected hide_dots chip width >= 95.dp, got ${hideDotsBounds.width}", hideDotsBounds.width >= 95.dp)
+
+        composeRule.onNodeWithTag("chart_window_last_24h").performClick()
+        composeRule.onNodeWithTag("chart_style_smooth").performClick()
+        composeRule.onNodeWithTag("chart_toggle_hide_dots").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("chart_window_last_24h").assertIsSelected()
+        composeRule.onNodeWithTag("chart_style_smooth").assertIsSelected()
+        composeRule.onNodeWithTag("chart_toggle_hide_dots").assertIsSelected()
     }
 }
