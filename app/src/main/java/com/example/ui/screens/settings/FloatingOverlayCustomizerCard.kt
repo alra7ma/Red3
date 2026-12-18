@@ -289,7 +289,7 @@ fun FloatingOverlayCustomizerCard(
                 }
 
                 Text(
-                    text = "معاينة حية • عند الضغط: ${config.primaryTapAction.arabicTitle}",
+                    text = "معاينة حية • الضغط: ${config.primaryTapAction.arabicTitle} • المطول: ${config.longPressAction.arabicTitle}",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -469,6 +469,48 @@ fun FloatingOverlayCustomizerCard(
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .testTag("floating_tap_action_${action.name.lowercase()}"),
+                    )
+                }
+            }
+
+            // 5. Long press behavior on floating bubble body
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = AppIcons.Filled.TouchApp,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text = "عند الضغط مطولاً على جسم العداد العائم",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                FloatingTapAction.entries.forEach { action ->
+                    val selected = config.longPressAction == action
+                    FilterChip(
+                        selected = selected,
+                        onClick = { onConfigChange(config.copy(longPressAction = action)) },
+                        label = { Text(action.arabicTitle) },
+                        leadingIcon = if (selected) {
+                            {
+                                Icon(
+                                    imageVector = AppIcons.Filled.Bolt,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        } else null,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("floating_long_press_action_${action.name.lowercase()}"),
                     )
                 }
             }

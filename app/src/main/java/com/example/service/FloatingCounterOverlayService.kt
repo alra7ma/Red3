@@ -10,11 +10,14 @@ import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.provider.Settings
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
@@ -69,6 +72,8 @@ class FloatingCounterOverlayService : Service() {
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var activeLongPressRunnable: Runnable? = null
     private var windowManager: WindowManager? = null
     private var rootView: LinearLayout? = null
     private var layoutParams: WindowManager.LayoutParams? = null
@@ -385,11 +390,21 @@ class FloatingCounterOverlayService : Service() {
         }
 
         val touchSlop = ViewConfiguration.get(this).scaledTouchSlop
+        val longPressTimeoutMs = ViewConfiguration.getLongPressTimeout().toLong()
         var initialX = 0
         var initialY = 0
         var initialTouchX = 0f
         var initialTouchY = 0f
         var moved = false
+        var longPressTriggered = false
+        val longPressRunnable = Runnable {
+            if (!moved) {
+                longPressTriggered = true
+                container.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                executeBubbleAction(currentConfig.longPressAction)
+            }
+        }
+        activeLongPressRunnable = longPressRunnable
 
         container.setOnTouchListener { _, event ->
             when (event.action) {
@@ -399,24 +414,37 @@ class FloatingCounterOverlayService : Service() {
                     initialTouchX = event.rawX
                     initialTouchY = event.rawY
                     moved = false
+                    longPressTriggered = false
+                    mainHandler.removeCallbacks(longPressRunnable)
+                    mainHandler.postDelayed(longPressRunnable, longPressTimeoutMs)
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val dx = (event.rawX - initialTouchX).toInt()
                     val dy = (event.rawY - initialTouchY).toInt()
-                    if (abs(dx) > touchSlop || abs(dy) > touchSlop) moved = true
-                    val dm = resources.displayMetrics
-                    val maxX = (dm.widthPixels - container.width.coerceAtLeast(dp(64))).coerceAtLeast(0)
-                    val maxY = (dm.heightPixels - container.height.coerceAtLeast(dp(48))).coerceAtLeast(0)
-                    params.x = (initialX + dx).coerceIn(0, maxX)
-                    params.y = (initialY + dy).coerceIn(0, maxY)
-                    runCatching { windowManager?.updateViewLayout(container, params) }
+                    if (abs(dx) > touchSlop || abs(dy) > touchSlop) {
+                        moved = true
+                        mainHandler.removeCallbacks(longPressRunnable)
+                    }
+                    if (!longPressTriggered) {
+                        val dm = resources.displayMetrics
+                        val maxX = (dm.widthPixels - container.width.coerceAtLeast(dp(64))).coerceAtLeast(0)
+                        val maxY = (dm.heightPixels - container.height.coerceAtLeast(dp(48))).coerceAtLeast(0)
+                        params.x = (initialX + dx).coerceIn(0, maxX)
+                        params.y = (initialY + dy).coerceIn(0, maxY)
+                        runCatching { windowManager?.updateViewLayout(container, params) }
+                    }
                     true
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (!moved) {
-                        handlePrimaryBubbleTap()
+                    mainHandler.removeCallbacks(longPressRunnable)
+                    if (!moved && !longPressTriggered) {
+                        executeBubbleAction(currentConfig.primaryTapAction)
                     }
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    mainHandler.removeCallbacks(longPressRunnable)
                     true
                 }
                 else -> false
@@ -546,8 +574,8 @@ class FloatingCounterOverlayService : Service() {
         }
     }
 
-    private fun handlePrimaryBubbleTap() {
-        when (currentConfig.primaryTapAction) {
+    private fun executeBubbleAction(action: FloatingTapAction) {
+        when (action) {
             FloatingTapAction.OPEN_APP -> openMainApp()
             FloatingTapAction.CHECK_NOW -> triggerQuickCheck()
             FloatingTapAction.TOGGLE_MONITORING -> toggleMonitoringFromBubble()
@@ -657,6 +685,8 @@ class FloatingCounterOverlayService : Service() {
     }
 
     override fun onDestroy() {
+        activeLongPressRunnable?.let { mainHandler.removeCallbacks(it) }
+        activeLongPressRunnable = null
         scope.cancel()
         rootView?.let { view ->
             runCatching { windowManager?.removeView(view) }

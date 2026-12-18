@@ -107,6 +107,7 @@ class FullBackupRestoreTest {
             floatingOverlayConfig = FloatingOverlayConfig(
                 pinnedCounterKey = "CUSTOM_99",
                 primaryTapAction = FloatingTapAction.OPEN_VIP,
+                longPressAction = FloatingTapAction.CHECK_NOW,
             ),
         )
         val customCounters = listOf(

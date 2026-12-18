@@ -114,8 +114,12 @@
     <string name="settings_section_monitoring_sub">العدادات، التخصيص، والروابط</string>
     <string name="settings_section_alerts_title">التنبيهات والنوم</string>
     <string name="settings_section_alerts_sub">الإشعارات، النغمة، وكتم النوم</string>
-    <string name="settings_section_system_title">المظهر والنظام</string>
-    <string name="settings_section_system_sub">الثيم، العائم، والنسخ الاحتياطي</string>
+    <string name="settings_section_floating_title">الزر العائم</string>
+    <string name="settings_section_floating_sub">التفعيل، المحتوى، وإجراء الضغط</string>
+    <string name="settings_section_system_title">المظهر والواجهة</string>
+    <string name="settings_section_system_sub">الثيم، الألوان، وجولة التعريف</string>
+    <string name="settings_section_battery_backup_title">البطارية والنسخ الاحتياطي</string>
+    <string name="settings_section_battery_backup_sub">البطارية والبيانات، والنسخ الاحتياطي الشامل</string>
 
     <!-- Settings Details -->
     <string name="interval_unit_second">ثانية</string>

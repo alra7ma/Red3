@@ -12,6 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.R
@@ -26,13 +27,17 @@ import com.example.ui.components.CustomCounterEditDialog
 import com.example.ui.screens.settings.SettingsAccordionCard
 import com.example.ui.screens.settings.SettingsAlertsContent
 import com.example.ui.screens.settings.SettingsAppearanceSystemContent
+import com.example.ui.screens.settings.SettingsBatteryBackupContent
+import com.example.ui.screens.settings.SettingsFloatingContent
 import com.example.ui.screens.settings.SettingsMonitoringContent
 import com.example.ui.theme.SignalAmber
 
 private enum class SettingsAccordionSection {
     MONITORING,
     ALERTS,
+    FLOATING,
     SYSTEM,
+    BATTERY_BACKUP,
 }
 
 @Composable
@@ -126,7 +131,9 @@ fun SettingsScreen(
     }
 
     LazyColumn(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("settings_list"),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -192,30 +199,61 @@ fun SettingsScreen(
         }
 
         item {
+            val floatingActive = prefs.floatingOverlayEnabled && hasOverlayPermission
             SettingsAccordionCard(
-                title = stringResource(R.string.settings_section_system_title),
-                subtitle = stringResource(R.string.settings_section_system_sub),
-                icon = AppIcons.Filled.Tune,
-                expanded = SettingsAccordionSection.SYSTEM in expandedSections,
-                onToggleExpand = { toggleSection(SettingsAccordionSection.SYSTEM) },
-                sectionTag = "settings_section_system",
-                badgeText = if (prefs.floatingOverlayEnabled && hasOverlayPermission) "عائم نشط" else null,
+                title = stringResource(R.string.settings_section_floating_title),
+                subtitle = stringResource(R.string.settings_section_floating_sub),
+                icon = AppIcons.Filled.PictureInPictureAlt,
+                expanded = SettingsAccordionSection.FLOATING in expandedSections,
+                onToggleExpand = { toggleSection(SettingsAccordionSection.FLOATING) },
+                sectionTag = "settings_section_floating",
+                badgeText = if (floatingActive) "نشط" else null,
             ) {
-                SettingsAppearanceSystemContent(
+                SettingsFloatingContent(
                     prefs = prefs,
                     counters = counters,
-                    totalSnapshotsCount = totalSnapshotsCount,
-                    isIgnoringBatteryOptimizations = isIgnoringBatteryOptimizations,
-                    isBackgroundDataUnrestricted = isBackgroundDataUnrestricted,
                     hasOverlayPermission = hasOverlayPermission,
-                    onThemeModeChange = onThemeModeChange,
-                    onThemePaletteChange = onThemePaletteChange,
-                    onRequestIgnoreBatteryOptimizations = onRequestIgnoreBatteryOptimizations,
-                    onRequestUnrestrictedData = onRequestUnrestrictedData,
                     onFloatingOverlayChange = onFloatingOverlayChange,
                     onFloatingOverlayConfigChange = onFloatingOverlayConfigChange,
                     onRequestOverlayPermission = onRequestOverlayPermission,
+                )
+            }
+        }
+
+        item {
+            SettingsAccordionCard(
+                title = stringResource(R.string.settings_section_system_title),
+                subtitle = stringResource(R.string.settings_section_system_sub),
+                icon = AppIcons.Filled.Palette,
+                expanded = SettingsAccordionSection.SYSTEM in expandedSections,
+                onToggleExpand = { toggleSection(SettingsAccordionSection.SYSTEM) },
+                sectionTag = "settings_section_system",
+            ) {
+                SettingsAppearanceSystemContent(
+                    prefs = prefs,
+                    onThemeModeChange = onThemeModeChange,
+                    onThemePaletteChange = onThemePaletteChange,
                     onReplayOnboarding = onReplayOnboarding,
+                )
+            }
+        }
+
+        item {
+            SettingsAccordionCard(
+                title = stringResource(R.string.settings_section_battery_backup_title),
+                subtitle = stringResource(R.string.settings_section_battery_backup_sub),
+                icon = AppIcons.Filled.Backup,
+                expanded = SettingsAccordionSection.BATTERY_BACKUP in expandedSections,
+                onToggleExpand = { toggleSection(SettingsAccordionSection.BATTERY_BACKUP) },
+                sectionTag = "settings_section_battery_backup",
+            ) {
+                SettingsBatteryBackupContent(
+                    countersCount = counters.size,
+                    totalSnapshotsCount = totalSnapshotsCount,
+                    isIgnoringBatteryOptimizations = isIgnoringBatteryOptimizations,
+                    isBackgroundDataUnrestricted = isBackgroundDataUnrestricted,
+                    onRequestIgnoreBatteryOptimizations = onRequestIgnoreBatteryOptimizations,
+                    onRequestUnrestrictedData = onRequestUnrestrictedData,
                     onExportLocalBackup = onExportLocalBackup,
                     onImportLocalBackup = onImportLocalBackup,
                     onImportMultipleLocalBackups = onImportMultipleLocalBackups,

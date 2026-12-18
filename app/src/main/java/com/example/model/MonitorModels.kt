@@ -198,14 +198,15 @@ enum class FloatingTapAction(val arabicTitle: String) {
 data class FloatingOverlayConfig(
     val pinnedCounterKey: String = "",
     val showStatusDot: Boolean = true,
-    val showCounterName: Boolean = true,
+    val showCounterName: Boolean = false,
     val showCountValue: Boolean = true,
-    val showDeltaChip: Boolean = true,
-    val showVipButton: Boolean = true,
-    val showRefreshButton: Boolean = true,
+    val showDeltaChip: Boolean = false,
+    val showVipButton: Boolean = false,
+    val showRefreshButton: Boolean = false,
     val showMonitorToggleButton: Boolean = false,
     val showCloseButton: Boolean = true,
-    val primaryTapAction: FloatingTapAction = FloatingTapAction.OPEN_APP,
+    val primaryTapAction: FloatingTapAction = FloatingTapAction.CHECK_NOW,
+    val longPressAction: FloatingTapAction = FloatingTapAction.OPEN_APP,
 )
 
 data class MonitorPreferences(

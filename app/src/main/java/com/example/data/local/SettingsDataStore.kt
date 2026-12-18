@@ -453,21 +453,27 @@ class SettingsDataStore(private val context: Context) {
         if (raw.isBlank()) return FloatingOverlayConfig()
         return runCatching {
             val obj = JSONObject(raw)
+            val defaults = FloatingOverlayConfig()
             FloatingOverlayConfig(
-                pinnedCounterKey = obj.optString("pinnedCounterKey", ""),
-                showStatusDot = obj.optBoolean("showStatusDot", true),
-                showCounterName = obj.optBoolean("showCounterName", true),
-                showCountValue = obj.optBoolean("showCountValue", true),
-                showDeltaChip = obj.optBoolean("showDeltaChip", true),
-                showVipButton = obj.optBoolean("showVipButton", true),
-                showRefreshButton = obj.optBoolean("showRefreshButton", true),
-                showMonitorToggleButton = obj.optBoolean("showMonitorToggleButton", false),
-                showCloseButton = obj.optBoolean("showCloseButton", true),
+                pinnedCounterKey = obj.optString("pinnedCounterKey", defaults.pinnedCounterKey),
+                showStatusDot = obj.optBoolean("showStatusDot", defaults.showStatusDot),
+                showCounterName = obj.optBoolean("showCounterName", defaults.showCounterName),
+                showCountValue = obj.optBoolean("showCountValue", defaults.showCountValue),
+                showDeltaChip = obj.optBoolean("showDeltaChip", defaults.showDeltaChip),
+                showVipButton = obj.optBoolean("showVipButton", defaults.showVipButton),
+                showRefreshButton = obj.optBoolean("showRefreshButton", defaults.showRefreshButton),
+                showMonitorToggleButton = obj.optBoolean("showMonitorToggleButton", defaults.showMonitorToggleButton),
+                showCloseButton = obj.optBoolean("showCloseButton", defaults.showCloseButton),
                 primaryTapAction = runCatching {
                     FloatingTapAction.valueOf(
-                        obj.optString("primaryTapAction", FloatingTapAction.OPEN_APP.name)
+                        obj.optString("primaryTapAction", defaults.primaryTapAction.name)
                     )
-                }.getOrDefault(FloatingTapAction.OPEN_APP),
+                }.getOrDefault(defaults.primaryTapAction),
+                longPressAction = runCatching {
+                    FloatingTapAction.valueOf(
+                        obj.optString("longPressAction", defaults.longPressAction.name)
+                    )
+                }.getOrDefault(defaults.longPressAction),
             )
         }.getOrDefault(FloatingOverlayConfig())
     }
@@ -484,6 +490,7 @@ class SettingsDataStore(private val context: Context) {
             put("showMonitorToggleButton", config.showMonitorToggleButton)
             put("showCloseButton", config.showCloseButton)
             put("primaryTapAction", config.primaryTapAction.name)
+            put("longPressAction", config.longPressAction.name)
         }.toString()
 
     suspend fun setHasCompletedOnboarding(completed: Boolean) {

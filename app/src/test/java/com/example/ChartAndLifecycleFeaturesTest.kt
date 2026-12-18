@@ -12,11 +12,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.MonitorRepository
@@ -41,6 +43,7 @@ import com.example.ui.components.computeVisibleSeriesSlice
 import com.example.ui.components.formatAdaptiveAxisTime
 import com.example.ui.components.formatElapsedDurationArabic
 import com.example.ui.components.formatSignedPercentChange
+import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.settings.FloatingOverlayCustomizerCard
 import com.example.ui.screens.settings.SettingsMonitoringContent
 import com.example.ui.theme.RedCounterTheme
@@ -508,6 +511,7 @@ class ChartAndLifecycleFeaturesTest {
             showMonitorToggleButton = true,
             showCloseButton = false,
             primaryTapAction = FloatingTapAction.OPEN_VIP,
+            longPressAction = FloatingTapAction.OPEN_LIVE_PAGE,
         )
         settings.setFloatingOverlayConfig(customConfig)
 
@@ -563,6 +567,18 @@ class ChartAndLifecycleFeaturesTest {
         }
         composeRule.waitForIdle()
 
+        assertEquals("", currentConfig.pinnedCounterKey)
+        assertTrue(currentConfig.showStatusDot)
+        assertFalse(currentConfig.showCounterName)
+        assertTrue(currentConfig.showCountValue)
+        assertFalse(currentConfig.showDeltaChip)
+        assertFalse(currentConfig.showVipButton)
+        assertFalse(currentConfig.showRefreshButton)
+        assertFalse(currentConfig.showMonitorToggleButton)
+        assertTrue(currentConfig.showCloseButton)
+        assertEquals(FloatingTapAction.CHECK_NOW, currentConfig.primaryTapAction)
+        assertEquals(FloatingTapAction.OPEN_APP, currentConfig.longPressAction)
+
         composeRule.onNodeWithTag("floating_counter_option_${MonitorTarget.KEY_FLEX}")
             .performScrollTo()
             .performClick()
@@ -573,7 +589,7 @@ class ChartAndLifecycleFeaturesTest {
             .performScrollTo()
             .performClick()
         composeRule.waitForIdle()
-        assertFalse(currentConfig.showCounterName)
+        assertTrue(currentConfig.showCounterName)
 
         composeRule.onNodeWithTag("floating_toggle_monitor_button")
             .performScrollTo()
@@ -586,6 +602,12 @@ class ChartAndLifecycleFeaturesTest {
             .performClick()
         composeRule.waitForIdle()
         assertEquals(FloatingTapAction.OPEN_VIP, currentConfig.primaryTapAction)
+
+        composeRule.onNodeWithTag("floating_long_press_action_toggle_monitoring")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(FloatingTapAction.TOGGLE_MONITORING, currentConfig.longPressAction)
 
         composeRule.onNodeWithTag("floating_config_reset_button")
             .performScrollTo()
@@ -700,5 +722,108 @@ class ChartAndLifecycleFeaturesTest {
         assertNull(com.example.ui.components.normalizeCustomHttpsUrl("file:///etc/passwd"))
         assertNull(com.example.ui.components.normalizeCustomHttpsUrl("   "))
         assertNull(com.example.ui.components.normalizeCustomHttpsUrl("not a url"))
+    }
+
+    @Test
+    fun `SettingsScreen places floating overlay controls in dedicated floating section separate from system`() {
+        composeRule.setContent {
+            RedCounterTheme {
+                SettingsScreen(
+                    prefs = MonitorPreferences(),
+                    counters = emptyList(),
+                    isIgnoringBatteryOptimizations = true,
+                    isBackgroundDataUnrestricted = true,
+                    hasOverlayPermission = false,
+                    formatInterval = { "${it}ث" },
+                    onFlashDropAlertChange = {},
+                    onAutoVipSnapshotChange = {},
+                    onPersistentNotificationChange = {},
+                    onQuietHoursEnabledChange = {},
+                    onQuietStartMinutesChange = {},
+                    onQuietEndMinutesChange = {},
+                    onMorningSummaryEnabledChange = {},
+                    onTestMorningSummary = {},
+                    onVibrationChange = {},
+                    onSelectAlertTone = { _, _ -> },
+                    onThemeModeChange = {},
+                    onThemePaletteChange = {},
+                    onRequestIgnoreBatteryOptimizations = {},
+                    onRequestUnrestrictedData = {},
+                    onFloatingOverlayChange = {},
+                    onFloatingOverlayConfigChange = {},
+                    onRequestOverlayPermission = {},
+                    onTestAlert = {},
+                    onSelectCounter = {},
+                    onUpdateCounterConfig = { _, _ -> },
+                    onAddCustomCounter = { _, _, _ -> },
+                    onUpdateCustomCounter = { _, _, _ -> },
+                    onDeleteCustomCounter = {},
+                    onOpenLivePickerForCounter = {},
+                    onClearCustomSelector = {},
+                    onReplayOnboarding = {},
+                    onExportLocalBackup = {},
+                    onImportLocalBackup = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("settings_section_monitoring_header")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("settings_section_floating"))
+        composeRule.onNodeWithTag("settings_section_floating").assertExists()
+
+        composeRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("settings_section_system"))
+        composeRule.onNodeWithTag("settings_section_system").assertExists()
+
+        composeRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("settings_section_battery_backup"))
+        composeRule.onNodeWithTag("settings_section_battery_backup").assertExists()
+
+        // Expand system section first: floating, battery, and backup controls must NOT live here anymore.
+        composeRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("settings_section_system_header"))
+        composeRule.onNodeWithTag("settings_section_system_header").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("theme_light_chip").assertExists()
+        composeRule.onNodeWithTag("floating_overlay_customizer_card").assertDoesNotExist()
+        composeRule.onNodeWithTag("switch_floating_overlay").assertDoesNotExist()
+        composeRule.onNodeWithTag("settings_battery_button").assertDoesNotExist()
+        composeRule.onNodeWithTag("export_local_backup_button").assertDoesNotExist()
+
+        // Collapse system, then expand dedicated battery & backup section.
+        composeRule.onNodeWithTag("settings_section_system_header")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("settings_section_battery_backup_header"))
+        composeRule.onNodeWithTag("settings_section_battery_backup_header").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("settings_battery_button").performScrollTo().assertExists()
+        composeRule.onNodeWithTag("settings_data_unrestricted_button").performScrollTo().assertExists()
+        composeRule.onNodeWithTag("export_local_backup_button").performScrollTo().assertExists()
+        composeRule.onNodeWithTag("import_local_backup_button").performScrollTo().assertExists()
+        composeRule.onNodeWithTag("import_multiple_backups_button").performScrollTo().assertExists()
+
+        // Collapse battery & backup, then expand dedicated floating section: floating controls appear there.
+        composeRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("settings_section_battery_backup_header"))
+        composeRule.onNodeWithTag("settings_section_battery_backup_header").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("settings_section_floating_header"))
+        composeRule.onNodeWithTag("settings_section_floating_header").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("switch_floating_overlay").assertExists()
+        composeRule.onNodeWithTag("grant_overlay_permission_button").assertExists()
+        composeRule.onNodeWithTag("floating_overlay_customizer_card").assertExists()
     }
 }

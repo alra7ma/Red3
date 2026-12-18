@@ -18,7 +18,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -39,29 +38,14 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.model.AppThemeMode
 import com.example.model.AppThemePalette
-import com.example.model.CounterProfile
-import com.example.model.FloatingOverlayConfig
 import com.example.model.MonitorPreferences
 
 @Composable
 fun SettingsAppearanceSystemContent(
     prefs: MonitorPreferences,
-    counters: List<CounterProfile> = emptyList(),
-    totalSnapshotsCount: Int = 0,
-    isIgnoringBatteryOptimizations: Boolean,
-    isBackgroundDataUnrestricted: Boolean,
-    hasOverlayPermission: Boolean,
     onThemeModeChange: (AppThemeMode) -> Unit,
     onThemePaletteChange: (AppThemePalette) -> Unit,
-    onRequestIgnoreBatteryOptimizations: () -> Unit,
-    onRequestUnrestrictedData: () -> Unit,
-    onFloatingOverlayChange: (Boolean) -> Unit,
-    onFloatingOverlayConfigChange: (FloatingOverlayConfig) -> Unit = {},
-    onRequestOverlayPermission: () -> Unit,
     onReplayOnboarding: () -> Unit,
-    onExportLocalBackup: () -> Unit,
-    onImportLocalBackup: () -> Unit,
-    onImportMultipleLocalBackups: () -> Unit = {},
 ) {
     // Theme Selector
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -218,47 +202,7 @@ fun SettingsAppearanceSystemContent(
 
     HorizontalDivider()
 
-    // Floating Overlay + Quick Tile
-    SettingSwitchRow(
-        title = "العداد العائم",
-        subtitle = "عرض القراءة فوق التطبيقات",
-        checked = prefs.floatingOverlayEnabled && hasOverlayPermission,
-        onCheckedChange = { wantEnabled ->
-            if (wantEnabled && !hasOverlayPermission) {
-                onRequestOverlayPermission()
-            } else {
-                onFloatingOverlayChange(wantEnabled)
-            }
-        },
-        testTag = "switch_floating_overlay",
-    )
-
-    if (!hasOverlayPermission) {
-        OutlinedButton(
-            onClick = onRequestOverlayPermission,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(48.dp)
-                .testTag("grant_overlay_permission_button"),
-        ) {
-            Icon(
-                imageVector = AppIcons.Filled.PictureInPictureAlt,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text("منح إذن العائم")
-        }
-    }
-
-    FloatingOverlayCustomizerCard(
-        config = prefs.floatingOverlayConfig,
-        counters = counters,
-        activeCounterKey = prefs.activeCounterKey,
-        activeCounterName = prefs.activeCounterName,
-        onConfigChange = onFloatingOverlayConfigChange,
-    )
-
+    // Quick Tile tip
     Surface(
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
@@ -284,61 +228,6 @@ fun SettingsAppearanceSystemContent(
         }
     }
 
-    HorizontalDivider()
-
-    // Battery & Unrestricted Data
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(
-            imageVector = AppIcons.Filled.BatteryChargingFull,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(18.dp),
-        )
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(
-            text = stringResource(R.string.settings_background_title),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-        )
-    }
-
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        FilledTonalButton(
-            onClick = onRequestIgnoreBatteryOptimizations,
-            modifier = Modifier
-                .weight(1f)
-                .height(48.dp)
-                .testTag("settings_battery_button"),
-        ) {
-            Icon(imageVector = AppIcons.Filled.BatteryChargingFull, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = if (isIgnoringBatteryOptimizations) "البطارية غير مقيدة ✓" else "استثناء البطارية",
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-
-        OutlinedButton(
-            onClick = onRequestUnrestrictedData,
-            modifier = Modifier
-                .weight(1f)
-                .height(48.dp)
-                .testTag("settings_data_unrestricted_button"),
-        ) {
-            Icon(imageVector = AppIcons.Filled.DataSaverOff, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = if (isBackgroundDataUnrestricted) "بيانات غير مقيدة ✓" else "بيانات غير مقيدة",
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-
     OutlinedButton(
         onClick = onReplayOnboarding,
         modifier = Modifier
@@ -349,92 +238,5 @@ fun SettingsAppearanceSystemContent(
         Icon(imageVector = AppIcons.AutoMirrored.Filled.HelpOutline, contentDescription = null, modifier = Modifier.size(18.dp))
         Spacer(modifier = Modifier.width(6.dp))
         Text(stringResource(R.string.settings_replay_onboarding))
-    }
-
-    HorizontalDivider()
-
-    // Full Local JSON Backup (Readings, Logs, Settings, VIP & Profiles)
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(
-            imageVector = AppIcons.Filled.Backup,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(18.dp),
-        )
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(
-            text = "النسخ الاحتياطي الشامل (JSON)",
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-        )
-    }
-
-    Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Text(
-                text = "يشمل تصدير واستيراد كل القراءات وسجلات التاريخ، العدادات المخصصة، أرقام الخزنة وجولات VIP، وكافة الإعدادات للاستكمال فوراً بعد إعادة التثبيت.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                text = "المتاح حالياً: ${counters.size} عداد • $totalSnapshotsCount سجل قراءة",
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary,
-            )
-        }
-    }
-
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        FilledTonalButton(
-            onClick = onExportLocalBackup,
-            modifier = Modifier
-                .weight(1f)
-                .height(48.dp)
-                .testTag("export_local_backup_button"),
-        ) {
-            Icon(imageVector = AppIcons.Filled.FileUpload, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(text = "تصدير الكل", maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-
-        OutlinedButton(
-            onClick = onImportLocalBackup,
-            modifier = Modifier
-                .weight(1f)
-                .height(48.dp)
-                .testTag("import_local_backup_button"),
-        ) {
-            Icon(imageVector = AppIcons.Filled.FileDownload, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(text = "استيراد نسخة", maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-    }
-
-    FilledTonalButton(
-        onClick = onImportMultipleLocalBackups,
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(48.dp)
-            .testTag("import_multiple_backups_button"),
-    ) {
-        Icon(imageVector = AppIcons.Filled.Layers, contentDescription = null, modifier = Modifier.size(18.dp))
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(
-            text = "استيراد عدة نسخ دفعة واحدة",
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
 }

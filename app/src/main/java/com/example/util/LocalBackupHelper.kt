@@ -191,6 +191,7 @@ object LocalBackupHelper {
                 put("showMonitorToggleButton", fc.showMonitorToggleButton)
                 put("showCloseButton", fc.showCloseButton)
                 put("primaryTapAction", fc.primaryTapAction.name)
+                put("longPressAction", fc.longPressAction.name)
             })
 
             val quietEventsArr = JSONArray()
@@ -536,19 +537,23 @@ object LocalBackupHelper {
             }
 
             val floatingCfg = root.optJSONObject("floatingOverlayConfig")?.let { f ->
+                val defaults = FloatingOverlayConfig()
                 FloatingOverlayConfig(
-                    pinnedCounterKey = f.optString("pinnedCounterKey", ""),
-                    showStatusDot = f.optBoolean("showStatusDot", true),
-                    showCounterName = f.optBoolean("showCounterName", true),
-                    showCountValue = f.optBoolean("showCountValue", true),
-                    showDeltaChip = f.optBoolean("showDeltaChip", true),
-                    showVipButton = f.optBoolean("showVipButton", true),
-                    showRefreshButton = f.optBoolean("showRefreshButton", true),
-                    showMonitorToggleButton = f.optBoolean("showMonitorToggleButton", false),
-                    showCloseButton = f.optBoolean("showCloseButton", true),
+                    pinnedCounterKey = f.optString("pinnedCounterKey", defaults.pinnedCounterKey),
+                    showStatusDot = f.optBoolean("showStatusDot", defaults.showStatusDot),
+                    showCounterName = f.optBoolean("showCounterName", defaults.showCounterName),
+                    showCountValue = f.optBoolean("showCountValue", defaults.showCountValue),
+                    showDeltaChip = f.optBoolean("showDeltaChip", defaults.showDeltaChip),
+                    showVipButton = f.optBoolean("showVipButton", defaults.showVipButton),
+                    showRefreshButton = f.optBoolean("showRefreshButton", defaults.showRefreshButton),
+                    showMonitorToggleButton = f.optBoolean("showMonitorToggleButton", defaults.showMonitorToggleButton),
+                    showCloseButton = f.optBoolean("showCloseButton", defaults.showCloseButton),
                     primaryTapAction = runCatching {
-                        FloatingTapAction.valueOf(f.optString("primaryTapAction", FloatingTapAction.OPEN_APP.name))
-                    }.getOrDefault(FloatingTapAction.OPEN_APP),
+                        FloatingTapAction.valueOf(f.optString("primaryTapAction", defaults.primaryTapAction.name))
+                    }.getOrDefault(defaults.primaryTapAction),
+                    longPressAction = runCatching {
+                        FloatingTapAction.valueOf(f.optString("longPressAction", defaults.longPressAction.name))
+                    }.getOrDefault(defaults.longPressAction),
                 )
             } ?: FloatingOverlayConfig()
 
