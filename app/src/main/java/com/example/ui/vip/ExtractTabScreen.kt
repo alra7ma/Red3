@@ -478,20 +478,44 @@ fun ExtractTabScreen(
 
                 items(uiState.archivedRuns, key = { it.id }) { run ->
                     val isCurrent = uiState.activeRunId == run.id
+                    val hasGroup1 = run.group1Count > 0
+                    val group1GradientBrush = remember {
+                        Brush.horizontalGradient(
+                            colors = listOf(Color(0xFFC4ECFF), Color(0xFFFCD6E8)),
+                        )
+                    }
+                    val cardTitleColor = if (hasGroup1) Color(0xFF0F172A) else MaterialTheme.colorScheme.onSurface
+                    val cardMetaColor = if (hasGroup1) Color(0xFF1E293B) else MaterialTheme.colorScheme.onSurfaceVariant
+                    val autoBadgeBg = if (hasGroup1) Color(0xFF92400E).copy(alpha = 0.14f) else SignalAmber.copy(alpha = 0.16f)
+                    val autoBadgeFg = if (hasGroup1) Color(0xFF92400E) else SignalAmber
+                    val currentBadgeBg = if (hasGroup1) Color(0xFF065F46).copy(alpha = 0.14f) else SignalEmerald.copy(alpha = 0.16f)
+                    val currentBadgeFg = if (hasGroup1) Color(0xFF065F46) else SignalEmerald
+                    val deleteTint = if (hasGroup1) Color(0xFFB91C1C) else MaterialTheme.colorScheme.error
                     Card(
+                        onClick = { viewModel.loadArchivedRun(run) },
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("vip_archive_card_${run.id}"),
                         shape = MaterialTheme.shapes.medium,
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (hasGroup1) Color.Transparent else MaterialTheme.colorScheme.surface,
+                        ),
                         border = BorderStroke(
-                            1.dp,
-                            if (isCurrent) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
+                            width = if (isCurrent && hasGroup1) 2.dp else 1.dp,
+                            color = when {
+                                isCurrent -> MaterialTheme.colorScheme.primary
+                                hasGroup1 -> Color(0xFF38BDF8).copy(alpha = 0.7f)
+                                else -> MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
+                            },
                         ),
                     ) {
                         Column(
-                            modifier = Modifier.padding(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .then(
+                                    if (hasGroup1) Modifier.background(brush = group1GradientBrush) else Modifier,
+                                )
+                                .padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Row(
@@ -505,19 +529,20 @@ fun ExtractTabScreen(
                                     modifier = Modifier.weight(1f),
                                 ) {
                                     Text(
-                                        text = run.sourceTitle,
-                                        style = MaterialTheme.typography.labelLarge,
+                                        text = TimeFormatter.formatArabicDayMonth(run.timestampMs),
+                                        style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.Bold,
+                                        color = cardTitleColor,
                                     )
                                     if (run.isAutoSnapshot) {
                                         Surface(
                                             shape = RoundedCornerShape(6.dp),
-                                            color = SignalAmber.copy(alpha = 0.16f),
+                                            color = autoBadgeBg,
                                         ) {
                                             Text(
                                                 text = "تلقائي عند القفزة",
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = SignalAmber,
+                                                color = autoBadgeFg,
                                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                             )
                                         }
@@ -525,50 +550,42 @@ fun ExtractTabScreen(
                                     if (isCurrent) {
                                         Surface(
                                             shape = RoundedCornerShape(6.dp),
-                                            color = SignalEmerald.copy(alpha = 0.16f),
+                                            color = currentBadgeBg,
                                         ) {
                                             Text(
                                                 text = "معروض الآن",
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = SignalEmerald,
+                                                color = currentBadgeFg,
                                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                             )
                                         }
                                     }
                                 }
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    FilledTonalButton(
-                                        onClick = { viewModel.loadArchivedRun(run) },
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                                        modifier = Modifier
-                                            .height(48.dp)
-                                            .testTag("vip_archive_restore_${run.id}"),
-                                    ) {
-                                        Icon(
-                                            imageVector = AppIcons.Filled.Restore,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(15.dp),
-                                        )
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text("استعادة", style = MaterialTheme.typography.labelSmall)
-                                    }
-                                    IconButton(
-                                        onClick = { pendingDeleteRun = run },
-                                    ) {
-                                        Icon(
-                                            imageVector = AppIcons.Filled.DeleteOutline,
-                                            contentDescription = "حذف الجولة",
-                                            tint = MaterialTheme.colorScheme.error,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    }
+                                IconButton(
+                                    onClick = { pendingDeleteRun = run },
+                                    modifier = Modifier.testTag("vip_archive_delete_${run.id}"),
+                                ) {
+                                    Icon(
+                                        imageVector = AppIcons.Filled.DeleteOutline,
+                                        contentDescription = "حذف الجولة",
+                                        tint = deleteTint,
+                                        modifier = Modifier.size(18.dp),
+                                    )
                                 }
                             }
                             Text(
-                                text = "${TimeFormatter.formatDateTime12h(run.timestampMs)} • مقبول: ${run.acceptedCount} (م١: ${run.group1Count} | م٢: ${run.group2Count} | م٣: ${run.group3Count})",
+                                text = "${TimeFormatter.formatTime12h(run.timestampMs)} • الفريد: ${run.uniqueCount} • المقبول: ${run.acceptedCount}",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = cardMetaColor,
                             )
+                            if (hasGroup1) {
+                                Text(
+                                    text = "هذه الجولة تحتوي على ${run.group1Count} رقم من المجموعة ١",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF831843),
+                                )
+                            }
                         }
                     }
                 }

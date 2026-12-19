@@ -79,15 +79,23 @@ object TimeFormatter {
     }
 
     /**
-     * Strictly formatted as e.g. "٧ ديسمبر - ١٠:٤٥:١٣م"
+     * Formatted as e.g. "١٩ ديسمبر"
      */
-    fun formatArabicDayMonthTime12hSec(timestampMs: Long): String {
+    fun formatArabicDayMonth(timestampMs: Long): String {
         val cal = Calendar.getInstance().apply { timeInMillis = timestampMs }
         val day = formatArabicNumber(cal.get(Calendar.DAY_OF_MONTH).toLong())
         val monthIdx = cal.get(Calendar.MONTH).coerceIn(0, arabicMonths.lastIndex)
         val month = arabicMonths[monthIdx]
+        return "$day $month"
+    }
+
+    /**
+     * Strictly formatted as e.g. "٧ ديسمبر - ١٠:٤٥:١٣م"
+     */
+    fun formatArabicDayMonthTime12hSec(timestampMs: Long): String {
+        val date = formatArabicDayMonth(timestampMs)
         val time = formatArabicTime12hSec(timestampMs)
-        return "$day $month - $time"
+        return "$date - $time"
     }
 
     /**

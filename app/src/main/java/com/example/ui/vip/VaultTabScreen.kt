@@ -13,24 +13,21 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -42,18 +39,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.JetBrainsMonoFamily
+import com.example.ui.theme.LocalIsDarkTheme
 import com.example.ui.theme.SignalAmber
 import com.example.ui.theme.SignalEmerald
-import com.example.util.TimeFormatter
-import com.example.util.copyPlainTextToClipboard
 import com.example.vip.VipAnalysisResult
 import com.example.vip.VipNumberMetrics
 import com.example.vip.VipVaultEntry
@@ -67,12 +62,9 @@ fun VaultTabScreen(
     onRemoveEntry: (String) -> Unit,
     onCopied: (String) -> Unit,
 ) {
-    val context = LocalContext.current
-    var searchQuery by remember { mutableStateOf("") }
-    var availableOnly by remember { mutableStateOf(false) }
-    var editingNoteEntry by remember { mutableStateOf<VipVaultEntry?>(null) }
-    var noteDraft by remember { mutableStateOf("") }
+    val isDarkTheme = LocalIsDarkTheme.current
     var pendingRemoveEntry by remember { mutableStateOf<VipVaultEntry?>(null) }
+    var showConfirmRemoveUnavailable by remember { mutableStateOf(false) }
 
     val analyzedMap = remember(analysisResult) {
         analysisResult?.analyzedNumbers?.associateBy { it.number }.orEmpty()
@@ -81,57 +73,9 @@ fun VaultTabScreen(
     val liveAvailableCount = remember(vaultEntries, analyzedMap) {
         vaultEntries.count { it.number in analyzedMap }
     }
-
-    val filteredEntries = remember(vaultEntries, searchQuery, availableOnly, analyzedMap, hasLivePool) {
-        val q = searchQuery.trim().lowercase()
-        vaultEntries.filter { entry ->
-            val matchesQuery = q.isEmpty() ||
-                entry.number.contains(q) ||
-                entry.note.lowercase().contains(q)
-            val matchesAvail = !availableOnly || !hasLivePool || entry.number in analyzedMap
-            matchesQuery && matchesAvail
-        }
-    }
-
-    editingNoteEntry?.let { target ->
-        AlertDialog(
-            onDismissRequest = { editingNoteEntry = null },
-            title = {
-                Text(
-                    text = "ملاحظة للرقم ${target.number}",
-                    fontWeight = FontWeight.Bold,
-                )
-            },
-            text = {
-                OutlinedTextField(
-                    value = noteDraft,
-                    onValueChange = { noteDraft = it.take(80) },
-                    label = { Text("ملاحظة للرقم") },
-                    placeholder = { Text("مثلاً: رقم مميز") },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("vault_note_input"),
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        onUpdateNote(target.number, noteDraft)
-                        editingNoteEntry = null
-                        onCopied("تم حفظ الملاحظة")
-                    },
-                    modifier = Modifier.testTag("vault_note_save_button"),
-                ) {
-                    Text("حفظ")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { editingNoteEntry = null }) {
-                    Text("إلغاء")
-                }
-            },
-        )
+    val unavailableEntries = remember(vaultEntries, analyzedMap, hasLivePool) {
+        if (!hasLivePool) emptyList()
+        else vaultEntries.filter { it.number !in analyzedMap }
     }
 
     pendingRemoveEntry?.let { target ->
@@ -163,6 +107,41 @@ fun VaultTabScreen(
             },
             dismissButton = {
                 TextButton(onClick = { pendingRemoveEntry = null }) {
+                    Text("إلغاء")
+                }
+            },
+        )
+    }
+
+    if (showConfirmRemoveUnavailable && unavailableEntries.isNotEmpty()) {
+        AlertDialog(
+            onDismissRequest = { showConfirmRemoveUnavailable = false },
+            title = {
+                Text(
+                    text = "حذف الأرقام التي لم تعد متوفرة",
+                    fontWeight = FontWeight.Bold,
+                )
+            },
+            text = {
+                Text("هل تريد حذف ${unavailableEntries.size} رقم لم يعد متوفراً من الخزنة نهائياً؟")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val targets = unavailableEntries.map { it.number }
+                        targets.forEach { onRemoveEntry(it) }
+                        showConfirmRemoveUnavailable = false
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                    ),
+                    modifier = Modifier.testTag("vault_confirm_remove_unavailable_btn"),
+                ) {
+                    Text("حذف الكل")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showConfirmRemoveUnavailable = false }) {
                     Text("إلغاء")
                 }
             },
@@ -225,43 +204,35 @@ fun VaultTabScreen(
                 }
             }
 
-            if (vaultEntries.isNotEmpty()) {
-                item(key = "vault_search_row") {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+            if (unavailableEntries.isNotEmpty()) {
+                item(key = "vault_remove_unavailable_button") {
+                    Button(
+                        onClick = { showConfirmRemoveUnavailable = true },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.error,
+                            contentColor = MaterialTheme.colorScheme.onError,
+                        ),
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("vault_remove_unavailable_btn"),
                     ) {
-                        OutlinedTextField(
-                            value = searchQuery,
-                            onValueChange = { searchQuery = it },
-                            placeholder = { Text("بحث بالرقم أو الملاحظة…") },
-                            singleLine = true,
-                            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                            trailingIcon = {
-                                if (searchQuery.isNotEmpty()) {
-                                    IconButton(onClick = { searchQuery = "" }) {
-                                        Icon(Icons.Filled.Close, contentDescription = "مسح البحث")
-                                    }
-                                }
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("vault_search_input"),
+                        Icon(
+                            imageVector = AppIcons.Filled.DeleteOutline,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
                         )
-                        if (hasLivePool) {
-                            FilterChip(
-                                selected = availableOnly,
-                                onClick = { availableOnly = !availableOnly },
-                                label = { Text("متاح ($liveAvailableCount)") },
-                                modifier = Modifier.testTag("vault_available_only_chip"),
-                            )
-                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "حذف الأرقام التي لم تعد متوفرة",
+                            fontWeight = FontWeight.Bold,
+                        )
                     }
                 }
             }
 
-            if (filteredEntries.isEmpty()) {
+            if (vaultEntries.isEmpty()) {
                 item(key = "vault_empty_card") {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
@@ -283,11 +254,7 @@ fun VaultTabScreen(
                                 modifier = Modifier.size(38.dp),
                             )
                             Text(
-                                text = if (vaultEntries.isEmpty()) {
-                                    "الخزنة فارغة حالياً"
-                                } else {
-                                    "لا توجد أرقام مطابقة في الخزنة"
-                                },
+                                text = "الخزنة فارغة حالياً",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                             )
@@ -300,82 +267,61 @@ fun VaultTabScreen(
                     }
                 }
             } else {
-                items(filteredEntries, key = { "${it.sourceUrl}|${it.number}" }) { entry ->
+                items(vaultEntries, key = { "${it.sourceUrl}|${it.number}" }) { entry ->
                     val isLiveAvailable = entry.number in analyzedMap
+                    val isUnavailable = hasLivePool && !isLiveAvailable
+                    val cardContainerColor = when {
+                        isUnavailable && isDarkTheme -> Color(0xFF2B1216)
+                        isUnavailable -> Color(0xFFFEE2E2)
+                        else -> MaterialTheme.colorScheme.surface
+                    }
+                    val cardBorderColor = when {
+                        isUnavailable && isDarkTheme -> Color(0xFFEF4444).copy(alpha = 0.72f)
+                        isUnavailable -> Color(0xFFDC2626).copy(alpha = 0.65f)
+                        isLiveAvailable -> SignalEmerald.copy(alpha = 0.65f)
+                        else -> MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
+                    }
+                    val numberTextColor = when {
+                        isUnavailable && isDarkTheme -> Color(0xFFFCA5A5)
+                        isUnavailable -> Color(0xFF7F1D1D)
+                        else -> MaterialTheme.colorScheme.onSurface
+                    }
+                    val deleteIconColor = when {
+                        isUnavailable && isDarkTheme -> Color(0xFFEF4444)
+                        isUnavailable -> Color(0xFFB91C1C)
+                        else -> MaterialTheme.colorScheme.error
+                    }
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("vault_card_${entry.number}"),
                         shape = MaterialTheme.shapes.medium,
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        colors = CardDefaults.cardColors(containerColor = cardContainerColor),
                         border = BorderStroke(
-                            1.dp,
-                            if (isLiveAvailable) SignalEmerald.copy(alpha = 0.65f)
-                            else MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
+                            width = if (isUnavailable) 1.2.dp else 1.dp,
+                            color = cardBorderColor,
                         ),
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
+                                .padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(
                                 modifier = Modifier.weight(1f),
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                                        Text(
-                                            text = entry.number,
-                                            style = MaterialTheme.typography.titleMedium.copy(
-                                                fontFamily = JetBrainsMonoFamily,
-                                                fontWeight = FontWeight.Bold,
-                                            ),
-                                        )
-                                    }
-                                    if (hasLivePool) {
-                                        Surface(
-                                            shape = RoundedCornerShape(8.dp),
-                                            color = if (isLiveAvailable) {
-                                                SignalEmerald.copy(alpha = 0.16f)
-                                            } else {
-                                                MaterialTheme.colorScheme.surfaceVariant
-                                            },
-                                        ) {
-                                            Text(
-                                                text = if (isLiveAvailable) "متاح الآن" else "غير مرصود",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                color = if (isLiveAvailable) SignalEmerald
-                                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-                                            )
-                                        }
-                                    }
+                                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                    Text(
+                                        text = entry.number,
+                                        color = numberTextColor,
+                                        style = MaterialTheme.typography.titleMedium.copy(
+                                            fontFamily = JetBrainsMonoFamily,
+                                            fontWeight = FontWeight.Bold,
+                                        ),
+                                    )
                                 }
-
-                                val liveMetrics = metricsByNumber[entry.number]
-                                val metaText = buildList {
-                                    if (entry.groupCode.isNotBlank()) add(entry.groupCode)
-                                    if (entry.ruleCode.isNotBlank()) add("بند ${entry.ruleCode}")
-                                    if (liveMetrics != null) {
-                                        add("ندرة ${liveMetrics.rarityScore}")
-                                        add("نطق ${liveMetrics.phoneticScore}%")
-                                    }
-                                    add(TimeFormatter.formatDateTime12h(entry.savedAtMs))
-                                }.joinToString(" • ")
-
-                                Text(
-                                    text = metaText,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
 
                                 if (entry.note.isNotBlank()) {
                                     Surface(
@@ -393,44 +339,16 @@ fun VaultTabScreen(
                                 }
                             }
 
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                IconButton(
-                                    onClick = {
-                                        editingNoteEntry = entry
-                                        noteDraft = entry.note
-                                    },
-                                    modifier = Modifier.testTag("vault_note_btn_${entry.number}"),
-                                ) {
-                                    Icon(
-                                        imageVector = AppIcons.Filled.EditNote,
-                                        contentDescription = "تعديل الملاحظة",
-                                        tint = SignalAmber,
-                                    )
-                                }
-                                IconButton(
-                                    onClick = {
-                                        context.copyPlainTextToClipboard(entry.number)
-                                        onCopied("تم نسخ ${entry.number}")
-                                    },
-                                    modifier = Modifier.testTag("vault_copy_btn_${entry.number}"),
-                                ) {
-                                    Icon(
-                                        imageVector = AppIcons.Filled.ContentCopy,
-                                        contentDescription = "نسخ ${entry.number}",
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
-                                IconButton(
-                                    onClick = { pendingRemoveEntry = entry },
-                                    modifier = Modifier.testTag("vault_delete_btn_${entry.number}"),
-                                ) {
-                                    Icon(
-                                        imageVector = AppIcons.Filled.DeleteOutline,
-                                        contentDescription = "إزالة من الخزنة",
-                                        tint = MaterialTheme.colorScheme.error,
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                }
+                            IconButton(
+                                onClick = { pendingRemoveEntry = entry },
+                                modifier = Modifier.testTag("vault_delete_btn_${entry.number}"),
+                            ) {
+                                Icon(
+                                    imageVector = AppIcons.Filled.DeleteOutline,
+                                    contentDescription = "إزالة من الخزنة",
+                                    tint = deleteIconColor,
+                                    modifier = Modifier.size(20.dp),
+                                )
                             }
                         }
                     }
