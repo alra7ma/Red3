@@ -38,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -292,12 +293,16 @@ fun RedCounterMonitorRoot(
     }
 
     val isLiveFullscreenActive = currentTab == AppTab.LIVE_PAGE
+    val fullscreenChartController = remember { com.example.ui.components.FullscreenChartHostController() }
 
     BackHandler(enabled = currentTab != AppTab.DASHBOARD) {
         currentTab = AppTab.DASHBOARD
     }
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+    CompositionLocalProvider(
+        com.example.ui.components.LocalFullscreenChartHost provides fullscreenChartController,
+    ) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useRail = maxWidth >= 600.dp
 
         Scaffold(
@@ -581,5 +586,8 @@ fun RedCounterMonitorRoot(
                 onDismiss = viewModel::dismissBatchBackupImport,
             )
         }
+
+        com.example.ui.components.FullscreenChartOverlaySlot(fullscreenChartController)
+    }
     }
 }

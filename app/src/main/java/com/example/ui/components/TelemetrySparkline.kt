@@ -447,11 +447,19 @@ fun TelemetrySparklineCard(
                 }
                 val visibleMin = visibleScaleValues.minOrNull() ?: 0L
                 val visibleMax = visibleScaleValues.maxOrNull() ?: 0L
-                val bounds = remember(visibleMin, visibleMax, isChartExpanded) {
+                val bounds = remember(visibleMin, visibleMax) {
                     computeNiceAxisBounds(
                         minVal = visibleMin,
                         maxVal = visibleMax,
-                        targetSteps = if (isChartExpanded) 5 else 4,
+                        targetSteps = 4,
+                    )
+                }
+
+                val fullscreenBounds = remember(visibleMin, visibleMax) {
+                    computeNiceAxisBounds(
+                        minVal = visibleMin,
+                        maxVal = visibleMax,
+                        exactTickCount = FULLSCREEN_Y_AXIS_ROWS,
                     )
                 }
 
@@ -490,19 +498,13 @@ fun TelemetrySparklineCard(
                 if (isChartExpanded) {
                     FullscreenTelemetryChartDialog(
                         points = chartPoints,
-                        bounds = bounds,
+                        bounds = fullscreenBounds,
                         plotStyle = plotStyle,
                         hideDots = activeHideDots,
                         accentColor = accentColor,
                         minAlertDelta = minAlertDelta,
                         selectedIndex = safeSelectedIndex,
                         viewport = zoomViewport,
-                        onZoomIn = handleZoomIn,
-                        onZoomOut = handleZoomOut,
-                        onZoomInStep = handleZoomInStep,
-                        onZoomOutStep = handleZoomOutStep,
-                        onResetZoom = handleResetZoom,
-                        onPanProgressChange = handlePanProgress,
                         onSelectIndex = { selectedIndex = it },
                         onViewportChange = { zoomViewport = it },
                         onDismiss = { isChartExpanded = false },

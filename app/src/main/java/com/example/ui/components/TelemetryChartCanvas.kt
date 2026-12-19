@@ -51,7 +51,8 @@ import com.example.util.TimeFormatter
 import kotlin.math.abs
 
 internal const val DEFAULT_X_AXIS_COLUMNS = 8
-internal const val FULLSCREEN_X_AXIS_COLUMNS = 15
+internal const val FULLSCREEN_X_AXIS_COLUMNS = 20
+internal const val FULLSCREEN_Y_AXIS_ROWS = 9
 
 internal fun computeXTickFractions(tickCount: Int): List<Float> {
     val safeCount = tickCount.coerceAtLeast(2)
@@ -76,6 +77,7 @@ internal fun PrecisionTelemetryCanvas(
     viewport: ChartZoomViewport,
     canvasHeight: Dp? = 228.dp,
     xTickCount: Int = DEFAULT_X_AXIS_COLUMNS,
+    showMinorGrid: Boolean = true,
     canvasTestTag: String = "telemetry_precision_canvas",
     modifier: Modifier = Modifier,
     onSelectIndex: (Int?) -> Unit,
@@ -98,15 +100,16 @@ internal fun PrecisionTelemetryCanvas(
         fontWeight = FontWeight.Medium,
         color = axisLabelColor,
     )
+    val xLabelFontSize = if (xTickCount >= 16) 6.sp else 6.5.sp
     val xDateTextStyle = TextStyle(
         fontFamily = JetBrainsMonoFamily,
-        fontSize = 6.5.sp,
+        fontSize = xLabelFontSize,
         fontWeight = FontWeight.SemiBold,
         color = axisLabelColor,
     )
     val xTimeTextStyle = TextStyle(
         fontFamily = JetBrainsMonoFamily,
-        fontSize = 6.5.sp,
+        fontSize = xLabelFontSize,
         fontWeight = FontWeight.Medium,
         color = axisLabelColor.copy(alpha = 0.85f),
     )
@@ -138,6 +141,11 @@ internal fun PrecisionTelemetryCanvas(
     val visStartMs = minTimeMs + (timeSpanMs * viewport.startFraction).toLong()
     val visEndMs = minTimeMs + (timeSpanMs * viewport.endFraction).toLong()
     val visSpanMs = (visEndMs - visStartMs).coerceAtLeast(0L)
+
+    val midnightColor = SignalEmerald.copy(alpha = 0.85f)
+    val midnightTimestamps = remember(visStartMs, visEndMs) {
+        computeMidnightTimestampsInRange(visStartMs, visEndMs)
+    }
 
     val xTickFractions = remember(xTickCount) {
         computeXTickFractions(xTickCount)
@@ -279,7 +287,7 @@ internal fun PrecisionTelemetryCanvas(
                     y = (y - layout.size.height / 2f).coerceIn(0f, size.height - bottomPad - layout.size.height),
                 ),
             )
-            if (idx < tickLayouts.lastIndex) {
+            if (showMinorGrid && idx < tickLayouts.lastIndex) {
                 val nextTick = tickLayouts[idx + 1].first
                 val midY = yForValue((tick + nextTick) / 2.0)
                 drawLine(
@@ -309,6 +317,23 @@ internal fun PrecisionTelemetryCanvas(
                 end = Offset(x, topPad + usableH + 4.dp.toPx()),
                 strokeWidth = 1.dp.toPx(),
             )
+        }
+
+        // Green vertical marker at local midnight (00:00) of every day in the visible span
+        if (visSpanMs > 0L && midnightTimestamps.size <= 120) {
+            val midnightStrokePx = 1.5.dp.toPx()
+            midnightTimestamps.forEach { midnightMs ->
+                val frac = (midnightMs - visStartMs).toFloat() / visSpanMs.toFloat()
+                if (frac in 0f..1f) {
+                    val mx = leftPad + frac * usableW
+                    drawLine(
+                        color = midnightColor,
+                        start = Offset(mx, topPad),
+                        end = Offset(mx, topPad + usableH),
+                        strokeWidth = midnightStrokePx,
+                    )
+                }
+            }
         }
 
         // Axis spines

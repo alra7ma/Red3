@@ -1,7 +1,9 @@
 package com.example.ui.components
 
 import com.example.util.TimeFormatter
+import java.util.Calendar
 import java.util.Locale
+import java.util.TimeZone
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -29,9 +31,82 @@ fun computeNiceAxisBounds(
     minVal: Long,
     maxVal: Long,
     targetSteps: Int = 4,
+    exactTickCount: Int? = null,
 ): ChartAxisBounds {
     val lo = minOf(minVal, maxVal)
     val hi = maxOf(minVal, maxVal)
+
+    if (exactTickCount != null && exactTickCount >= 2) {
+        val intervalsTarget = exactTickCount - 1
+        if (lo == hi) {
+            val halfSpan = max(intervalsTarget.toLong(), abs(lo) / 100L).coerceAtMost(intervalsTarget.toLong())
+            val step = max(1L, ceil(halfSpan.toDouble() / intervalsTarget.toDouble()).toLong())
+            val lowSteps = intervalsTarget / 2
+            val axisMin = (lo - step * lowSteps).let { if (lo >= 0L) it.coerceAtLeast(0L) else it }
+            val ticks = (0..intervalsTarget).map { axisMin + it * step }
+            return ChartAxisBounds(
+                minTick = ticks.first(),
+                maxTick = ticks.last(),
+                step = step,
+                ticks = ticks,
+            )
+        }
+
+        val rawSpan = (hi - lo).toDouble().coerceAtLeast(1.0)
+        val rawStep = rawSpan / intervalsTarget.toDouble()
+        val baseMag = 10.0.pow(floor(log10(rawStep)))
+        val candidateFactors = listOf(1.0, 2.0, 2.5, 5.0, 10.0, 20.0, 25.0, 50.0, 100.0)
+
+        for (factor in candidateFactors) {
+            val stepDouble = factor * baseMag
+            val stepLong = stepDouble.roundToLong().coerceAtLeast(1L)
+            if (abs(stepDouble - stepLong.toDouble()) > 0.001) continue
+
+            var aMin = (floor(lo.toDouble() / stepLong) * stepLong).toLong().let {
+                if (lo >= 0L) it.coerceAtLeast(0L) else it
+            }
+            var aMax = (ceil(hi.toDouble() / stepLong) * stepLong).toLong()
+                .coerceAtLeast(aMin + stepLong)
+            var usedIntervals = ((aMax - aMin) / stepLong).toInt()
+            if (usedIntervals <= intervalsTarget) {
+                var addTop = true
+                while (usedIntervals < intervalsTarget) {
+                    if (addTop || (lo >= 0L && aMin - stepLong < 0L)) {
+                        aMax += stepLong
+                    } else {
+                        aMin -= stepLong
+                    }
+                    addTop = !addTop
+                    usedIntervals++
+                }
+                val ticks = (0..intervalsTarget).map { i -> aMin + i * stepLong }
+                return ChartAxisBounds(
+                    minTick = ticks.first(),
+                    maxTick = ticks.last(),
+                    step = stepLong,
+                    ticks = ticks,
+                )
+            }
+        }
+
+        var fallbackStep = ceil(rawSpan / intervalsTarget.toDouble()).toLong().coerceAtLeast(1L)
+        var aMin = (floor(lo.toDouble() / fallbackStep) * fallbackStep).toLong().let {
+            if (lo >= 0L) it.coerceAtLeast(0L) else it
+        }
+        while (aMin + intervalsTarget.toLong() * fallbackStep < hi) {
+            fallbackStep += 1L
+            aMin = (floor(lo.toDouble() / fallbackStep) * fallbackStep).toLong().let {
+                if (lo >= 0L) it.coerceAtLeast(0L) else it
+            }
+        }
+        val ticks = (0..intervalsTarget).map { i -> aMin + i * fallbackStep }
+        return ChartAxisBounds(
+            minTick = ticks.first(),
+            maxTick = ticks.last(),
+            step = fallbackStep,
+            ticks = ticks,
+        )
+    }
 
     if (lo == hi) {
         val pad = max(2L, abs(lo) / 100L).coerceAtMost(10L)
@@ -295,3 +370,28 @@ fun computePackedAxisLabelPositions(
     return result.toList()
 }
 
+/**
+ * Returns every local midnight (00:00:00.000) timestamp strictly within [startMs, endMs].
+ */
+fun computeMidnightTimestampsInRange(
+    startMs: Long,
+    endMs: Long,
+    timeZone: TimeZone = TimeZone.getDefault(),
+): List<Long> {
+    if (endMs <= startMs) return emptyList()
+    val cal = Calendar.getInstance(timeZone)
+    cal.timeInMillis = startMs
+    cal.set(Calendar.HOUR_OF_DAY, 0)
+    cal.set(Calendar.MINUTE, 0)
+    cal.set(Calendar.SECOND, 0)
+    cal.set(Calendar.MILLISECOND, 0)
+    if (cal.timeInMillis < startMs) {
+        cal.add(Calendar.DAY_OF_MONTH, 1)
+    }
+    val midnights = mutableListOf<Long>()
+    while (cal.timeInMillis <= endMs && midnights.size <= 366) {
+        midnights += cal.timeInMillis
+        cal.add(Calendar.DAY_OF_MONTH, 1)
+    }
+    return midnights
+}

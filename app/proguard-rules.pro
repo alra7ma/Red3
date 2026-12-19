@@ -12,8 +12,8 @@
     @android.webkit.JavascriptInterface <methods>;
 }
 
--keep class com.example.ui.screens.PickerJsBridge { *; }
--keepclassmembers class com.example.ui.screens.PickerJsBridge { *; }
+-keep class com.example.data.web.BackgroundVipJsBridge { *; }
+-keepclassmembers class com.example.data.web.BackgroundVipJsBridge { *; }
 
 -keep class com.example.vip.VipNumbersViewModel$WebExtractorJsBridge { *; }
 -keepclassmembers class com.example.vip.VipNumbersViewModel$WebExtractorJsBridge { *; }

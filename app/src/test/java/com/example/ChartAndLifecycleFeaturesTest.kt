@@ -1044,9 +1044,17 @@ class ChartAndLifecycleFeaturesTest {
                 ctx = ctx.baseContext
             }
             hostActivity = ctx as? android.app.Activity
+            val fullscreenController = androidx.compose.runtime.remember {
+                com.example.ui.components.FullscreenChartHostController()
+            }
             RedCounterTheme {
-                Box(modifier = Modifier.width(360.dp)) {
-                    TelemetrySparklineCard(points = snapshots)
+                androidx.compose.runtime.CompositionLocalProvider(
+                    com.example.ui.components.LocalFullscreenChartHost provides fullscreenController,
+                ) {
+                    Box(modifier = Modifier.width(360.dp)) {
+                        TelemetrySparklineCard(points = snapshots)
+                        com.example.ui.components.FullscreenChartOverlaySlot(fullscreenController)
+                    }
                 }
             }
         }
@@ -1083,7 +1091,7 @@ class ChartAndLifecycleFeaturesTest {
         composeRule.onNodeWithTag("chart_style_smooth").assertIsSelected()
         composeRule.onNodeWithTag("chart_toggle_hide_dots").assertIsSelected()
 
-        // Verify fullscreen X-axis column fractions match 15 columns.
+        // Verify fullscreen X-axis has 20 columns and Y-axis has 9 horizontal lines.
         val defaultTicks = com.example.ui.components.computeXTickFractions(
             com.example.ui.components.DEFAULT_X_AXIS_COLUMNS,
         )
@@ -1091,23 +1099,65 @@ class ChartAndLifecycleFeaturesTest {
             com.example.ui.components.FULLSCREEN_X_AXIS_COLUMNS,
         )
         assertEquals(8, defaultTicks.size)
-        assertEquals(15, fullscreenTicks.size)
+        assertEquals(20, fullscreenTicks.size)
         assertEquals(0f, fullscreenTicks.first(), 0.0001f)
         assertEquals(1f, fullscreenTicks.last(), 0.0001f)
 
-        // Expand button opens fullscreen landscape dialog and restores orientation on close.
+        val bounds9 = com.example.ui.components.computeNiceAxisBounds(
+            minVal = 922L,
+            maxVal = 1098L,
+            exactTickCount = com.example.ui.components.FULLSCREEN_Y_AXIS_ROWS,
+        )
+        assertEquals(listOf(900L, 925L, 950L, 975L, 1000L, 1025L, 1050L, 1075L, 1100L), bounds9.ticks)
+        assertEquals(
+            9,
+            com.example.ui.components.computeNiceAxisBounds(1000L, 1000L, exactTickCount = 9).ticks.size,
+        )
+        assertEquals(
+            9,
+            com.example.ui.components.computeNiceAxisBounds(1000L, 1025L, exactTickCount = 9).ticks.size,
+        )
+
+        // Verify midnight marker timestamps match local 00:00 boundaries across multiple days.
+        val utc = java.util.TimeZone.getTimeZone("UTC")
+        val dayStart = java.util.Calendar.getInstance(utc).apply {
+            clear()
+            set(2026, java.util.Calendar.DECEMBER, 17, 10, 0, 0)
+        }.timeInMillis
+        val dayEnd = java.util.Calendar.getInstance(utc).apply {
+            clear()
+            set(2026, java.util.Calendar.DECEMBER, 19, 12, 0, 0)
+        }.timeInMillis
+        val midnights = com.example.ui.components.computeMidnightTimestampsInRange(dayStart, dayEnd, utc)
+        assertEquals(2, midnights.size)
+        val expected18 = java.util.Calendar.getInstance(utc).apply {
+            clear()
+            set(2026, java.util.Calendar.DECEMBER, 18, 0, 0, 0)
+        }.timeInMillis
+        val expected19 = java.util.Calendar.getInstance(utc).apply {
+            clear()
+            set(2026, java.util.Calendar.DECEMBER, 19, 0, 0, 0)
+        }.timeInMillis
+        assertEquals(listOf(expected18, expected19), midnights)
+
+        // Expand button opens pure barless fullscreen landscape chart and restores orientation on back press.
         val initialOrientation = hostActivity?.requestedOrientation
         composeRule.onNodeWithTag("telemetry_chart_toggle_size").performClick()
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("telemetry_chart_fullscreen_dialog").assertExists()
         composeRule.onNodeWithTag("telemetry_fullscreen_precision_canvas").assertExists()
+        composeRule.onNodeWithTag("telemetry_chart_fullscreen_toggle_size").assertDoesNotExist()
         assertEquals(
             android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
             hostActivity?.requestedOrientation,
         )
 
-        composeRule.onNodeWithTag("telemetry_chart_fullscreen_toggle_size").performClick()
+        composeRule.runOnIdle {
+            (hostActivity as? androidx.activity.ComponentActivity)
+                ?.onBackPressedDispatcher
+                ?.onBackPressed()
+        }
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("telemetry_chart_fullscreen_dialog").assertDoesNotExist()
