@@ -4,24 +4,19 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.R
 import com.example.model.AppThemeMode
 import com.example.model.AppThemePalette
 import com.example.model.MonitorPreferences
@@ -32,7 +27,6 @@ fun SettingsAppearanceSystemContent(
     prefs: MonitorPreferences,
     onThemeModeChange: (AppThemeMode) -> Unit,
     @Suppress("UNUSED_PARAMETER") onThemePaletteChange: (AppThemePalette) -> Unit,
-    onReplayOnboarding: () -> Unit,
 ) {
     // Theme Selector (palette is always locked to CARBON_DARK)
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -79,7 +73,7 @@ fun SettingsAppearanceSystemContent(
         FilterChip(
             selected = prefs.themeMode == AppThemeMode.OLED,
             onClick = { onThemeModeChange(AppThemeMode.OLED) },
-            label = { Text("OLED أسود", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            label = { Text("أسود", maxLines = 1, overflow = TextOverflow.Ellipsis) },
             leadingIcon = {
                 Icon(imageVector = AppIcons.Filled.Contrast, contentDescription = null, modifier = Modifier.size(18.dp))
             },
@@ -94,19 +88,5 @@ fun SettingsAppearanceSystemContent(
             },
             modifier = Modifier.weight(1f).testTag("theme_system_chip"),
         )
-    }
-
-    HorizontalDivider()
-
-    OutlinedButton(
-        onClick = onReplayOnboarding,
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(48.dp)
-            .testTag("replay_onboarding_button"),
-    ) {
-        Icon(imageVector = AppIcons.AutoMirrored.Filled.HelpOutline, contentDescription = null, modifier = Modifier.size(18.dp))
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(stringResource(R.string.settings_replay_onboarding))
     }
 }

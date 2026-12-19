@@ -455,12 +455,13 @@ class ChartAndLifecycleFeaturesTest {
         assertEquals(null, selectedCounterKey)
 
         composeRule.onNodeWithTag("preset_red_option").performClick()
-        composeRule.onNodeWithTag("counter_interval_${MonitorTarget.KEY_FLEX}_900").performClick()
+        composeRule.onNodeWithTag("counter_interval_${MonitorTarget.KEY_FLEX}_900").assertDoesNotExist()
+        composeRule.onNodeWithTag("counter_interval_${MonitorTarget.KEY_FLEX}_21600").performClick()
         composeRule.waitForIdle()
 
         assertEquals(MonitorTarget.KEY_RED, selectedCounterKey)
         assertEquals(MonitorTarget.KEY_FLEX, updatedCounterKey)
-        assertEquals(900, updatedConfig?.intervalSecondsOverride)
+        assertEquals(21_600, updatedConfig?.intervalSecondsOverride)
         assertEquals(0, updatedConfig?.alertCooldownSeconds)
         assertEquals(null, updatedConfig?.accentColorArgb)
     }
@@ -623,11 +624,15 @@ class ChartAndLifecycleFeaturesTest {
         composeRule.onNodeWithTag("floating_toggle_close_button").assertDoesNotExist()
         composeRule.onNodeWithTag("floating_tap_action_open_vip").assertDoesNotExist()
         composeRule.onNodeWithTag("floating_long_press_action_toggle_monitoring").assertDoesNotExist()
-        composeRule.onNodeWithText("فودافون ريد").assertExists()
-        composeRule.onNodeWithText("نقطة الحالة ورقم العداد").assertExists()
+        composeRule.onNodeWithText("محتوى زر العداد العائم").assertDoesNotExist()
+        composeRule.onNodeWithText("العداد المعروض").assertDoesNotExist()
+        composeRule.onNodeWithText("فودافون ريد").assertDoesNotExist()
+        composeRule.onNodeWithText("المعلومات المعروضة").assertDoesNotExist()
+        composeRule.onNodeWithText("نقطة الحالة ورقم العداد").assertDoesNotExist()
         composeRule.onNodeWithText("فحص فوري").assertExists()
         composeRule.onNodeWithText("فتح التطبيق").assertExists()
-        composeRule.onNodeWithText("زر الإغلاق فقط").assertExists()
+        composeRule.onNodeWithText("الزر داخل العداد").assertDoesNotExist()
+        composeRule.onNodeWithText("زر الإغلاق فقط").assertDoesNotExist()
     }
 
     @Test
@@ -721,11 +726,29 @@ class ChartAndLifecycleFeaturesTest {
     @Test
     fun `SettingsScreen renders flattened stacked sections with stacked battery buttons and renamed backup actions`() {
         var overlayPermissionRequests = 0
+        val sampleCounters = listOf(
+            CounterProfile(
+                key = MonitorTarget.KEY_RED,
+                preset = MonitorPreset.VODAFONE_RED,
+                title = "فودافون ريد",
+                shortTitle = "ريد",
+                url = MonitorTarget.RED_URL,
+                cssSelector = "",
+            ),
+            CounterProfile(
+                key = MonitorTarget.KEY_FLEX,
+                preset = MonitorPreset.VODAFONE_FLEX,
+                title = "فودافون فليكس",
+                shortTitle = "فليكس",
+                url = MonitorTarget.FLEX_URL,
+                cssSelector = "",
+            ),
+        )
         composeRule.setContent {
             RedCounterTheme {
                 SettingsScreen(
                     prefs = MonitorPreferences(),
-                    counters = emptyList(),
+                    counters = sampleCounters,
                     isIgnoringBatteryOptimizations = true,
                     isBackgroundDataUnrestricted = true,
                     hasOverlayPermission = false,
@@ -765,11 +788,35 @@ class ChartAndLifecycleFeaturesTest {
         composeRule.onNodeWithTag("settings_section_system_header").assertDoesNotExist()
         composeRule.onNodeWithTag("settings_section_battery_backup_header").assertDoesNotExist()
 
+        // Per-counter interval chips: Red excludes 6h; Flex keeps only 1h and 6h.
+        composeRule.onNodeWithTag("counter_interval_${MonitorTarget.KEY_RED}_60").assertExists()
+        composeRule.onNodeWithTag("counter_interval_${MonitorTarget.KEY_RED}_180").assertExists()
+        composeRule.onNodeWithTag("counter_interval_${MonitorTarget.KEY_RED}_300").assertExists()
+        composeRule.onNodeWithTag("counter_interval_${MonitorTarget.KEY_RED}_900").assertExists()
+        composeRule.onNodeWithTag("counter_interval_${MonitorTarget.KEY_RED}_3600").assertExists()
+        composeRule.onNodeWithTag("counter_interval_${MonitorTarget.KEY_RED}_21600").assertDoesNotExist()
+        composeRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("counter_interval_${MonitorTarget.KEY_FLEX}_3600"))
+        composeRule.onNodeWithTag("counter_interval_${MonitorTarget.KEY_FLEX}_60").assertDoesNotExist()
+        composeRule.onNodeWithTag("counter_interval_${MonitorTarget.KEY_FLEX}_180").assertDoesNotExist()
+        composeRule.onNodeWithTag("counter_interval_${MonitorTarget.KEY_FLEX}_300").assertDoesNotExist()
+        composeRule.onNodeWithTag("counter_interval_${MonitorTarget.KEY_FLEX}_900").assertDoesNotExist()
+        composeRule.onNodeWithTag("counter_interval_${MonitorTarget.KEY_FLEX}_3600").assertExists()
+        composeRule.onNodeWithTag("counter_interval_${MonitorTarget.KEY_FLEX}_21600").assertExists()
+
+        // Quiet hours switch remains without "وضع النوم الصامت" label.
+        composeRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("switch_quiet_hours"))
+        composeRule.onNodeWithTag("switch_quiet_hours").assertExists()
+        composeRule.onNodeWithText("وضع النوم الصامت").assertDoesNotExist()
+
         // Floating controls are directly visible without expanding.
         composeRule.onNodeWithTag("settings_list")
             .performScrollToNode(hasTestTag("switch_floating_overlay"))
         composeRule.onNodeWithTag("switch_floating_overlay").assertExists()
         composeRule.onNodeWithTag("grant_overlay_permission_button").assertDoesNotExist()
+        composeRule.onNodeWithText("إذا ظهرت القائمة العامة، اختر «عداد الأرقام» ثم فعّل «السماح بظهور التطبيق فوق التطبيقات الأخرى».")
+            .assertDoesNotExist()
         composeRule.onNodeWithTag("floating_overlay_customizer_card").assertExists()
         composeRule.onNodeWithTag("switch_floating_overlay").performClick()
         composeRule.waitForIdle()
@@ -779,6 +826,8 @@ class ChartAndLifecycleFeaturesTest {
         composeRule.onNodeWithTag("settings_list")
             .performScrollToNode(hasTestTag("theme_light_chip"))
         composeRule.onNodeWithTag("theme_light_chip").assertExists()
+        composeRule.onNodeWithText("أسود").assertExists()
+        composeRule.onNodeWithText("OLED أسود").assertDoesNotExist()
         composeRule.onNodeWithText("المظهر والواجهة").assertDoesNotExist()
         composeRule.onNodeWithText("الثيم، الألوان، وجولة التعريف").assertDoesNotExist()
         composeRule.onNodeWithText("استوديو الألوان الفاخرة").assertDoesNotExist()
@@ -787,7 +836,6 @@ class ChartAndLifecycleFeaturesTest {
         composeRule.onNodeWithTag("theme_palette_CARBON_DARK").assertDoesNotExist()
         composeRule.onNodeWithTag("theme_palette_CRYSTAL_DAY").assertDoesNotExist()
         composeRule.onNodeWithText("أضف زر «مراقب الأرقام» لشريط الإشعارات السريع.").assertDoesNotExist()
-        composeRule.onNodeWithTag("replay_onboarding_button").assertExists()
 
         // Battery & Data buttons are stacked on separate rows; backup buttons renamed & batch import removed.
         composeRule.onNodeWithTag("settings_list")
@@ -803,11 +851,20 @@ class ChartAndLifecycleFeaturesTest {
         composeRule.onNodeWithTag("export_local_backup_button").assertExists()
         composeRule.onNodeWithTag("import_local_backup_button").assertExists()
         composeRule.onNodeWithTag("import_multiple_backups_button").assertDoesNotExist()
+        composeRule.onNodeWithText("يشمل تصدير واستيراد كل القراءات وسجلات التاريخ، أرقام الخزنة وجولات VIP، وكافة الإعدادات للاستكمال فوراً بعد إعادة التثبيت.")
+            .assertDoesNotExist()
         composeRule.onNodeWithText("تصدير").assertExists()
         composeRule.onNodeWithText("تصدير الكل").assertDoesNotExist()
         composeRule.onNodeWithText("استيراد عدة نسخ").assertExists()
         composeRule.onNodeWithText("استيراد نسخة").assertDoesNotExist()
         composeRule.onNodeWithText("استيراد عدة نسخ دفعة واحدة").assertDoesNotExist()
+
+        // Replay onboarding button sits at the very bottom below backup actions.
+        composeRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("replay_onboarding_button"))
+        val exportBounds = composeRule.onNodeWithTag("export_local_backup_button").fetchSemanticsNode().boundsInRoot
+        val replayBounds = composeRule.onNodeWithTag("replay_onboarding_button").fetchSemanticsNode().boundsInRoot
+        assertTrue(replayBounds.top >= exportBounds.bottom)
     }
 
     @Test

@@ -183,7 +183,7 @@ fun SettingsAlertsContent(
     }
 
     SettingSwitchRow(
-        title = "وضع النوم الصامت",
+        title = "",
         subtitle = "كتم التنبيهات ليلاً مع ملخص صباحي",
         checked = prefs.quietHoursEnabled,
         onCheckedChange = onQuietHoursEnabledChange,

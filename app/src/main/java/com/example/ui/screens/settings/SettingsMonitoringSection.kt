@@ -129,9 +129,10 @@ private fun CounterIntervalSelectorRow(
     formatInterval: (Int) -> String,
     onSelectInterval: (Int) -> Unit,
 ) {
-    val defaultInterval = MonitorTarget.AVAILABLE_INTERVALS_SECONDS.first()
+    val allowedIntervals = MonitorTarget.availableIntervalsFor(profile.key)
+    val defaultInterval = allowedIntervals.first()
     val selectedInterval = profile.config.intervalSecondsOverride
-        ?.takeIf { it in MonitorTarget.AVAILABLE_INTERVALS_SECONDS }
+        ?.takeIf { it in allowedIntervals }
         ?: defaultInterval
 
     Column(
@@ -153,7 +154,7 @@ private fun CounterIntervalSelectorRow(
             horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            MonitorTarget.AVAILABLE_INTERVALS_SECONDS.forEach { sec ->
+            allowedIntervals.forEach { sec ->
                 val isSelected = selectedInterval == sec
                 FilterChip(
                     selected = isSelected,

@@ -1,7 +1,5 @@
 package com.example.ui.screens.settings
 
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import com.example.model.CounterProfile
 import com.example.model.FloatingOverlayConfig
@@ -29,14 +27,6 @@ fun SettingsFloatingContent(
         },
         testTag = "switch_floating_overlay",
     )
-
-    if (!hasOverlayPermission) {
-        Text(
-            text = "إذا ظهرت القائمة العامة، اختر «عداد الأرقام» ثم فعّل «السماح بظهور التطبيق فوق التطبيقات الأخرى».",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
 
     FloatingOverlayCustomizerCard(
         config = prefs.floatingOverlayConfig,

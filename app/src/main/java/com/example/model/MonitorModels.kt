@@ -11,7 +11,12 @@ object MonitorTarget {
         "https://eshop.vodafone.com.eg/ar/lines/flex/numbers?channelId=REDPlanAR&c_id=DACS0335&c_medium=PPC&c_name=REDPlanAR&c_source=Search&c_term=REDPlanAR&c_type=Anonymous"
 
     val AVAILABLE_INTERVALS_SECONDS = listOf(60, 180, 300, 900, 3600, 21_600)
+    val RED_INTERVALS_SECONDS = listOf(60, 180, 300, 900, 3600)
+    val FLEX_INTERVALS_SECONDS = listOf(3600, 21_600)
     const val INCREASE_ALERT_MIN_DELTA = 10
+
+    fun availableIntervalsFor(counterKey: String): List<Int> =
+        if (counterKey == KEY_FLEX) FLEX_INTERVALS_SECONDS else RED_INTERVALS_SECONDS
 
     const val KEY_RED = "VODAFONE_RED"
     const val KEY_FLEX = "VODAFONE_FLEX"
@@ -100,11 +105,16 @@ data class CounterProfile(
     val stats: CounterStats = CounterStats(),
     val isMonitoringEnabled: Boolean = false,
 ) {
-    fun effectiveIntervalSeconds(globalIntervalSeconds: Int): Int =
-        (config.intervalSecondsOverride ?: globalIntervalSeconds).coerceIn(
+    fun effectiveIntervalSeconds(globalIntervalSeconds: Int): Int {
+        val raw = (config.intervalSecondsOverride ?: globalIntervalSeconds).coerceIn(
             com.example.util.IntervalDurationHelper.MIN_INTERVAL_SECONDS,
             com.example.util.IntervalDurationHelper.MAX_INTERVAL_SECONDS,
         )
+        return when (preset) {
+            MonitorPreset.VODAFONE_FLEX -> raw.coerceAtLeast(3600)
+            MonitorPreset.VODAFONE_RED -> raw.coerceAtMost(3600)
+        }
+    }
 
     val effectiveMinAlertDelta: Long
         get() = MonitorTarget.INCREASE_ALERT_MIN_DELTA.toLong()

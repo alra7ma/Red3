@@ -125,13 +125,7 @@ fun SettingsBatteryBackupContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Text(
-                text = "يشمل تصدير واستيراد كل القراءات وسجلات التاريخ، أرقام الخزنة وجولات VIP، وكافة الإعدادات للاستكمال فوراً بعد إعادة التثبيت.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
             Text(
                 text = "المتاح حالياً: $countersCount عداد • $totalSnapshotsCount سجل قراءة",
                 style = MaterialTheme.typography.labelSmall,
@@ -148,7 +142,7 @@ fun SettingsBatteryBackupContent(
         FilledTonalButton(
             onClick = onExportLocalBackup,
             modifier = Modifier
-                .weight(1f)
+                .weight(0.85f)
                 .height(48.dp)
                 .testTag("export_local_backup_button"),
         ) {
@@ -164,7 +158,7 @@ fun SettingsBatteryBackupContent(
         OutlinedButton(
             onClick = onImportLocalBackup,
             modifier = Modifier
-                .weight(1f)
+                .weight(1.45f)
                 .height(48.dp)
                 .testTag("import_local_backup_button"),
         ) {

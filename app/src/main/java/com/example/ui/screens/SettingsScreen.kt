@@ -2,12 +2,23 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.ui.icons.AppIcons
 import com.example.model.AppThemeMode
 import com.example.model.AppThemePalette
 import com.example.model.CounterConfig
@@ -114,7 +125,6 @@ fun SettingsScreen(
                     prefs = prefs,
                     onThemeModeChange = onThemeModeChange,
                     onThemePaletteChange = onThemePaletteChange,
-                    onReplayOnboarding = onReplayOnboarding,
                 )
             }
         }
@@ -131,6 +141,24 @@ fun SettingsScreen(
                     onExportLocalBackup = onExportLocalBackup,
                     onImportLocalBackup = onImportLocalBackup,
                 )
+            }
+        }
+
+        item(key = "settings_replay_onboarding") {
+            OutlinedButton(
+                onClick = onReplayOnboarding,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("replay_onboarding_button"),
+            ) {
+                Icon(
+                    imageVector = AppIcons.AutoMirrored.Filled.HelpOutline,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(stringResource(R.string.settings_replay_onboarding))
             }
         }
     }

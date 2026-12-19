@@ -39,7 +39,7 @@ class SniperAndBackupTest {
             url = MonitorTarget.FLEX_URL,
             cssSelector = "",
         )
-        assertEquals(60, flexDefault.effectiveIntervalSeconds(60))
+        assertEquals(3600, flexDefault.effectiveIntervalSeconds(60))
         assertEquals(MonitorTarget.INCREASE_ALERT_MIN_DELTA.toLong(), flexDefault.effectiveMinAlertDelta)
         assertEquals(0, flexDefault.effectiveCooldownSeconds)
 
@@ -49,9 +49,16 @@ class SniperAndBackupTest {
                 alertCooldownSeconds = 180,
             )
         )
-        assertEquals(15, flexOverridden.effectiveIntervalSeconds(60))
+        assertEquals(3600, flexOverridden.effectiveIntervalSeconds(60))
         assertEquals(MonitorTarget.INCREASE_ALERT_MIN_DELTA.toLong(), flexOverridden.effectiveMinAlertDelta)
         assertEquals(0, flexOverridden.effectiveCooldownSeconds)
+
+        val redOverridden = flexDefault.copy(
+            key = MonitorTarget.KEY_RED,
+            preset = MonitorPreset.VODAFONE_RED,
+            config = CounterConfig(intervalSecondsOverride = 21_600),
+        )
+        assertEquals(3600, redOverridden.effectiveIntervalSeconds(60))
     }
 
     @Test
@@ -59,6 +66,8 @@ class SniperAndBackupTest {
         assertNull(LocalBackupHelper.parse(""))
         assertNull(LocalBackupHelper.parse("   "))
         assertEquals(listOf(60, 180, 300, 900, 3600, 21_600), MonitorTarget.AVAILABLE_INTERVALS_SECONDS)
+        assertEquals(listOf(60, 180, 300, 900, 3600), MonitorTarget.RED_INTERVALS_SECONDS)
+        assertEquals(listOf(3600, 21_600), MonitorTarget.FLEX_INTERVALS_SECONDS)
     }
 
     @Test
