@@ -10,9 +10,9 @@ object MonitorTarget {
     const val FLEX_URL =
         "https://eshop.vodafone.com.eg/ar/lines/flex/numbers?channelId=REDPlanAR&c_id=DACS0335&c_medium=PPC&c_name=REDPlanAR&c_source=Search&c_term=REDPlanAR&c_type=Anonymous"
 
-    val AVAILABLE_INTERVALS_SECONDS = listOf(60, 180, 300, 900, 3600, 21_600)
+    val AVAILABLE_INTERVALS_SECONDS = listOf(60, 180, 300, 900, 3600, 21_600, 86_400)
     val RED_INTERVALS_SECONDS = listOf(60, 180, 300, 900, 3600)
-    val FLEX_INTERVALS_SECONDS = listOf(3600, 21_600)
+    val FLEX_INTERVALS_SECONDS = listOf(3600, 21_600, 86_400)
     const val INCREASE_ALERT_MIN_DELTA = 10
 
     fun availableIntervalsFor(counterKey: String): List<Int> =

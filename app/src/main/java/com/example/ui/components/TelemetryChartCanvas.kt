@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
@@ -49,6 +50,15 @@ import com.example.util.CountFormatter
 import com.example.util.TimeFormatter
 import kotlin.math.abs
 
+internal const val DEFAULT_X_AXIS_COLUMNS = 8
+internal const val FULLSCREEN_X_AXIS_COLUMNS = 15
+
+internal fun computeXTickFractions(tickCount: Int): List<Float> {
+    val safeCount = tickCount.coerceAtLeast(2)
+    val lastIndex = (safeCount - 1).toFloat()
+    return List(safeCount) { index -> index / lastIndex }
+}
+
 internal enum class ChartPlotStyle(val labelRes: Int) {
     LINEAR(R.string.chart_style_line),
     SMOOTH(R.string.chart_style_smooth),
@@ -64,7 +74,10 @@ internal fun PrecisionTelemetryCanvas(
     minAlertDelta: Long,
     selectedIndex: Int?,
     viewport: ChartZoomViewport,
-    canvasHeight: Dp,
+    canvasHeight: Dp? = 228.dp,
+    xTickCount: Int = DEFAULT_X_AXIS_COLUMNS,
+    canvasTestTag: String = "telemetry_precision_canvas",
+    modifier: Modifier = Modifier,
     onSelectIndex: (Int?) -> Unit,
     onViewportChange: (ChartZoomViewport) -> Unit,
 ) {
@@ -126,8 +139,8 @@ internal fun PrecisionTelemetryCanvas(
     val visEndMs = minTimeMs + (timeSpanMs * viewport.endFraction).toLong()
     val visSpanMs = (visEndMs - visStartMs).coerceAtLeast(0L)
 
-    val xTickFractions = remember {
-        List(8) { index -> index / 7f }
+    val xTickFractions = remember(xTickCount) {
+        computeXTickFractions(xTickCount)
     }
     val xAxisLayouts = remember(visStartMs, visSpanMs, xTickFractions, xDateTextStyle, xTimeTextStyle) {
         xTickFractions.map { frac ->
@@ -190,11 +203,17 @@ internal fun PrecisionTelemetryCanvas(
         }
     }
 
-    Canvas(
-        modifier = Modifier
+    val sizeModifier = if (canvasHeight != null) {
+        modifier
             .fillMaxWidth()
             .height(canvasHeight)
-            .testTag("telemetry_precision_canvas")
+    } else {
+        modifier.fillMaxSize()
+    }
+
+    Canvas(
+        modifier = sizeModifier
+            .testTag(canvasTestTag)
             .pointerInput(points, maxLabelWidthPx) {
                 val leftPad = maxLabelWidthPx + 10.dp.toPx()
                 val rightPad = 14.dp.toPx()

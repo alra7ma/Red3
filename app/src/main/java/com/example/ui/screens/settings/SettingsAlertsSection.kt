@@ -118,53 +118,18 @@ fun SettingsAlertsContent(
     }
 
     SettingSwitchRow(
-        title = "إنذار عند الزيادة",
-        subtitle = "إشعار عاجل مع زر فرز VIP عند رصد ضخ مفاجئ",
-        checked = prefs.flashDropAlertEnabled,
-        onCheckedChange = onFlashDropAlertChange,
-        testTag = "switch_flash_drop",
-    )
-    HorizontalDivider()
-    SettingSwitchRow(
         title = "الفرز الخلفي التلقائي عند القفزات",
         subtitle = "التقاط الأرقام المميزة وحفظها بالأرشيف تلقائياً عند كل زيادة",
         checked = prefs.autoVipSnapshotOnDropEnabled,
         onCheckedChange = onAutoVipSnapshotChange,
         testTag = "switch_auto_vip_snapshot",
     )
-    HorizontalDivider()
     SettingSwitchRow(
         title = stringResource(R.string.settings_persistent_notification),
         checked = prefs.showPersistentNotification,
         onCheckedChange = onPersistentNotificationChange,
         testTag = "switch_persistent_notification",
     )
-    HorizontalDivider()
-    SettingSwitchRow(
-        title = stringResource(R.string.settings_vibration),
-        checked = prefs.vibrationEnabled,
-        onCheckedChange = onVibrationChange,
-        testTag = "switch_vibration",
-    )
-
-    Button(
-        onClick = onTestAlert,
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(48.dp)
-            .testTag("test_alert_button"),
-        shape = MaterialTheme.shapes.medium,
-    ) {
-        Icon(
-            imageVector = AppIcons.Filled.NotificationsActive,
-            contentDescription = null,
-            modifier = Modifier.size(18.dp),
-        )
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(text = stringResource(R.string.btn_test_alert), maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-
-    HorizontalDivider()
 
     // Quiet Sleep Hours
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -270,7 +235,25 @@ fun SettingsAlertsContent(
         }
     }
 
-    HorizontalDivider()
+    HorizontalDivider(
+        thickness = 0.5.dp,
+        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
+        modifier = Modifier.testTag("alerts_group_divider"),
+    )
+
+    SettingSwitchRow(
+        title = "إنذار عند الزيادة",
+        subtitle = "إشعار عاجل مع زر فرز VIP عند رصد ضخ مفاجئ",
+        checked = prefs.flashDropAlertEnabled,
+        onCheckedChange = onFlashDropAlertChange,
+        testTag = "switch_flash_drop",
+    )
+    SettingSwitchRow(
+        title = stringResource(R.string.settings_vibration),
+        checked = prefs.vibrationEnabled,
+        onCheckedChange = onVibrationChange,
+        testTag = "switch_vibration",
+    )
 
     // Alert Tone Selection
     Row(
@@ -392,6 +375,23 @@ fun SettingsAlertsContent(
         Icon(imageVector = AppIcons.Filled.AudioFile, contentDescription = null, modifier = Modifier.size(18.dp))
         Spacer(modifier = Modifier.width(6.dp))
         Text(text = "اختيار ملف صوتي", maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+
+    Button(
+        onClick = onTestAlert,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .testTag("test_alert_button"),
+        shape = MaterialTheme.shapes.medium,
+    ) {
+        Icon(
+            imageVector = AppIcons.Filled.NotificationsActive,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(text = stringResource(R.string.btn_test_alert), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

@@ -106,6 +106,16 @@ fun SettingsScreen(
             }
         }
 
+        item(key = "settings_system") {
+            SettingsSectionCard(sectionTag = "settings_section_system") {
+                SettingsAppearanceSystemContent(
+                    prefs = prefs,
+                    onThemeModeChange = onThemeModeChange,
+                    onThemePaletteChange = onThemePaletteChange,
+                )
+            }
+        }
+
         item(key = "settings_floating") {
             SettingsSectionCard(sectionTag = "settings_section_floating") {
                 SettingsFloatingContent(
@@ -115,16 +125,6 @@ fun SettingsScreen(
                     onFloatingOverlayChange = onFloatingOverlayChange,
                     onFloatingOverlayConfigChange = onFloatingOverlayConfigChange,
                     onRequestOverlayPermission = onRequestOverlayPermission,
-                )
-            }
-        }
-
-        item(key = "settings_system") {
-            SettingsSectionCard(sectionTag = "settings_section_system") {
-                SettingsAppearanceSystemContent(
-                    prefs = prefs,
-                    onThemeModeChange = onThemeModeChange,
-                    onThemePaletteChange = onThemePaletteChange,
                 )
             }
         }

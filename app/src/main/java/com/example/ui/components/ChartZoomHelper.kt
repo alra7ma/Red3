@@ -264,81 +264,59 @@ fun ChartZoomControlBar(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                modifier = Modifier.weight(1f),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            Surface(
+                shape = MaterialTheme.shapes.small,
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                border = BorderStroke(
+                    width = 1.dp,
+                    color = if (viewport.isZoomed) accentColor.copy(alpha = 0.45f)
+                    else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
+                ),
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("${tagPrefix}_zoom_pill"),
             ) {
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-                    border = BorderStroke(
-                        width = 1.dp,
-                        color = if (viewport.isZoomed) accentColor.copy(alpha = 0.45f)
-                        else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
-                    ),
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     modifier = Modifier
-                        .weight(1f)
-                        .testTag("${tagPrefix}_zoom_pill"),
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp),
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 4.dp),
-                    ) {
-                        HoldRepeatableZoomButton(
-                            enabled = viewport.isZoomed,
-                            onTap = onZoomOut,
-                            onHoldStep = onZoomOutStep,
-                            contentDescription = stringResource(R.string.chart_zoom_out),
-                            testTag = "${tagPrefix}_zoom_out",
-                            icon = AppIcons.Filled.ZoomOut,
-                        )
+                    HoldRepeatableZoomButton(
+                        enabled = viewport.isZoomed,
+                        onTap = onZoomOut,
+                        onHoldStep = onZoomOutStep,
+                        contentDescription = stringResource(R.string.chart_zoom_out),
+                        testTag = "${tagPrefix}_zoom_out",
+                        icon = AppIcons.Filled.ZoomOut,
+                    )
 
-                        Text(
-                            text = viewport.formattedScale(),
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontFamily = JetBrainsMonoFamily,
-                                fontWeight = FontWeight.Bold,
-                            ),
-                            color = if (viewport.isZoomed) accentColor
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            softWrap = false,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .clickable(enabled = viewport.isZoomed) { onResetZoom() }
-                                .padding(horizontal = 8.dp, vertical = 6.dp)
-                                .testTag("${tagPrefix}_zoom_reset"),
-                        )
-
-                        HoldRepeatableZoomButton(
-                            enabled = viewport.safeZoom < ChartZoomViewport.MAX_ZOOM - 0.05f,
-                            onTap = onZoomIn,
-                            onHoldStep = onZoomInStep,
-                            contentDescription = stringResource(R.string.chart_zoom_in),
-                            testTag = "${tagPrefix}_zoom_in",
-                            icon = AppIcons.Filled.ZoomIn,
-                        )
-                    }
-                }
-
-                if (viewport.isZoomed) {
                     Text(
-                        text = stringResource(R.string.chart_zoom_reset),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = accentColor,
-                        fontWeight = FontWeight.SemiBold,
+                        text = viewport.formattedScale(),
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontFamily = JetBrainsMonoFamily,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                        color = if (viewport.isZoomed) accentColor
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         softWrap = false,
+                        textAlign = TextAlign.Center,
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
-                            .clickable { onResetZoom() }
-                            .padding(horizontal = 6.dp, vertical = 8.dp)
-                            .testTag("${tagPrefix}_zoom_reset_text"),
+                            .clickable(enabled = viewport.isZoomed) { onResetZoom() }
+                            .padding(horizontal = 8.dp, vertical = 6.dp)
+                            .testTag("${tagPrefix}_zoom_reset"),
+                    )
+
+                    HoldRepeatableZoomButton(
+                        enabled = viewport.safeZoom < ChartZoomViewport.MAX_ZOOM - 0.05f,
+                        onTap = onZoomIn,
+                        onHoldStep = onZoomInStep,
+                        contentDescription = stringResource(R.string.chart_zoom_in),
+                        testTag = "${tagPrefix}_zoom_in",
+                        icon = AppIcons.Filled.ZoomIn,
                     )
                 }
             }

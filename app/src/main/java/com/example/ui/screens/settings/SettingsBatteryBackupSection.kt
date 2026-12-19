@@ -32,7 +32,7 @@ fun SettingsBatteryBackupContent(
     countersCount: Int,
     totalSnapshotsCount: Int,
     isIgnoringBatteryOptimizations: Boolean,
-    isBackgroundDataUnrestricted: Boolean,
+    @Suppress("UNUSED_PARAMETER") isBackgroundDataUnrestricted: Boolean,
     onRequestIgnoreBatteryOptimizations: () -> Unit,
     onRequestUnrestrictedData: () -> Unit,
     onExportLocalBackup: () -> Unit,
@@ -92,7 +92,7 @@ fun SettingsBatteryBackupContent(
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text(
-                text = if (isBackgroundDataUnrestricted) "بيانات غير مقيدة ✓" else "بيانات غير مقيدة",
+                text = "بيانات غير مقيدة",
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -111,7 +111,7 @@ fun SettingsBatteryBackupContent(
         )
         Spacer(modifier = Modifier.width(6.dp))
         Text(
-            text = "النسخ الاحتياطي الشامل (JSON)",
+            text = "النسخ الاحتياطي الشامل",
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.Bold,
         )
@@ -142,32 +142,20 @@ fun SettingsBatteryBackupContent(
         FilledTonalButton(
             onClick = onExportLocalBackup,
             modifier = Modifier
-                .weight(0.85f)
+                .weight(0.9f)
                 .height(48.dp)
                 .testTag("export_local_backup_button"),
         ) {
-            Icon(
-                imageVector = AppIcons.Filled.FileUpload,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(modifier = Modifier.width(6.dp))
             Text(text = "تصدير", maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
 
         OutlinedButton(
             onClick = onImportLocalBackup,
             modifier = Modifier
-                .weight(1.45f)
+                .weight(1.3f)
                 .height(48.dp)
                 .testTag("import_local_backup_button"),
         ) {
-            Icon(
-                imageVector = AppIcons.Filled.FileDownload,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(modifier = Modifier.width(6.dp))
             Text(text = "استيراد عدة نسخ", maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }

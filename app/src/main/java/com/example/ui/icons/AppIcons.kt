@@ -608,26 +608,6 @@ object AppIcons {
                 }
             }.also { _fileDownload = it }
 
-        private var _fileUpload: ImageVector? = null
-        val FileUpload: ImageVector
-            get() = _fileUpload ?: icon("FileUpload") {
-                fillPath() {
-                    moveTo(9.0f, 16.0f)
-                    horizontalLineToRelative(6.0f)
-                    verticalLineToRelative(-6.0f)
-                    horizontalLineToRelative(4.0f)
-                    lineToRelative(-7.0f, -7.0f)
-                    lineToRelative(-7.0f, 7.0f)
-                    horizontalLineToRelative(4.0f)
-                    close()
-                    moveTo(5.0f, 18.0f)
-                    horizontalLineToRelative(14.0f)
-                    verticalLineToRelative(2.0f)
-                    lineTo(5.0f, 20.0f)
-                    close()
-                }
-            }.also { _fileUpload = it }
-
         private var _flag: ImageVector? = null
         val Flag: ImageVector
             get() = _flag ?: icon("Flag") {

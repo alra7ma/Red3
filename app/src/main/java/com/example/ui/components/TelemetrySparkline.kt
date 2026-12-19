@@ -21,6 +21,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -216,7 +217,7 @@ fun TelemetrySparklineCard(
     var plotStyle by remember { mutableStateOf(ChartPlotStyle.LINEAR) }
     var selectedIndex by remember { mutableStateOf<Int?>(null) }
     var zoomViewport by remember { mutableStateOf(ChartZoomViewport()) }
-    var isChartExpanded by remember { mutableStateOf(false) }
+    var isChartExpanded by rememberSaveable { mutableStateOf(false) }
 
     val validSnapshots = remember(points) {
         points.filter { (it.currentCount ?: 0L) > 0L }.sortedBy { it.timestampMs }
@@ -455,7 +456,7 @@ fun TelemetrySparklineCard(
                 }
 
                 val animatedCanvasHeight by animateDpAsState(
-                    targetValue = if (isChartExpanded) 352.dp else 228.dp,
+                    targetValue = 228.dp,
                     label = "telemetryChartHeight",
                 )
 
@@ -469,25 +470,56 @@ fun TelemetrySparklineCard(
                         ((u - zoomViewport.startFraction) / zoomViewport.visibleSpanFraction).coerceIn(0f, 1f)
                     } ?: 0.5f
 
+                val handleZoomIn: () -> Unit = {
+                    zoomViewport = zoomViewport.zoomedBy(1.5f, focalScreenFraction = computeZoomFocalFraction())
+                }
+                val handleZoomOut: () -> Unit = {
+                    zoomViewport = zoomViewport.zoomedBy(1f / 1.5f, focalScreenFraction = computeZoomFocalFraction())
+                }
+                val handleZoomInStep: () -> Unit = {
+                    zoomViewport = zoomViewport.zoomedBy(1.05f, focalScreenFraction = computeZoomFocalFraction())
+                }
+                val handleZoomOutStep: () -> Unit = {
+                    zoomViewport = zoomViewport.zoomedBy(1f / 1.05f, focalScreenFraction = computeZoomFocalFraction())
+                }
+                val handleResetZoom: () -> Unit = { zoomViewport = zoomViewport.reset() }
+                val handlePanProgress: (Float) -> Unit = { progress ->
+                    zoomViewport = zoomViewport.withPanProgress(progress)
+                }
+
+                if (isChartExpanded) {
+                    FullscreenTelemetryChartDialog(
+                        points = chartPoints,
+                        bounds = bounds,
+                        plotStyle = plotStyle,
+                        hideDots = activeHideDots,
+                        accentColor = accentColor,
+                        minAlertDelta = minAlertDelta,
+                        selectedIndex = safeSelectedIndex,
+                        viewport = zoomViewport,
+                        onZoomIn = handleZoomIn,
+                        onZoomOut = handleZoomOut,
+                        onZoomInStep = handleZoomInStep,
+                        onZoomOutStep = handleZoomOutStep,
+                        onResetZoom = handleResetZoom,
+                        onPanProgressChange = handlePanProgress,
+                        onSelectIndex = { selectedIndex = it },
+                        onViewportChange = { zoomViewport = it },
+                        onDismiss = { isChartExpanded = false },
+                    )
+                }
+
                 ChartZoomControlBar(
                     viewport = zoomViewport,
                     isExpanded = isChartExpanded,
                     accentColor = accentColor,
                     tagPrefix = "telemetry_chart",
-                    onZoomIn = {
-                        zoomViewport = zoomViewport.zoomedBy(1.5f, focalScreenFraction = computeZoomFocalFraction())
-                    },
-                    onZoomOut = {
-                        zoomViewport = zoomViewport.zoomedBy(1f / 1.5f, focalScreenFraction = computeZoomFocalFraction())
-                    },
-                    onZoomInStep = {
-                        zoomViewport = zoomViewport.zoomedBy(1.05f, focalScreenFraction = computeZoomFocalFraction())
-                    },
-                    onZoomOutStep = {
-                        zoomViewport = zoomViewport.zoomedBy(1f / 1.05f, focalScreenFraction = computeZoomFocalFraction())
-                    },
-                    onResetZoom = { zoomViewport = zoomViewport.reset() },
-                    onPanProgressChange = { progress -> zoomViewport = zoomViewport.withPanProgress(progress) },
+                    onZoomIn = handleZoomIn,
+                    onZoomOut = handleZoomOut,
+                    onZoomInStep = handleZoomInStep,
+                    onZoomOutStep = handleZoomOutStep,
+                    onResetZoom = handleResetZoom,
+                    onPanProgressChange = handlePanProgress,
                     onToggleExpanded = { isChartExpanded = !isChartExpanded },
                 )
 
@@ -515,6 +547,7 @@ fun TelemetrySparklineCard(
                         selectedIndex = safeSelectedIndex,
                         viewport = zoomViewport,
                         canvasHeight = animatedCanvasHeight,
+                        xTickCount = DEFAULT_X_AXIS_COLUMNS,
                         onSelectIndex = { selectedIndex = it },
                         onViewportChange = { zoomViewport = it },
                     )

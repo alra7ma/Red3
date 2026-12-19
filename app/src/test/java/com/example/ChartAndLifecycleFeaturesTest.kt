@@ -795,6 +795,7 @@ class ChartAndLifecycleFeaturesTest {
         composeRule.onNodeWithTag("counter_interval_${MonitorTarget.KEY_RED}_900").assertExists()
         composeRule.onNodeWithTag("counter_interval_${MonitorTarget.KEY_RED}_3600").assertExists()
         composeRule.onNodeWithTag("counter_interval_${MonitorTarget.KEY_RED}_21600").assertDoesNotExist()
+        composeRule.onNodeWithTag("counter_interval_${MonitorTarget.KEY_RED}_86400").assertDoesNotExist()
         composeRule.onNodeWithTag("settings_list")
             .performScrollToNode(hasTestTag("counter_interval_${MonitorTarget.KEY_FLEX}_3600"))
         composeRule.onNodeWithTag("counter_interval_${MonitorTarget.KEY_FLEX}_60").assertDoesNotExist()
@@ -803,26 +804,41 @@ class ChartAndLifecycleFeaturesTest {
         composeRule.onNodeWithTag("counter_interval_${MonitorTarget.KEY_FLEX}_900").assertDoesNotExist()
         composeRule.onNodeWithTag("counter_interval_${MonitorTarget.KEY_FLEX}_3600").assertExists()
         composeRule.onNodeWithTag("counter_interval_${MonitorTarget.KEY_FLEX}_21600").assertExists()
+        composeRule.onNodeWithTag("counter_interval_${MonitorTarget.KEY_FLEX}_86400").assertExists()
 
-        // Quiet hours switch remains without "وضع النوم الصامت" label.
+        // Reordered items between Flex and Floating Counter:
+        // auto VIP -> persistent notification -> quiet hours -> thin divider -> flash drop -> vibration -> tone -> test alert.
         composeRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("switch_quiet_hours"))
+            .performScrollToNode(hasTestTag("switch_auto_vip_snapshot"))
         composeRule.onNodeWithTag("switch_quiet_hours").assertExists()
         composeRule.onNodeWithText("وضع النوم الصامت").assertDoesNotExist()
 
-        // Floating controls are directly visible without expanding.
-        composeRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("switch_floating_overlay"))
-        composeRule.onNodeWithTag("switch_floating_overlay").assertExists()
-        composeRule.onNodeWithTag("grant_overlay_permission_button").assertDoesNotExist()
-        composeRule.onNodeWithText("إذا ظهرت القائمة العامة، اختر «عداد الأرقام» ثم فعّل «السماح بظهور التطبيق فوق التطبيقات الأخرى».")
-            .assertDoesNotExist()
-        composeRule.onNodeWithTag("floating_overlay_customizer_card").assertExists()
-        composeRule.onNodeWithTag("switch_floating_overlay").performClick()
-        composeRule.waitForIdle()
-        assertEquals(1, overlayPermissionRequests)
+        fun unclippedRange(tag: String): Pair<Float, Float> {
+            val node = composeRule.onNodeWithTag(tag).fetchSemanticsNode()
+            val top = node.positionInRoot.y
+            return top to (top + node.size.height)
+        }
 
-        // Appearance controls are directly visible; removed palette studio & tip are absent.
+        val orderedTags = listOf(
+            "switch_auto_vip_snapshot",
+            "switch_persistent_notification",
+            "switch_quiet_hours",
+            "alerts_group_divider",
+            "switch_flash_drop",
+            "switch_vibration",
+            "pick_audio_file_button",
+            "test_alert_button",
+        )
+        orderedTags.zipWithNext { upperTag, lowerTag ->
+            val (_, upperBottom) = unclippedRange(upperTag)
+            val (lowerTop, _) = unclippedRange(lowerTag)
+            assertTrue(
+                "Expected $lowerTag.top ($lowerTop) >= $upperTag.bottom ($upperBottom)",
+                lowerTop >= upperBottom,
+            )
+        }
+
+        // Appearance controls sit above Floating Counter; removed palette studio & tip are absent.
         composeRule.onNodeWithTag("settings_list")
             .performScrollToNode(hasTestTag("theme_light_chip"))
         composeRule.onNodeWithTag("theme_light_chip").assertExists()
@@ -837,6 +853,24 @@ class ChartAndLifecycleFeaturesTest {
         composeRule.onNodeWithTag("theme_palette_CRYSTAL_DAY").assertDoesNotExist()
         composeRule.onNodeWithText("أضف زر «مراقب الأرقام» لشريط الإشعارات السريع.").assertDoesNotExist()
 
+        // Floating controls sit below Appearance and are directly visible without expanding.
+        composeRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("switch_floating_overlay"))
+        val (_, systemBottom) = unclippedRange("settings_section_system")
+        val (floatingTop, _) = unclippedRange("settings_section_floating")
+        assertTrue(
+            "Expected settings_section_floating.top ($floatingTop) >= settings_section_system.bottom ($systemBottom)",
+            floatingTop >= systemBottom,
+        )
+        composeRule.onNodeWithTag("switch_floating_overlay").assertExists()
+        composeRule.onNodeWithTag("grant_overlay_permission_button").assertDoesNotExist()
+        composeRule.onNodeWithText("إذا ظهرت القائمة العامة، اختر «عداد الأرقام» ثم فعّل «السماح بظهور التطبيق فوق التطبيقات الأخرى».")
+            .assertDoesNotExist()
+        composeRule.onNodeWithTag("floating_overlay_customizer_card").assertExists()
+        composeRule.onNodeWithTag("switch_floating_overlay").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, overlayPermissionRequests)
+
         // Battery & Data buttons are stacked on separate rows; backup buttons renamed & batch import removed.
         composeRule.onNodeWithTag("settings_list")
             .performScrollToNode(hasTestTag("settings_battery_button"))
@@ -848,6 +882,10 @@ class ChartAndLifecycleFeaturesTest {
 
         composeRule.onNodeWithTag("settings_list")
             .performScrollToNode(hasTestTag("export_local_backup_button"))
+        composeRule.onNodeWithText("بيانات غير مقيدة").assertExists()
+        composeRule.onNodeWithText("بيانات غير مقيدة ✓").assertDoesNotExist()
+        composeRule.onNodeWithText("النسخ الاحتياطي الشامل").assertExists()
+        composeRule.onNodeWithText("النسخ الاحتياطي الشامل (JSON)").assertDoesNotExist()
         composeRule.onNodeWithTag("export_local_backup_button").assertExists()
         composeRule.onNodeWithTag("import_local_backup_button").assertExists()
         composeRule.onNodeWithTag("import_multiple_backups_button").assertDoesNotExist()
@@ -954,14 +992,14 @@ class ChartAndLifecycleFeaturesTest {
         composeRule.onNodeWithTag("telemetry_chart_zoom_in").assertIsDisplayed()
         composeRule.onNodeWithTag("telemetry_chart_toggle_size").assertIsDisplayed()
 
-        // Switch to zoomed state and verify reset text + pan slider remain cleanly visible alongside expanded pill.
+        // Switch to zoomed state and verify reset text button is hidden while pan slider remains visible.
         composeRule.runOnIdle {
             viewport = ChartZoomViewport(zoomScale = 2.5f, centerFraction = 0.5f)
         }
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("telemetry_chart_zoom_pill").assertIsDisplayed()
-        composeRule.onNodeWithTag("telemetry_chart_zoom_reset_text").assertIsDisplayed()
+        composeRule.onNodeWithTag("telemetry_chart_zoom_reset_text").assertDoesNotExist()
         composeRule.onNodeWithTag("telemetry_chart_toggle_size").assertIsDisplayed()
         composeRule.onNodeWithTag("telemetry_chart_pan_slider").assertExists()
     }
@@ -999,7 +1037,13 @@ class ChartAndLifecycleFeaturesTest {
             ),
         )
 
+        var hostActivity: android.app.Activity? = null
         composeRule.setContent {
+            var ctx = androidx.compose.ui.platform.LocalContext.current
+            while (ctx is android.content.ContextWrapper && ctx !is android.app.Activity) {
+                ctx = ctx.baseContext
+            }
+            hostActivity = ctx as? android.app.Activity
             RedCounterTheme {
                 Box(modifier = Modifier.width(360.dp)) {
                     TelemetrySparklineCard(points = snapshots)
@@ -1038,6 +1082,36 @@ class ChartAndLifecycleFeaturesTest {
         composeRule.onNodeWithTag("chart_window_last_24h").assertIsSelected()
         composeRule.onNodeWithTag("chart_style_smooth").assertIsSelected()
         composeRule.onNodeWithTag("chart_toggle_hide_dots").assertIsSelected()
+
+        // Verify fullscreen X-axis column fractions match 15 columns.
+        val defaultTicks = com.example.ui.components.computeXTickFractions(
+            com.example.ui.components.DEFAULT_X_AXIS_COLUMNS,
+        )
+        val fullscreenTicks = com.example.ui.components.computeXTickFractions(
+            com.example.ui.components.FULLSCREEN_X_AXIS_COLUMNS,
+        )
+        assertEquals(8, defaultTicks.size)
+        assertEquals(15, fullscreenTicks.size)
+        assertEquals(0f, fullscreenTicks.first(), 0.0001f)
+        assertEquals(1f, fullscreenTicks.last(), 0.0001f)
+
+        // Expand button opens fullscreen landscape dialog and restores orientation on close.
+        val initialOrientation = hostActivity?.requestedOrientation
+        composeRule.onNodeWithTag("telemetry_chart_toggle_size").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("telemetry_chart_fullscreen_dialog").assertExists()
+        composeRule.onNodeWithTag("telemetry_fullscreen_precision_canvas").assertExists()
+        assertEquals(
+            android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
+            hostActivity?.requestedOrientation,
+        )
+
+        composeRule.onNodeWithTag("telemetry_chart_fullscreen_toggle_size").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("telemetry_chart_fullscreen_dialog").assertDoesNotExist()
+        assertEquals(initialOrientation, hostActivity?.requestedOrientation)
     }
 
     @Test
