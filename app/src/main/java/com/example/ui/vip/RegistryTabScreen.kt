@@ -19,22 +19,15 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -43,12 +36,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.SignalEmerald
 import com.example.util.TimeFormatter
 import com.example.util.copyPlainTextToClipboard
@@ -110,7 +100,6 @@ fun RegistryTabScreen(
     var viewMode by remember { mutableStateOf(RegistryViewMode.GROUPED) }
     var quickFilter by remember { mutableStateOf(QuickFilter.ALL) }
     var sortMode by remember { mutableStateOf(RegistrySortMode.SPEC_ORDER) }
-    var searchQuery by remember { mutableStateOf("") }
     val expandedGroups = remember {
         mutableStateMapOf(
             ClassificationGroup.GROUP_1 to true,
@@ -130,12 +119,10 @@ fun RegistryTabScreen(
         }
     }
 
-    val filteredAccepted = remember(analysisResult.analyzedNumbers, searchQuery, sortMode, resolvedMetricsMap) {
-        val q = searchQuery.filter { it.isDigit() }
+    val filteredAccepted = remember(analysisResult.analyzedNumbers, sortMode, resolvedMetricsMap) {
         val base = analysisResult.analyzedNumbers
             .asSequence()
             .filter { it.isAccepted && it.primaryRule != null }
-            .filter { q.isEmpty() || it.number.contains(q) }
         when (sortMode) {
             RegistrySortMode.SPEC_ORDER -> base.sortedBy { it.number }.toList()
             RegistrySortMode.RAREST_FIRST -> base.sortedWith(
@@ -194,8 +181,6 @@ fun RegistryTabScreen(
             QuickFilter.GROUP_3 -> filteredAccepted.filter { it.primaryGroup == ClassificationGroup.GROUP_3 }
         }
     }
-
-    val displayedNumbers = if (viewMode == RegistryViewMode.QUICK_LIST) quickFiltered else filteredAccepted
 
     Box(
         modifier = Modifier.fillMaxSize(),
@@ -293,55 +278,6 @@ fun RegistryTabScreen(
                             ),
                         ) {
                             Text(mode.label)
-                        }
-                    }
-                }
-            }
-
-            item(key = "registry_search_bar") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(modifier = Modifier.weight(1f)) {
-                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                            OutlinedTextField(
-                                value = searchQuery,
-                                onValueChange = { searchQuery = it.filter { ch -> ch.isDigit() }.take(11) },
-                                placeholder = { Text("010...") },
-                                singleLine = true,
-                                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                                trailingIcon = {
-                                    if (searchQuery.isNotEmpty()) {
-                                        IconButton(onClick = { searchQuery = "" }) {
-                                            Icon(Icons.Filled.Close, contentDescription = "مسح البحث")
-                                        }
-                                    }
-                                },
-                                textStyle = MaterialTheme.typography.titleSmall.copy(
-                                    fontFamily = JetBrainsMonoFamily,
-                                ),
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-                    }
-                    if (displayedNumbers.isNotEmpty()) {
-                        FilledTonalIconButton(
-                            onClick = {
-                                val text = displayedNumbers.joinToString("\n") { it.number }
-                                context.copyPlainTextToClipboard(text)
-                                onCopied("تم نسخ ${displayedNumbers.size} رقم")
-                            },
-                            modifier = Modifier
-                                .size(52.dp)
-                                .testTag("registry_copy_all_button"),
-                        ) {
-                            Icon(
-                                imageVector = AppIcons.Filled.ContentCopy,
-                                contentDescription = "نسخ جميع الأرقام",
-                                modifier = Modifier.size(20.dp),
-                            )
                         }
                     }
                 }

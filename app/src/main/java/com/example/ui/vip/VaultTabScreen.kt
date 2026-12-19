@@ -49,6 +49,7 @@ import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.LocalIsDarkTheme
 import com.example.ui.theme.SignalAmber
 import com.example.ui.theme.SignalEmerald
+import com.example.vip.SpecAnalyzer
 import com.example.vip.VipAnalysisResult
 import com.example.vip.VipNumberMetrics
 import com.example.vip.VipVaultEntry
@@ -291,6 +292,9 @@ fun VaultTabScreen(
                         isUnavailable -> Color(0xFFB91C1C)
                         else -> MaterialTheme.colorScheme.error
                     }
+                    val analyzedItem = remember(entry.number, analyzedMap) {
+                        analyzedMap[entry.number] ?: SpecAnalyzer.analyzeSingleNumber(entry.number)
+                    }
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -305,22 +309,26 @@ fun VaultTabScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                                .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(
                                 modifier = Modifier.weight(1f),
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                                    Text(
-                                        text = entry.number,
-                                        color = numberTextColor,
-                                        style = MaterialTheme.typography.titleMedium.copy(
-                                            fontFamily = JetBrainsMonoFamily,
-                                            fontWeight = FontWeight.Bold,
-                                        ),
-                                    )
+                                if (analyzedItem != null) {
+                                    VisualNumberAnatomyRow(item = analyzedItem)
+                                } else {
+                                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                        Text(
+                                            text = entry.number,
+                                            color = numberTextColor,
+                                            style = MaterialTheme.typography.titleMedium.copy(
+                                                fontFamily = JetBrainsMonoFamily,
+                                                fontWeight = FontWeight.Bold,
+                                            ),
+                                        )
+                                    }
                                 }
 
                                 if (entry.note.isNotBlank()) {

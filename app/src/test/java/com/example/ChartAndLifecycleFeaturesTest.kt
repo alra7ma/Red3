@@ -214,16 +214,22 @@ class ChartAndLifecycleFeaturesTest {
         repo.performCounterCheck()
 
         val initial = repo.snapshotsFlow.first().sortedWith(compareBy({ it.timestampMs }, { it.id }))
-        assertEquals(4, initial.size)
-        val s1 = initial[0]
-        val s2 = initial[1]
-        val s3 = initial[2]
-        val s4Err = initial[3]
+        assertEquals(5, initial.size)
+        val zeroAnchor = initial[0]
+        assertEquals(0L, zeroAnchor.currentCount)
+        assertFalse(repo.deleteSnapshotById(zeroAnchor.id))
+        val s1 = initial[1]
+        assertEquals(0L, s1.previousCount)
+        assertEquals(100L, s1.delta)
+        assertEquals(ChangeDirection.INCREASED, s1.direction)
+        val s2 = initial[2]
+        val s3 = initial[3]
+        val s4Err = initial[4]
 
         // 1. Delete middle snapshot (s2 = 120) -> s3 should now link directly to s1 (100 -> 135, delta=+35)
         assertTrue(repo.deleteSnapshotById(s2.id))
         val afterMidDelete = repo.snapshotsFlow.first().sortedWith(compareBy({ it.timestampMs }, { it.id }))
-        assertEquals(3, afterMidDelete.size)
+        assertEquals(4, afterMidDelete.size)
         val updatedS3 = afterMidDelete.first { it.id == s3.id }
         assertEquals(100L, updatedS3.previousCount)
         assertEquals(35L, updatedS3.delta)
@@ -244,11 +250,12 @@ class ChartAndLifecycleFeaturesTest {
         assertEquals(100L, prefsAfterLatest.maxObservedCount)
         assertEquals(0, prefsAfterLatest.increaseAlertsCount)
 
-        // 4. Delete sole remaining snapshot (s1) -> all stats cleanly wiped
+        // 4. Delete sole remaining real snapshot (s1) -> stats wiped, permanent zero anchor remains
         assertTrue(repo.deleteSnapshotById(s1.id))
         val finalHistory = repo.snapshotsFlow.first()
         val finalPrefs = repo.preferencesFlow.first()
-        assertTrue(finalHistory.isEmpty())
+        assertEquals(1, finalHistory.size)
+        assertEquals(0L, finalHistory[0].currentCount)
         assertNull(finalPrefs.lastKnownCount)
         assertEquals(0, finalPrefs.totalChecksCount)
         db.close()
@@ -459,7 +466,7 @@ class ChartAndLifecycleFeaturesTest {
         composeRule.onNodeWithTag("counter_interval_${MonitorTarget.KEY_FLEX}_21600").performClick()
         composeRule.waitForIdle()
 
-        assertEquals(MonitorTarget.KEY_RED, selectedCounterKey)
+        assertEquals(null, selectedCounterKey)
         assertEquals(MonitorTarget.KEY_FLEX, updatedCounterKey)
         assertEquals(21_600, updatedConfig?.intervalSecondsOverride)
         assertEquals(0, updatedConfig?.alertCooldownSeconds)
@@ -671,16 +678,20 @@ class ChartAndLifecycleFeaturesTest {
         assertEquals(2, deletedCount)
 
         val remaining = repo.snapshotsFlow.first().sortedWith(compareBy({ it.timestampMs }, { it.id }))
-        assertEquals(listOf(100L, 111L, 106L, 140L), remaining.map { it.currentCount })
-        // Sudden jump boundary 100 -> 111 (+11) is preserved
-        assertEquals(11L, remaining[1].delta)
+        assertEquals(listOf(0L, 100L, 111L, 106L, 140L), remaining.map { it.currentCount })
+        // First real reading rises from permanent zero baseline as a sudden surge
+        assertEquals(0L, remaining[1].previousCount)
+        assertEquals(100L, remaining[1].delta)
         assertEquals(ChangeDirection.INCREASED, remaining[1].direction)
+        // Sudden jump boundary 100 -> 111 (+11) is preserved
+        assertEquals(11L, remaining[2].delta)
+        assertEquals(ChangeDirection.INCREASED, remaining[2].direction)
         // Subsequent decrease 111 -> 106 (-5) is preserved
-        assertEquals(-5L, remaining[2].delta)
-        assertEquals(ChangeDirection.DECREASED, remaining[2].direction)
+        assertEquals(-5L, remaining[3].delta)
+        assertEquals(ChangeDirection.DECREASED, remaining[3].direction)
         // Large sudden jump 106 -> 140 (+34) is preserved
-        assertEquals(34L, remaining[3].delta)
-        assertEquals(ChangeDirection.INCREASED, remaining[3].direction)
+        assertEquals(34L, remaining[4].delta)
+        assertEquals(ChangeDirection.INCREASED, remaining[4].direction)
 
         db.close()
     }
@@ -962,17 +973,13 @@ class ChartAndLifecycleFeaturesTest {
             RedCounterTheme {
                 Column {
                     VipEmbeddedTopHeader(
-                        targetUrl = MonitorTarget.RED_URL,
                         activeTab = VipTab.EXTRACT,
                         vaultBadge = 0,
-                        onSelectRed = {},
-                        onSelectFlex = {},
                         onSelectTab = {},
                     )
                     ExtractTabScreen(
                         uiState = VipNumbersUiState(liteExtractionMode = true),
                         viewModel = vipVm,
-                        onOpenRegistry = {},
                     )
                 }
             }

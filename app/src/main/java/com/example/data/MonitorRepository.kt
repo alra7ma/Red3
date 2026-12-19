@@ -3,6 +3,7 @@ package com.example.data
 import com.example.data.local.MonitorSnapshotDao
 import com.example.data.local.MonitorSnapshotEntity
 import com.example.data.local.SettingsDataStore
+import com.example.data.local.isZeroBaselineAnchor
 import com.example.data.web.CounterFetcher
 import com.example.model.AppThemeMode
 import com.example.model.AppThemePalette
@@ -27,6 +28,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
@@ -115,15 +117,35 @@ class MonitorRepository(
     val snapshotsFlow: Flow<List<MonitorSnapshotEntity>> = preferencesFlow
         .map { it.activeCounterKey }
         .distinctUntilChanged()
-        .flatMapLatest { key -> snapshotDao.observeRecentByCounterKey(key) }
+        .flatMapLatest { key ->
+            snapshotDao.observeRecentByCounterKey(key).map { list ->
+                MonitorChainAnalytics.injectZeroBaselineAnchorForCounter(
+                    snapshots = list,
+                    counterKey = key,
+                    ascending = false,
+                )
+            }
+        }
 
-    val allSnapshotsFlow: Flow<List<MonitorSnapshotEntity>> = snapshotDao.observeAllSnapshots()
+    val allSnapshotsFlow: Flow<List<MonitorSnapshotEntity>> = combine(
+        snapshotDao.observeAllSnapshots(),
+        countersFlow.map { list -> list.map { it.key } }.distinctUntilChanged(),
+    ) { snapshots, counterKeys ->
+        val keys = counterKeys.ifEmpty { listOf(MonitorTarget.KEY_RED, MonitorTarget.KEY_FLEX) }
+        MonitorChainAnalytics.injectZeroBaselineAnchorsDesc(snapshots, keys)
+    }
 
     val chartSeriesFlow: Flow<List<MonitorSnapshotEntity>> = preferencesFlow
         .map { it.activeCounterKey }
         .distinctUntilChanged()
         .flatMapLatest { key ->
-            snapshotDao.observeChartSeriesByCounterKey(key).map { it.asReversed() }
+            snapshotDao.observeChartSeriesByCounterKey(key).map { list ->
+                MonitorChainAnalytics.injectZeroBaselineAnchorForCounter(
+                    snapshots = list.asReversed(),
+                    counterKey = key,
+                    ascending = true,
+                )
+            }
         }
 
     val activeCounterMetricsFlow: Flow<ActiveCounterSnapshotMetrics> = preferencesFlow
@@ -760,7 +782,9 @@ class MonitorRepository(
     }
 
     suspend fun deleteSnapshotById(snapshotId: Long): Boolean = stateWriteMutex.withLock {
+        if (snapshotId < 0L) return@withLock false
         val target = snapshotDao.getSnapshotById(snapshotId) ?: return@withLock false
+        if (target.isZeroBaselineAnchor()) return@withLock false
         val counterKey = target.counterKey
         val rawPrefs = settingsStore.rawDataFlow.first()
         val currentStats = settingsStore.readCounterStats(rawPrefs, counterKey)

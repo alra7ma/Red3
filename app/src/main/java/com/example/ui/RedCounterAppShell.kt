@@ -128,6 +128,14 @@ fun RedCounterMonitorRoot(
         val incomingVip by pendingVipLaunch.collectAsStateWithLifecycle()
         LaunchedEffect(incomingVip) {
             incomingVip?.let { req ->
+                val targetKey = if (req.url == MonitorTarget.FLEX_URL) {
+                    MonitorTarget.KEY_FLEX
+                } else {
+                    MonitorTarget.KEY_RED
+                }
+                if (state.prefs.activeCounterKey != targetKey) {
+                    viewModel.selectCounter(targetKey)
+                }
                 vipTabLaunch = req
                 if (currentTab != AppTab.VIP) {
                     tabBeforeVip = currentTab
@@ -168,6 +176,9 @@ fun RedCounterMonitorRoot(
     var isBackgroundDataUnrestricted by remember {
         mutableStateOf(SystemSettingsHelper.isBackgroundDataUnrestricted(context))
     }
+    var isBackgroundDataRestricted by remember {
+        mutableStateOf(SystemSettingsHelper.isBackgroundDataRestricted(context))
+    }
     var hasOverlayPermission by remember {
         mutableStateOf(FloatingCounterOverlayService.canDrawOverlays(context))
     }
@@ -191,6 +202,8 @@ fun RedCounterMonitorRoot(
                         SystemSettingsHelper.isIgnoringBatteryOptimizations(context)
                     isBackgroundDataUnrestricted =
                         SystemSettingsHelper.isBackgroundDataUnrestricted(context)
+                    isBackgroundDataRestricted =
+                        SystemSettingsHelper.isBackgroundDataRestricted(context)
                     hasOverlayPermission = FloatingCounterOverlayService.canDrawOverlays(context)
                     hasNotificationPermission = SystemSettingsHelper.hasNotificationPermission(context)
                     refreshUnusedAppRestrictionsStatus()
@@ -447,7 +460,7 @@ fun RedCounterMonitorRoot(
                                 state = state,
                                 hasNotificationPermission = hasNotificationPermission,
                                 isIgnoringBatteryOptimizations = isIgnoringBatteryOptimizations,
-                                isBackgroundDataUnrestricted = isBackgroundDataUnrestricted,
+                                isBackgroundDataUnrestricted = !isBackgroundDataRestricted,
                                 onRequestNotificationPermission = {
                                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                                         notificationPermissionLauncher.launch(
@@ -493,20 +506,21 @@ fun RedCounterMonitorRoot(
                                     ?.stats
                                     ?.lastKnownCount
                                     ?.takeIf { it > 0L }
-                                val preferredUrl = when {
-                                    vipTabLaunch.launchNonce > 0L -> vipTabLaunch.url
-                                    state.prefs.monitorPreset == MonitorPreset.VODAFONE_FLEX -> MonitorTarget.FLEX_URL
-                                    else -> MonitorTarget.RED_URL
+                                val preferredUrl = if (state.prefs.activeCounterKey == MonitorTarget.KEY_FLEX) {
+                                    MonitorTarget.FLEX_URL
+                                } else {
+                                    MonitorTarget.RED_URL
                                 }
                                 val preferredTitle = if (preferredUrl == MonitorTarget.FLEX_URL) {
                                     "فودافون فليكس"
                                 } else {
                                     "فودافون ريد"
                                 }
+                                val matchingLaunch = vipTabLaunch.takeIf { it.url == preferredUrl }
                                 val preferredTarget = if (preferredUrl == MonitorTarget.FLEX_URL) {
-                                    flexTargetCount ?: vipTabLaunch.targetCount
+                                    flexTargetCount ?: matchingLaunch?.targetCount
                                 } else {
-                                    redTargetCount ?: vipTabLaunch.targetCount
+                                    redTargetCount ?: matchingLaunch?.targetCount
                                 }
                                 VipNumbersOverlay(
                                     initialUrl = preferredUrl,

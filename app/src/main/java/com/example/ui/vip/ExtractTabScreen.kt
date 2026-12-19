@@ -26,14 +26,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -60,7 +58,6 @@ import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.SignalAmber
 import com.example.ui.theme.SignalEmerald
 import com.example.util.TimeFormatter
-import com.example.vip.AcceptanceStatus
 import com.example.vip.VipArchivedRun
 import com.example.vip.VipNumbersUiState
 import com.example.vip.VipNumbersViewModel
@@ -70,7 +67,6 @@ import com.example.vip.VipNumbersViewModel
 fun ExtractTabScreen(
     uiState: VipNumbersUiState,
     viewModel: VipNumbersViewModel,
-    onOpenRegistry: () -> Unit,
 ) {
     var pendingDeleteRun by remember { mutableStateOf<VipArchivedRun?>(null) }
     var showConfirmClearArchive by remember { mutableStateOf(false) }
@@ -79,9 +75,7 @@ fun ExtractTabScreen(
         AlertDialog(
             onDismissRequest = { pendingDeleteRun = null },
             title = { Text("حذف الجولة نهائياً", fontWeight = FontWeight.Bold) },
-            text = {
-                Text("هل تريد الحذف نهائياً؟ سيتم حذف جولة «${targetRun.sourceTitle}» (${TimeFormatter.formatDateTime12h(targetRun.timestampMs)}) من الأرشيف.")
-            },
+            text = { Text("هل تريد الحذف نهائياً؟") },
             confirmButton = {
                 Button(
                     onClick = {
@@ -106,7 +100,7 @@ fun ExtractTabScreen(
         AlertDialog(
             onDismissRequest = { showConfirmClearArchive = false },
             title = { Text("مسح أرشيف $activeSourceTitle", fontWeight = FontWeight.Bold) },
-            text = { Text("هل تريد الحذف نهائياً؟ سيتم حذف جميع جولات أرشيف $activeSourceTitle (${uiState.archivedRuns.size}) دون التأثير على العداد الآخر.") },
+            text = { Text("هل تريد الحذف نهائياً؟") },
             confirmButton = {
                 Button(
                     onClick = {
@@ -397,49 +391,6 @@ fun ExtractTabScreen(
                             style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.padding(14.dp),
                         )
-                    }
-                }
-            }
-
-            // Completion Banner
-            uiState.progress.completionNotice?.let { notice ->
-                val result = uiState.analysisResult
-                if (!uiState.progress.isRunning && result != null) {
-                    item(key = "extract_completion") {
-                        Surface(
-                            shape = MaterialTheme.shapes.medium,
-                            color = VipColors.statusPalette(AcceptanceStatus.ACCEPTED_REFERENCE_ONLY).container,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.CheckCircle,
-                                    contentDescription = null,
-                                    tint = VipColors.statusPalette(AcceptanceStatus.ACCEPTED_REFERENCE_ONLY).content,
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = notice,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                    Text(
-                                        text = "فريد: ${result.analyzedNumbers.size} • مقبول: ${result.acceptedCount} • مستبعد: ${result.rejectedCount}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                    )
-                                }
-                                FilledTonalButton(
-                                    onClick = onOpenRegistry,
-                                    modifier = Modifier.heightIn(min = 48.dp),
-                                ) {
-                                    Text("السجل")
-                                }
-                            }
-                        }
                     }
                 }
             }

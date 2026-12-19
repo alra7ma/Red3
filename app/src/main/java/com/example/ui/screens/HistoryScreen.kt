@@ -14,15 +14,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -30,7 +27,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,11 +39,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
-import com.example.data.MonitorRepository
 import com.example.data.local.MonitorSnapshotEntity
+import com.example.data.local.isZeroBaselineAnchor
 import com.example.model.ChangeDirection
 import com.example.model.CounterProfile
 import com.example.model.MonitorTarget
@@ -55,7 +50,6 @@ import com.example.ui.components.CenteredChartChip
 import com.example.ui.components.SnapshotCleanupCard
 import com.example.ui.components.SnapshotRowCard
 import com.example.ui.icons.AppIcons
-import com.example.ui.theme.SignalEmerald
 import com.example.util.CountFormatter
 import com.example.util.TimeFormatter
 
@@ -81,47 +75,25 @@ fun HistoryScreen(
     onDeleteSmallIncreases: (counterKey: String, label: String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
-    var selectedCounterKey by remember { mutableStateOf(activeCounterKey) }
     var selectedFilter by remember { mutableStateOf(HistoryFilter.ALL) }
     var showConfirmClear by remember { mutableStateOf(false) }
     var pendingDeleteSnapshot by remember { mutableStateOf<MonitorSnapshotEntity?>(null) }
 
-    LaunchedEffect(activeCounterKey) {
-        selectedCounterKey = activeCounterKey
+    val selectedCounter = counters.firstOrNull { it.key == activeCounterKey }
+    val selectedCounterLabel = selectedCounter?.title ?: when (activeCounterKey) {
+        MonitorTarget.KEY_FLEX -> "أرقام فليكس"
+        else -> "أرقام ريد"
     }
-
-    LaunchedEffect(counters) {
-        if (counters.isNotEmpty() && counters.none { it.key == selectedCounterKey }) {
-            selectedCounterKey = activeCounterKey
-        }
-    }
-
-    val selectedCounter = counters.firstOrNull { it.key == selectedCounterKey }
-    val selectedCounterLabel = selectedCounter?.title ?: when (selectedCounterKey) {
-        MonitorTarget.KEY_FLEX -> "فودافون فليكس"
-        else -> "فودافون ريد"
-    }
+    val headingCounterLabel = selectedCounterLabel.replace("فودافون ", "")
     val minAlertDelta = MonitorTarget.INCREASE_ALERT_MIN_DELTA.toLong()
 
-    val counterSnapshots = remember(allSnapshots, selectedCounterKey) {
-        allSnapshots.filter { it.counterKey == selectedCounterKey }
+    val counterSnapshots = remember(allSnapshots, activeCounterKey) {
+        allSnapshots.filter { it.counterKey == activeCounterKey }
     }
 
-    val (unchangedCount, errorCount, smallIncreasesCount) = remember(
-        selectedCounterKey,
-        activeCounterKey,
-        activeUnchangedCount,
-        activeErrorCount,
-        activeSmallIncreasesCount,
-        counterSnapshots,
-    ) {
-        if (selectedCounterKey == activeCounterKey) {
-            Triple(activeUnchangedCount, activeErrorCount, activeSmallIncreasesCount)
-        } else {
-            val metrics = MonitorRepository.computeActiveCounterMetrics(counterSnapshots)
-            Triple(metrics.unchangedCount, metrics.errorCount, metrics.smallIncreasesCount)
-        }
-    }
+    val unchangedCount = activeUnchangedCount
+    val errorCount = activeErrorCount
+    val smallIncreasesCount = activeSmallIncreasesCount
 
     val filtered = remember(counterSnapshots, selectedFilter) {
         when (selectedFilter) {
@@ -141,7 +113,7 @@ fun HistoryScreen(
                 TextButton(
                     onClick = {
                         showConfirmClear = false
-                        onClearHistory(selectedCounterKey, selectedCounterLabel)
+                        onClearHistory(activeCounterKey, selectedCounterLabel)
                     },
                     colors = ButtonDefaults.textButtonColors(
                         contentColor = MaterialTheme.colorScheme.error,
@@ -191,88 +163,28 @@ fun HistoryScreen(
         )
     }
 
-    val snapshotCountByCounter = remember(allSnapshots) {
-        allSnapshots.groupingBy { it.counterKey }.eachCount()
-    }
-
     Column(modifier = modifier.fillMaxSize()) {
-        // Pinned compact header: ONLY counter selector strip + 4 filter chips
+        // Pinned compact header: 4 filter chips synced to Home's active counter
         Surface(
             color = MaterialTheme.colorScheme.background,
             tonalElevation = 1.dp,
         ) {
-            Column(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 8.dp, bottom = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    items(counters, key = { it.key }) { counter ->
-                        val count = snapshotCountByCounter[counter.key] ?: 0
-                        val selected = selectedCounterKey == counter.key
-                        val chipAccent = Color(counter.effectiveAccentColorArgb)
-                        FilterChip(
-                            selected = selected,
-                            onClick = { selectedCounterKey = counter.key },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = AppIcons.Filled.SimCard,
-                                    contentDescription = null,
-                                    tint = if (selected) chipAccent else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            },
-                            label = {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                ) {
-                                    if (counter.isMonitoringEnabled) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(7.dp)
-                                                .clip(CircleShape)
-                                                .background(SignalEmerald),
-                                        )
-                                    }
-                                    Text(
-                                        text = "${counter.shortTitle} (${CountFormatter.formatCount(count)})",
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = chipAccent.copy(alpha = 0.16f),
-                                selectedLabelColor = chipAccent,
-                            ),
-                            modifier = Modifier.testTag("history_counter_${counter.key}"),
-                        )
-                    }
-                }
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    HistoryFilter.entries.forEach { filter ->
-                        CenteredChartChip(
-                            selected = selectedFilter == filter,
-                            onClick = { selectedFilter = filter },
-                            label = stringResource(filter.labelRes),
-                            modifier = Modifier
-                                .weight(filter.weight)
-                                .testTag(filter.testTag),
-                        )
-                    }
+                HistoryFilter.entries.forEach { filter ->
+                    CenteredChartChip(
+                        selected = selectedFilter == filter,
+                        onClick = { selectedFilter = filter },
+                        label = stringResource(filter.labelRes),
+                        modifier = Modifier
+                            .weight(filter.weight)
+                            .testTag(filter.testTag),
+                    )
                 }
             }
         }
@@ -291,12 +203,12 @@ fun HistoryScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "سجل $selectedCounterLabel (${CountFormatter.formatCount(filtered.size)})",
+                            text = "سجل $headingCounterLabel (${CountFormatter.formatCount(filtered.size)})",
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.weight(1f),
                         )
-                        if (counterSnapshots.isNotEmpty()) {
+                        if (counterSnapshots.any { !it.isZeroBaselineAnchor() }) {
                             TextButton(
                                 onClick = { showConfirmClear = true },
                                 modifier = Modifier.testTag("clear_history_button"),
@@ -319,7 +231,7 @@ fun HistoryScreen(
 
             item(key = "history_snapshot_cleanup") {
                 SnapshotCleanupCard(
-                    counterKey = selectedCounterKey,
+                    counterKey = activeCounterKey,
                     counterLabel = selectedCounterLabel,
                     unchangedCount = unchangedCount,
                     errorCount = errorCount,
@@ -382,10 +294,11 @@ fun HistoryScreen(
                 }
             } else {
                 items(filtered, key = { it.id }) { snapshot ->
+                    val isZeroAnchor = snapshot.isZeroBaselineAnchor()
                     SnapshotRowCard(
                         snapshot = snapshot,
                         minAlertDelta = minAlertDelta,
-                        onDeleteClick = { pendingDeleteSnapshot = snapshot },
+                        onDeleteClick = if (isZeroAnchor) null else ({ pendingDeleteSnapshot = snapshot }),
                     )
                 }
             }

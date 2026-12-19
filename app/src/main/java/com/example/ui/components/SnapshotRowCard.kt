@@ -33,6 +33,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.local.MonitorSnapshotEntity
+import com.example.data.local.isZeroBaselineAnchor
 import com.example.model.ChangeDirection
 import com.example.model.MonitorTarget
 import com.example.ui.icons.AppIcons
@@ -80,8 +81,17 @@ fun SnapshotRowCard(
         )
     }
 
-    val relativeTime = TimeFormatter.formatArabicRelativeTime(snapshot.timestampMs)
-    val arabicDateTime = TimeFormatter.formatArabicDayMonthTime12hSec(snapshot.timestampMs)
+    val isZeroAnchor = snapshot.isZeroBaselineAnchor()
+    val relativeTime = if (isZeroAnchor && snapshot.timestampMs == 0L) {
+        "قراءة البداية (ثابتة)"
+    } else {
+        TimeFormatter.formatArabicRelativeTime(snapshot.timestampMs)
+    }
+    val arabicDateTime = if (isZeroAnchor && snapshot.timestampMs == 0L) {
+        "نقطة الصفر الأساسية • غير قابلة للحذف"
+    } else {
+        TimeFormatter.formatArabicDayMonthTime12hSec(snapshot.timestampMs)
+    }
     val isAlertIncrease = snapshot.direction == ChangeDirection.INCREASED &&
         snapshot.delta >= minAlertDelta
 
@@ -253,7 +263,7 @@ fun SnapshotRowCard(
                 }
             }
 
-            if (onDeleteClick != null) {
+            if (onDeleteClick != null && !isZeroAnchor) {
                 Spacer(modifier = Modifier.width(4.dp))
                 IconButton(
                     onClick = onDeleteClick,

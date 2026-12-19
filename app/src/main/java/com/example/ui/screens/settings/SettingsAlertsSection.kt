@@ -10,6 +10,7 @@ import android.provider.OpenableColumns
 import android.text.format.DateFormat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -25,12 +26,10 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -131,38 +130,14 @@ fun SettingsAlertsContent(
     )
 
     // Quiet Sleep Hours
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Row(
-            modifier = Modifier
-                .weight(1f)
-                .padding(end = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = AppIcons.Filled.Bedtime,
-                contentDescription = null,
-                tint = if (prefs.quietHoursEnabled) SignalAmber else MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = "كتم التنبيهات في وقت النوم",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-            )
-        }
-        Switch(
-            checked = prefs.quietHoursEnabled,
-            onCheckedChange = onQuietHoursEnabledChange,
-            modifier = Modifier.testTag("switch_quiet_hours"),
-        )
-    }
+    SettingSwitchRow(
+        title = "كتم التنبيهات في وقت النوم",
+        checked = prefs.quietHoursEnabled,
+        onCheckedChange = onQuietHoursEnabledChange,
+        testTag = "switch_quiet_hours",
+        leadingIcon = AppIcons.Filled.Bedtime,
+        leadingIconTint = if (prefs.quietHoursEnabled) SignalAmber else MaterialTheme.colorScheme.primary,
+    )
 
     if (prefs.quietHoursEnabled) {
         Row(
@@ -179,6 +154,11 @@ fun SettingsAlertsContent(
                         DateFormat.is24HourFormat(context),
                     ).show()
                 },
+                shape = MaterialTheme.shapes.medium,
+                border = BorderStroke(
+                    width = 1.dp,
+                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
+                ),
                 modifier = Modifier
                     .weight(1f)
                     .height(48.dp)
@@ -187,9 +167,9 @@ fun SettingsAlertsContent(
                 Icon(
                     imageVector = AppIcons.Filled.Schedule,
                     contentDescription = null,
-                    modifier = Modifier.size(16.dp),
+                    modifier = Modifier.size(18.dp),
                 )
-                Spacer(modifier = Modifier.width(6.dp))
+                Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = "من ${QuietHoursHelper.formatMinutes12h(prefs.quietStartMinutes)}",
                     maxLines = 1,
@@ -207,6 +187,11 @@ fun SettingsAlertsContent(
                         DateFormat.is24HourFormat(context),
                     ).show()
                 },
+                shape = MaterialTheme.shapes.medium,
+                border = BorderStroke(
+                    width = 1.dp,
+                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
+                ),
                 modifier = Modifier
                     .weight(1f)
                     .height(48.dp)
@@ -215,9 +200,9 @@ fun SettingsAlertsContent(
                 Icon(
                     imageVector = AppIcons.Filled.Schedule,
                     contentDescription = null,
-                    modifier = Modifier.size(16.dp),
+                    modifier = Modifier.size(18.dp),
                 )
-                Spacer(modifier = Modifier.width(6.dp))
+                Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = "إلى ${QuietHoursHelper.formatMinutes12h(prefs.quietEndMinutes)}",
                     maxLines = 1,
@@ -235,6 +220,7 @@ fun SettingsAlertsContent(
 
         FilledTonalButton(
             onClick = onTestMorningSummary,
+            shape = MaterialTheme.shapes.medium,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp)
@@ -244,9 +230,7 @@ fun SettingsAlertsContent(
         }
     }
 
-    HorizontalDivider(
-        thickness = 0.5.dp,
-        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
+    SettingsSubtleDivider(
         modifier = Modifier.testTag("alerts_group_divider"),
     )
 
@@ -269,20 +253,10 @@ fun SettingsAlertsContent(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                imageVector = AppIcons.Filled.MusicNote,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = stringResource(R.string.settings_tone_title),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-            )
-        }
+        SettingsSectionHeader(
+            icon = AppIcons.Filled.MusicNote,
+            title = stringResource(R.string.settings_tone_title),
+        )
         if (prefs.alertToneUri.isNotBlank()) {
             TextButton(
                 onClick = {
@@ -300,12 +274,18 @@ fun SettingsAlertsContent(
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+        ),
+        border = BorderStroke(
+            width = 1.dp,
+            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f),
+        ),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -370,13 +350,18 @@ fun SettingsAlertsContent(
                 audioFilePickerLauncher.launch(arrayOf("audio/*"))
             }
         },
+        shape = MaterialTheme.shapes.medium,
+        border = BorderStroke(
+            width = 1.dp,
+            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
+        ),
         modifier = Modifier
             .fillMaxWidth()
             .height(48.dp)
             .testTag("pick_audio_file_button"),
     ) {
         Icon(imageVector = AppIcons.Filled.AudioFile, contentDescription = null, modifier = Modifier.size(18.dp))
-        Spacer(modifier = Modifier.width(6.dp))
+        Spacer(modifier = Modifier.width(8.dp))
         Text(text = "اختيار ملف صوتي", maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 
@@ -393,7 +378,7 @@ fun SettingsAlertsContent(
             contentDescription = null,
             modifier = Modifier.size(18.dp),
         )
-        Spacer(modifier = Modifier.width(6.dp))
+        Spacer(modifier = Modifier.width(8.dp))
         Text(text = stringResource(R.string.btn_test_alert), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

@@ -1,5 +1,6 @@
 package com.example.ui.screens.settings
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,7 +13,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -45,20 +45,15 @@ fun SettingsBatteryBackupContent(
     onImportLocalBackup: () -> Unit,
 ) {
     // Battery & Unrestricted Data (each button on its own full-width row)
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(
-            imageVector = AppIcons.Filled.BatteryChargingFull,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(18.dp),
-        )
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(
-            text = stringResource(R.string.settings_background_title),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-        )
-    }
+    SettingsSectionHeader(
+        icon = AppIcons.Filled.BatteryChargingFull,
+        title = stringResource(R.string.settings_background_title),
+    )
+
+    val outlinedBorder = BorderStroke(
+        width = 1.dp,
+        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
+    )
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -66,6 +61,7 @@ fun SettingsBatteryBackupContent(
     ) {
         FilledTonalButton(
             onClick = onRequestIgnoreBatteryOptimizations,
+            shape = MaterialTheme.shapes.medium,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp)
@@ -76,7 +72,7 @@ fun SettingsBatteryBackupContent(
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
             )
-            Spacer(modifier = Modifier.width(6.dp))
+            Spacer(modifier = Modifier.width(8.dp))
             Text(
                 text = if (isIgnoringBatteryOptimizations) "البطارية غير مقيدة ✓" else "استثناء البطارية",
                 maxLines = 1,
@@ -86,6 +82,8 @@ fun SettingsBatteryBackupContent(
 
         OutlinedButton(
             onClick = onRequestUnrestrictedData,
+            shape = MaterialTheme.shapes.medium,
+            border = outlinedBorder,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp)
@@ -96,7 +94,7 @@ fun SettingsBatteryBackupContent(
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
             )
-            Spacer(modifier = Modifier.width(6.dp))
+            Spacer(modifier = Modifier.width(8.dp))
             Text(
                 text = if (isBackgroundDataUnrestricted) "بيانات غير مقيدة ✓" else "بيانات غير مقيدة",
                 maxLines = 1,
@@ -107,6 +105,8 @@ fun SettingsBatteryBackupContent(
         if (isUnusedAppRestrictionsSupported) {
             OutlinedButton(
                 onClick = onRequestDisableUnusedAppRestrictions,
+                shape = MaterialTheme.shapes.medium,
+                border = outlinedBorder,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp)
@@ -117,7 +117,7 @@ fun SettingsBatteryBackupContent(
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
-                Spacer(modifier = Modifier.width(6.dp))
+                Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = stringResource(
                         if (isUnusedAppRestrictionsDisabled) {
@@ -134,6 +134,8 @@ fun SettingsBatteryBackupContent(
 
         OutlinedButton(
             onClick = onOpenAppSettings,
+            shape = MaterialTheme.shapes.medium,
+            border = outlinedBorder,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp)
@@ -144,7 +146,7 @@ fun SettingsBatteryBackupContent(
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
             )
-            Spacer(modifier = Modifier.width(6.dp))
+            Spacer(modifier = Modifier.width(8.dp))
             Text(
                 text = stringResource(R.string.settings_open_app_settings),
                 maxLines = 1,
@@ -153,36 +155,31 @@ fun SettingsBatteryBackupContent(
         }
     }
 
-    HorizontalDivider()
+    SettingsSubtleDivider()
 
     // Full Local JSON Backup (Readings, Logs, Settings, VIP & Profiles)
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(
-            imageVector = AppIcons.Filled.Backup,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(18.dp),
-        )
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(
-            text = "النسخ الاحتياطي الشامل",
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-        )
-    }
+    SettingsSectionHeader(
+        icon = AppIcons.Filled.Backup,
+        title = "النسخ الاحتياطي الشامل",
+    )
 
     Surface(
+        modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+        border = BorderStroke(
+            width = 1.dp,
+            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f),
+        ),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
+                .padding(horizontal = 14.dp, vertical = 10.dp),
         ) {
             Text(
                 text = "المتاح حالياً: $totalSnapshotsCount سجل قراءة",
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.primary,
             )
@@ -195,8 +192,9 @@ fun SettingsBatteryBackupContent(
     ) {
         FilledTonalButton(
             onClick = onExportLocalBackup,
+            shape = MaterialTheme.shapes.medium,
             modifier = Modifier
-                .weight(0.9f)
+                .weight(1f)
                 .height(48.dp)
                 .testTag("export_local_backup_button"),
         ) {
@@ -205,8 +203,10 @@ fun SettingsBatteryBackupContent(
 
         OutlinedButton(
             onClick = onImportLocalBackup,
+            shape = MaterialTheme.shapes.medium,
+            border = outlinedBorder,
             modifier = Modifier
-                .weight(1.3f)
+                .weight(1.25f)
                 .height(48.dp)
                 .testTag("import_local_backup_button"),
         ) {

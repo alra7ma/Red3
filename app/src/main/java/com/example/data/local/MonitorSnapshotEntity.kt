@@ -43,3 +43,41 @@ class DirectionConverter {
     fun toPreset(value: String): MonitorPreset =
         runCatching { MonitorPreset.valueOf(value) }.getOrDefault(MonitorPreset.VODAFONE_RED)
 }
+
+const val ZERO_BASELINE_SOURCE = "ZERO_BASELINE_ANCHOR"
+const val ZERO_BASELINE_RED_ID = -1001L
+const val ZERO_BASELINE_FLEX_ID = -1002L
+
+fun MonitorSnapshotEntity.isZeroBaselineAnchor(): Boolean =
+    extractionSource == ZERO_BASELINE_SOURCE || id < 0L
+
+fun zeroBaselineIdFor(counterKey: String): Long = when (counterKey) {
+    com.example.model.MonitorTarget.KEY_FLEX -> ZERO_BASELINE_FLEX_ID
+    else -> ZERO_BASELINE_RED_ID
+}
+
+fun buildZeroBaselineSnapshot(
+    counterKey: String,
+    earliestTimestampMs: Long?,
+): MonitorSnapshotEntity {
+    val preset = if (counterKey == com.example.model.MonitorTarget.KEY_FLEX) {
+        MonitorPreset.VODAFONE_FLEX
+    } else {
+        MonitorPreset.VODAFONE_RED
+    }
+    val ts = earliestTimestampMs?.let { (it - 1_000L).coerceAtLeast(0L) } ?: 0L
+    return MonitorSnapshotEntity(
+        id = zeroBaselineIdFor(counterKey),
+        monitorPreset = preset,
+        counterKey = counterKey,
+        timestampMs = ts,
+        previousCount = null,
+        currentCount = 0L,
+        delta = 0L,
+        direction = ChangeDirection.BASELINE,
+        rawCounterText = "0",
+        extractionSource = ZERO_BASELINE_SOURCE,
+        errorMessage = null,
+    )
+}
+

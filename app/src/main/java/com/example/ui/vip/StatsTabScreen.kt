@@ -1,7 +1,6 @@
 package com.example.ui.vip
 
 import com.example.ui.icons.AppIcons
-import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,21 +15,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -75,7 +69,6 @@ private enum class FamilyStepFilter(val label: String) {
 @Composable
 fun StatsTabScreen(
     analysisResult: VipAnalysisResult?,
-    onOpenSourceAudit: () -> Unit,
     onCopiedReport: (String) -> Unit,
 ) {
     if (analysisResult == null) {
@@ -114,9 +107,6 @@ fun StatsTabScreen(
     var subTab by remember { mutableStateOf(StatsSubTab.TABLE_20) }
     var familyStepFilter by remember { mutableStateOf(FamilyStepFilter.ALL) }
 
-    val statsSummaryText = remember(analysisResult) {
-        buildStatsSummaryText(analysisResult)
-    }
     val extendedFamilies = remember(analysisResult) {
         val acceptedNums = analysisResult.analyzedNumbers
             .asSequence()
@@ -174,67 +164,6 @@ fun StatsTabScreen(
                                 color = SignalAmber,
                                 modifier = Modifier.weight(1f),
                             )
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            OutlinedButton(
-                                onClick = onOpenSourceAudit,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp),
-                            ) {
-                                Icon(
-                                    imageVector = AppIcons.AutoMirrored.Filled.FactCheck,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("تدقيق <p>", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                            FilledTonalButton(
-                                onClick = {
-                                    context.copyPlainTextToClipboard(statsSummaryText)
-                                    onCopiedReport("تم نسخ ملخص الإحصاءات")
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp),
-                            ) {
-                                Icon(
-                                    imageVector = AppIcons.Filled.ContentCopy,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("نسخ", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                            FilledTonalButton(
-                                onClick = {
-                                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                        type = "text/plain"
-                                        putExtra(Intent.EXTRA_TEXT, statsSummaryText.take(50_000))
-                                    }
-                                    runCatching {
-                                        context.startActivity(
-                                            Intent.createChooser(shareIntent, "مشاركة إحصاءات الأرقام")
-                                        )
-                                    }
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Share,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("مشاركة", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
                         }
                     }
                 }
@@ -633,13 +562,5 @@ private fun Group4Card(
                 }
             }
         }
-    }
-}
-
-private fun buildStatsSummaryText(result: VipAnalysisResult): String = buildString {
-    appendLine(result.finalSummaryLine)
-    appendLine()
-    result.statsTable20.forEach { row ->
-        appendLine("${row.index}. ${row.label}: ${row.count}")
     }
 }

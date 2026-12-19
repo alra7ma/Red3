@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.local.MonitorSnapshotEntity
+import com.example.data.local.isZeroBaselineAnchor
 import com.example.model.ChangeDirection
 import com.example.model.MonitorTarget
 import com.example.ui.icons.AppIcons
@@ -127,7 +128,9 @@ fun computeTelemetryChartPointsCount(
     nowMs: Long = System.currentTimeMillis(),
     minAlertDelta: Long = MonitorTarget.INCREASE_ALERT_MIN_DELTA.toLong(),
 ): Int {
-    val validSnapshots = points.filter { (it.currentCount ?: 0L) > 0L }.sortedBy { it.timestampMs }
+    val validSnapshots = points
+        .filter { it.isZeroBaselineAnchor() || (it.currentCount ?: 0L) > 0L }
+        .sortedBy { it.timestampMs }
     return buildTelemetryChartPoints(
         validSnapshots = validSnapshots,
         lastKnownCount = lastKnownCount,
@@ -170,7 +173,7 @@ internal fun buildTelemetryChartPoints(
     }
 
     val base = effectiveSnapshots.mapNotNull {
-        val count = it.currentCount?.takeIf { c -> c > 0L } ?: return@mapNotNull null
+        val count = it.currentCount?.takeIf { c -> c > 0L || (c == 0L && it.isZeroBaselineAnchor()) } ?: return@mapNotNull null
         ChartPoint(
             timestampMs = it.timestampMs,
             count = count,
@@ -229,7 +232,9 @@ fun TelemetrySparklineCard(
     var isChartExpanded by rememberSaveable { mutableStateOf(false) }
 
     val validSnapshots = remember(points) {
-        points.filter { (it.currentCount ?: 0L) > 0L }.sortedBy { it.timestampMs }
+        points
+            .filter { it.isZeroBaselineAnchor() || (it.currentCount ?: 0L) > 0L }
+            .sortedBy { it.timestampMs }
     }
 
     val chartPoints = remember(
@@ -597,7 +602,7 @@ internal fun findLastSuddenSurgeIndex(
     val safeThreshold = minAlertDelta.coerceAtLeast(1L)
     return sorted.indexOfLast { snap ->
         snap.direction == ChangeDirection.INCREASED &&
-            (snap.previousCount == null || snap.previousCount > 0L) &&
+            (snap.previousCount == null || snap.previousCount >= 0L) &&
             snap.delta >= safeThreshold
     }
 }

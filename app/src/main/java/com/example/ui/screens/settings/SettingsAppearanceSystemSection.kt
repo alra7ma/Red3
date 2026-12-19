@@ -1,20 +1,18 @@
 package com.example.ui.screens.settings
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.model.AppThemeMode
@@ -29,64 +27,92 @@ fun SettingsAppearanceSystemContent(
     @Suppress("UNUSED_PARAMETER") onThemePaletteChange: (AppThemePalette) -> Unit,
 ) {
     // Theme Selector (palette is always locked to CARBON_DARK)
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(
-            imageVector = AppIcons.Filled.Palette,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(18.dp),
-        )
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(
-            text = "مظهر التطبيق",
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-        )
-    }
-    Row(
+    SettingsSectionHeader(
+        icon = AppIcons.Filled.Palette,
+        title = "مظهر التطبيق",
+    )
+
+    Column(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        FilterChip(
-            selected = prefs.themeMode == AppThemeMode.LIGHT,
-            onClick = { onThemeModeChange(AppThemeMode.LIGHT) },
-            label = { Text("فاتح", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            leadingIcon = {
-                Icon(imageVector = AppIcons.Filled.LightMode, contentDescription = null, modifier = Modifier.size(18.dp))
-            },
-            modifier = Modifier.weight(1f).testTag("theme_light_chip"),
-        )
-        FilterChip(
-            selected = prefs.themeMode == AppThemeMode.DARK,
-            onClick = { onThemeModeChange(AppThemeMode.DARK) },
-            label = { Text("داكن", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            leadingIcon = {
-                Icon(imageVector = AppIcons.Filled.DarkMode, contentDescription = null, modifier = Modifier.size(18.dp))
-            },
-            modifier = Modifier.weight(1f).testTag("theme_dark_chip"),
-        )
-    }
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        FilterChip(
-            selected = prefs.themeMode == AppThemeMode.OLED,
-            onClick = { onThemeModeChange(AppThemeMode.OLED) },
-            label = { Text("أسود", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            leadingIcon = {
-                Icon(imageVector = AppIcons.Filled.Contrast, contentDescription = null, modifier = Modifier.size(18.dp))
-            },
-            modifier = Modifier.weight(1f).testTag("theme_oled_chip"),
-        )
-        FilterChip(
-            selected = prefs.themeMode == AppThemeMode.SYSTEM,
-            onClick = { onThemeModeChange(AppThemeMode.SYSTEM) },
-            label = { Text("النظام", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            leadingIcon = {
-                Icon(imageVector = AppIcons.Filled.BrightnessAuto, contentDescription = null, modifier = Modifier.size(18.dp))
-            },
-            modifier = Modifier.weight(1f).testTag("theme_system_chip"),
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            FilterChip(
+                selected = prefs.themeMode == AppThemeMode.LIGHT,
+                onClick = { onThemeModeChange(AppThemeMode.LIGHT) },
+                shape = MaterialTheme.shapes.small,
+                label = { Text("فاتح", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                leadingIcon = {
+                    Icon(
+                        imageVector = AppIcons.Filled.LightMode,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp)
+                    .testTag("theme_light_chip"),
+            )
+            FilterChip(
+                selected = prefs.themeMode == AppThemeMode.DARK,
+                onClick = { onThemeModeChange(AppThemeMode.DARK) },
+                shape = MaterialTheme.shapes.small,
+                label = { Text("داكن", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                leadingIcon = {
+                    Icon(
+                        imageVector = AppIcons.Filled.DarkMode,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp)
+                    .testTag("theme_dark_chip"),
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            FilterChip(
+                selected = prefs.themeMode == AppThemeMode.OLED,
+                onClick = { onThemeModeChange(AppThemeMode.OLED) },
+                shape = MaterialTheme.shapes.small,
+                label = { Text("أسود", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                leadingIcon = {
+                    Icon(
+                        imageVector = AppIcons.Filled.Contrast,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp)
+                    .testTag("theme_oled_chip"),
+            )
+            FilterChip(
+                selected = prefs.themeMode == AppThemeMode.SYSTEM,
+                onClick = { onThemeModeChange(AppThemeMode.SYSTEM) },
+                shape = MaterialTheme.shapes.small,
+                label = { Text("النظام", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                leadingIcon = {
+                    Icon(
+                        imageVector = AppIcons.Filled.BrightnessAuto,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp)
+                    .testTag("theme_system_chip"),
+            )
+        }
     }
 }

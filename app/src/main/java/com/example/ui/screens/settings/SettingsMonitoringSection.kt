@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -64,11 +65,7 @@ fun SettingsMonitoringContent(
             title = "فودافون ريد",
             accent = redAccent,
             isPrimary = true,
-            onClick = if (prefs.activeCounterKey != MonitorTarget.KEY_RED) {
-                { onSelectCounter(MonitorTarget.KEY_RED) }
-            } else {
-                null
-            },
+            onClick = null,
             onToggleMonitoring = { enabled -> onToggleCounterMonitoring(profile.key, enabled) },
             testTag = "preset_red_option",
             trailingActions = {
@@ -151,19 +148,20 @@ private fun CounterIntervalSelectorRow(
         Spacer(modifier = Modifier.height(4.dp))
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             allowedIntervals.forEach { sec ->
                 val isSelected = selectedInterval == sec
                 FilterChip(
                     selected = isSelected,
                     onClick = { onSelectInterval(sec) },
+                    shape = MaterialTheme.shapes.small,
                     label = {
                         Text(
                             text = formatInterval(sec),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                         )
                     },
                     colors = FilterChipDefaults.filterChipColors(
@@ -176,7 +174,9 @@ private fun CounterIntervalSelectorRow(
                         borderColor = accent.copy(alpha = 0.30f),
                         selectedBorderColor = accent,
                     ),
-                    modifier = Modifier.testTag("counter_interval_${profile.key}_$sec"),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("counter_interval_${profile.key}_$sec"),
                 )
             }
         }
@@ -219,16 +219,16 @@ private fun CounterSelectorRow(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(14.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Box(
                     modifier = Modifier
-                        .size(28.dp)
+                        .size(32.dp)
                         .clip(CircleShape)
                         .background(accent.copy(alpha = 0.16f)),
                     contentAlignment = Alignment.Center,
@@ -237,7 +237,7 @@ private fun CounterSelectorRow(
                         imageVector = AppIcons.Filled.SimCard,
                         contentDescription = title,
                         tint = accent,
-                        modifier = Modifier.size(16.dp),
+                        modifier = Modifier.size(18.dp),
                     )
                 }
                 Column(modifier = Modifier.weight(1f)) {

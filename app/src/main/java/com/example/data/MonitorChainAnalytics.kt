@@ -3,6 +3,8 @@ package com.example.data
 import com.example.data.local.MonitorSnapshotDao
 import com.example.data.local.MonitorSnapshotEntity
 import com.example.data.local.SettingsDataStore
+import com.example.data.local.buildZeroBaselineSnapshot
+import com.example.data.local.isZeroBaselineAnchor
 import com.example.model.ChangeDirection
 import com.example.model.CounterStats
 import com.example.model.MonitorPreferences
@@ -238,5 +240,70 @@ internal object MonitorChainAnalytics {
     fun isZeroReadingFailure(errorMessage: String?): Boolean {
         if (errorMessage.isNullOrBlank()) return false
         return errorMessage.contains("(0)") || errorMessage.contains("ZERO_COUNT")
+    }
+
+    fun injectZeroBaselineAnchorForCounter(
+        snapshots: List<MonitorSnapshotEntity>,
+        counterKey: String,
+        ascending: Boolean,
+    ): List<MonitorSnapshotEntity> {
+        val realSnapshots = snapshots.filterNot { it.isZeroBaselineAnchor() }
+        val earliestAnyTs = realSnapshots.minOfOrNull { it.timestampMs }
+        val anchor = buildZeroBaselineSnapshot(
+            counterKey = counterKey,
+            earliestTimestampMs = earliestAnyTs,
+        )
+
+        val firstValid = realSnapshots
+            .filter { it.direction != ChangeDirection.ERROR && (it.currentCount ?: 0L) > 0L }
+            .minWithOrNull(compareBy<MonitorSnapshotEntity> { it.timestampMs }.thenBy { it.id })
+
+        val projected = if (firstValid != null && (firstValid.previousCount == null || firstValid.previousCount == 0L)) {
+            val firstCount = firstValid.currentCount ?: 0L
+            realSnapshots.map { snap ->
+                if (snap.id == firstValid.id && snap.timestampMs == firstValid.timestampMs) {
+                    snap.copy(
+                        previousCount = 0L,
+                        delta = firstCount,
+                        direction = ChangeDirection.INCREASED,
+                    )
+                } else {
+                    snap
+                }
+            }
+        } else {
+            realSnapshots
+        }
+
+        return if (ascending) {
+            listOf(anchor) + projected
+        } else {
+            projected + anchor
+        }
+    }
+
+    fun injectZeroBaselineAnchorsDesc(
+        allSnapshots: List<MonitorSnapshotEntity>,
+        counterKeys: List<String>,
+    ): List<MonitorSnapshotEntity> {
+        val realSnapshots = allSnapshots.filterNot { it.isZeroBaselineAnchor() }
+        val byCounter = realSnapshots.groupBy { it.counterKey }
+        val resolvedKeys = (counterKeys + byCounter.keys).distinct()
+        val combined = buildList {
+            for (key in resolvedKeys) {
+                addAll(
+                    injectZeroBaselineAnchorForCounter(
+                        snapshots = byCounter[key].orEmpty(),
+                        counterKey = key,
+                        ascending = false,
+                    )
+                )
+            }
+        }
+        return combined.sortedWith(
+            compareByDescending<MonitorSnapshotEntity> { if (it.isZeroBaselineAnchor() && it.timestampMs == 0L) Long.MIN_VALUE else it.timestampMs }
+                .thenByDescending { !it.isZeroBaselineAnchor() }
+                .thenByDescending { it.id }
+        )
     }
 }

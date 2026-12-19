@@ -41,7 +41,6 @@ import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -62,7 +61,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -104,7 +102,6 @@ fun VipNumbersOverlay(
     val context = LocalContext.current
     val uiState by vipViewModel.uiState.collectAsStateWithLifecycle()
 
-    var showSourceAuditSheet by remember { mutableStateOf(false) }
     var webViewGeneration by remember { mutableIntStateOf(0) }
     val pageHost = remember(uiState.targetUrl) {
         runCatching { Uri.parse(uiState.targetUrl).host?.lowercase() }.getOrNull()
@@ -254,13 +251,34 @@ fun VipNumbersOverlay(
         }
     }
 
-    LaunchedEffect(launchNonce) {
-        vipViewModel.prepareLaunchIfNeeded(
-            launchNonce = launchNonce,
-            initialUrl = initialUrl,
-            autoStartOnOpen = autoStartOnOpen,
-            targetCount = expectedTargetCount,
-        )
+    LaunchedEffect(launchNonce, initialUrl) {
+        val normalizedInitial = normalizeVipSourceUrl(initialUrl)
+        val resolvedTarget = when (normalizedInitial) {
+            MonitorTarget.RED_URL -> redTargetCount ?: expectedTargetCount
+            MonitorTarget.FLEX_URL -> flexTargetCount ?: expectedTargetCount
+            else -> expectedTargetCount
+        }
+        if (launchNonce > 0L && normalizeVipSourceUrl(uiState.targetUrl) == normalizedInitial) {
+            vipViewModel.prepareLaunchIfNeeded(
+                launchNonce = launchNonce,
+                initialUrl = normalizedInitial,
+                autoStartOnOpen = autoStartOnOpen,
+                targetCount = resolvedTarget,
+            )
+        } else if (normalizeVipSourceUrl(uiState.targetUrl) != normalizedInitial) {
+            vipViewModel.prepareLaunch(
+                initialUrl = normalizedInitial,
+                autoStartOnOpen = autoStartOnOpen,
+                targetCount = resolvedTarget,
+            )
+        } else {
+            vipViewModel.prepareLaunchIfNeeded(
+                launchNonce = launchNonce,
+                initialUrl = normalizedInitial,
+                autoStartOnOpen = autoStartOnOpen,
+                targetCount = resolvedTarget,
+            )
+        }
     }
 
     LaunchedEffect(expectedTargetCount, redTargetCount, flexTargetCount, uiState.targetUrl) {
@@ -287,15 +305,6 @@ fun VipNumbersOverlay(
         }
     }
 
-    if (showSourceAuditSheet) {
-        val result = uiState.analysisResult
-        SourceAuditBottomSheet(
-            records = result?.extraction?.matchedParagraphRecords.orEmpty(),
-            totalParagraphsScanned = result?.extraction?.sourceParagraphCount ?: 0,
-            onDismiss = { showSourceAuditSheet = false },
-        )
-    }
-
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useRail = !isEmbeddedTab && maxWidth >= 680.dp
         val vaultBadge = uiState.vaultEntries.size
@@ -308,27 +317,8 @@ fun VipNumbersOverlay(
             topBar = {
                 if (isEmbeddedTab) {
                     VipEmbeddedTopHeader(
-                        targetUrl = uiState.targetUrl,
                         activeTab = uiState.activeTab,
                         vaultBadge = vaultBadge,
-                        onSelectRed = {
-                            if (uiState.targetUrl != MonitorTarget.RED_URL) {
-                                vipViewModel.prepareLaunch(
-                                    initialUrl = MonitorTarget.RED_URL,
-                                    autoStartOnOpen = false,
-                                    targetCount = redTargetCount,
-                                )
-                            }
-                        },
-                        onSelectFlex = {
-                            if (uiState.targetUrl != MonitorTarget.FLEX_URL) {
-                                vipViewModel.prepareLaunch(
-                                    initialUrl = MonitorTarget.FLEX_URL,
-                                    autoStartOnOpen = false,
-                                    targetCount = flexTargetCount,
-                                )
-                            }
-                        },
                         onSelectTab = vipViewModel::setActiveTab,
                     )
                 } else {
@@ -367,42 +357,6 @@ fun VipNumbersOverlay(
                                     containerColor = MaterialTheme.colorScheme.surface,
                                 ),
                             )
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 4.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                FilterChip(
-                                    selected = normalizeVipSourceUrl(uiState.targetUrl) == MonitorTarget.RED_URL,
-                                    onClick = {
-                                        if (normalizeVipSourceUrl(uiState.targetUrl) != MonitorTarget.RED_URL) {
-                                            vipViewModel.prepareLaunch(
-                                                initialUrl = MonitorTarget.RED_URL,
-                                                autoStartOnOpen = false,
-                                                targetCount = redTargetCount,
-                                            )
-                                        }
-                                    },
-                                    label = { Text("فودافون ريد", maxLines = 1) },
-                                    modifier = Modifier.testTag("vip_source_red_chip"),
-                                )
-                                FilterChip(
-                                    selected = normalizeVipSourceUrl(uiState.targetUrl) == MonitorTarget.FLEX_URL,
-                                    onClick = {
-                                        if (normalizeVipSourceUrl(uiState.targetUrl) != MonitorTarget.FLEX_URL) {
-                                            vipViewModel.prepareLaunch(
-                                                initialUrl = MonitorTarget.FLEX_URL,
-                                                autoStartOnOpen = false,
-                                                targetCount = flexTargetCount,
-                                            )
-                                        }
-                                    },
-                                    label = { Text("فودافون فليكس", maxLines = 1) },
-                                    modifier = Modifier.testTag("vip_source_flex_chip"),
-                                )
-                            }
                             HorizontalDivider(
                                 color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f),
                             )
@@ -527,7 +481,6 @@ fun VipNumbersOverlay(
                                     VipTab.EXTRACT -> ExtractTabScreen(
                                         uiState = uiState,
                                         viewModel = vipViewModel,
-                                        onOpenRegistry = { vipViewModel.setActiveTab(VipTab.REGISTRY) },
                                     )
 
                                     VipTab.REGISTRY -> RegistryTabScreen(
@@ -554,7 +507,6 @@ fun VipNumbersOverlay(
 
                                     VipTab.STATS -> StatsTabScreen(
                                         analysisResult = uiState.analysisResult,
-                                        onOpenSourceAudit = { showSourceAuditSheet = true },
                                         onCopiedReport = {},
                                     )
                                 }
@@ -570,11 +522,8 @@ fun VipNumbersOverlay(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun VipEmbeddedTopHeader(
-    targetUrl: String,
     activeTab: VipTab,
     vaultBadge: Int,
-    onSelectRed: () -> Unit,
-    onSelectFlex: () -> Unit,
     onSelectTab: (VipTab) -> Unit,
 ) {
     Surface(
@@ -582,26 +531,6 @@ internal fun VipEmbeddedTopHeader(
         tonalElevation = 1.dp,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                FilterChip(
-                    selected = targetUrl == MonitorTarget.RED_URL,
-                    onClick = onSelectRed,
-                    label = { Text("فودافون ريد", maxLines = 1) },
-                    modifier = Modifier.testTag("vip_source_red_chip"),
-                )
-                FilterChip(
-                    selected = targetUrl == MonitorTarget.FLEX_URL,
-                    onClick = onSelectFlex,
-                    label = { Text("فودافون فليكس", maxLines = 1) },
-                    modifier = Modifier.testTag("vip_source_flex_chip"),
-                )
-            }
 
             PrimaryTabRow(
                 selectedTabIndex = VipTab.entries.indexOf(activeTab).coerceAtLeast(0),
