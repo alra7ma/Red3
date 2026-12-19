@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.data.MonitorRepository
 import com.example.data.local.AppDatabase
 import com.example.data.local.SettingsDataStore
+import com.example.data.local.isZeroBaselineAnchor
 import com.example.data.web.CounterFetcher
 import com.example.model.ChangeDirection
 import com.example.model.CounterReading
@@ -84,7 +85,8 @@ class ExampleRobolectricTest {
         assertEquals(1, prefs.decreaseEventsCount)
 
         val history = repo.snapshotsFlow.first()
-        assertEquals(3, history.size)
+        assertEquals(4, history.size)
+        assertEquals(3, history.count { !it.isZeroBaselineAnchor() })
         db.close()
     }
 
