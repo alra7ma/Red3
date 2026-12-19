@@ -475,6 +475,7 @@ fun TelemetrySparklineCard(
                         minVal = visibleMin,
                         maxVal = visibleMax,
                         exactTickCount = FULLSCREEN_Y_AXIS_ROWS,
+                        maxTickCount = FULLSCREEN_Y_AXIS_MAX_ROWS,
                     )
                 }
 

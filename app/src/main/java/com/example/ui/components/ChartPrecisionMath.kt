@@ -32,18 +32,20 @@ fun computeNiceAxisBounds(
     maxVal: Long,
     targetSteps: Int = 4,
     exactTickCount: Int? = null,
+    maxTickCount: Int? = null,
 ): ChartAxisBounds {
     val lo = minOf(minVal, maxVal)
     val hi = maxOf(minVal, maxVal)
 
     if (exactTickCount != null && exactTickCount >= 2) {
-        val intervalsTarget = exactTickCount - 1
+        val minIntervals = exactTickCount - 1
+        val maxIntervals = (maxTickCount ?: exactTickCount).coerceAtLeast(exactTickCount) - 1
         if (lo == hi) {
-            val halfSpan = max(intervalsTarget.toLong(), abs(lo) / 100L).coerceAtMost(intervalsTarget.toLong())
-            val step = max(1L, ceil(halfSpan.toDouble() / intervalsTarget.toDouble()).toLong())
-            val lowSteps = intervalsTarget / 2
+            val halfSpan = max(minIntervals.toLong(), abs(lo) / 100L).coerceAtMost(minIntervals.toLong())
+            val step = max(1L, ceil(halfSpan.toDouble() / minIntervals.toDouble()).toLong())
+            val lowSteps = minIntervals / 2
             val axisMin = (lo - step * lowSteps).let { if (lo >= 0L) it.coerceAtLeast(0L) else it }
-            val ticks = (0..intervalsTarget).map { axisMin + it * step }
+            val ticks = (0..minIntervals).map { axisMin + it * step }
             return ChartAxisBounds(
                 minTick = ticks.first(),
                 maxTick = ticks.last(),
@@ -52,15 +54,105 @@ fun computeNiceAxisBounds(
             )
         }
 
+        if (maxIntervals > minIntervals) {
+            val rawSpan = (hi - lo).toDouble().coerceAtLeast(1.0)
+            val baseMag = 10.0.pow(floor(log10(rawSpan / maxIntervals.toDouble())))
+            val primaryFactors = listOf(1.0, 2.0, 2.5, 5.0, 10.0, 20.0, 25.0, 50.0, 100.0)
+            val secondaryFactors = listOf(1.5, 3.0, 4.0, 6.0, 7.5, 8.0, 12.5, 15.0, 30.0, 40.0, 75.0)
+
+            fun pickAdaptiveCandidate(factors: List<Double>): Pair<ChartAxisBounds, Double>? {
+                val matches = mutableListOf<Pair<ChartAxisBounds, Double>>()
+                for (factor in factors) {
+                    val stepDouble = factor * baseMag
+                    val stepLong = stepDouble.roundToLong().coerceAtLeast(1L)
+                    if (abs(stepDouble - stepLong.toDouble()) > 0.001) continue
+                    val aMin = (floor(lo.toDouble() / stepLong) * stepLong).toLong().let {
+                        if (lo >= 0L) it.coerceAtLeast(0L) else it
+                    }
+                    val aMax = (ceil(hi.toDouble() / stepLong) * stepLong).toLong()
+                        .coerceAtLeast(aMin + stepLong)
+                    val usedIntervals = ((aMax - aMin) / stepLong).toInt()
+                    if (usedIntervals in minIntervals..maxIntervals) {
+                        val ticks = (0..usedIntervals).map { i -> aMin + i * stepLong }
+                        val fillRatio = (hi - lo).toDouble() / (aMax - aMin).toDouble().coerceAtLeast(1.0)
+                        matches += ChartAxisBounds(
+                            minTick = ticks.first(),
+                            maxTick = ticks.last(),
+                            step = stepLong,
+                            ticks = ticks,
+                        ) to fillRatio
+                    }
+                }
+                if (matches.isEmpty()) return null
+                // Prefer the fewest horizontal lines among clean candidates that already fill >= 85% of the height
+                val efficient = matches.filter { it.second >= 0.85 }
+                return if (efficient.isNotEmpty()) {
+                    efficient.minWithOrNull(
+                        compareBy<Pair<ChartAxisBounds, Double>> { it.first.ticks.size }
+                            .thenByDescending { it.second },
+                    )
+                } else {
+                    matches.maxByOrNull { it.second }
+                }
+            }
+
+            val bestPrimary = pickAdaptiveCandidate(primaryFactors)
+            if (bestPrimary != null && bestPrimary.second >= 0.85) return bestPrimary.first
+            val bestSecondary = pickAdaptiveCandidate(secondaryFactors)
+            when {
+                bestPrimary != null && bestSecondary != null ->
+                    return if (bestSecondary.second > bestPrimary.second + 0.02) {
+                        bestSecondary.first
+                    } else {
+                        bestPrimary.first
+                    }
+                bestPrimary != null -> return bestPrimary.first
+                bestSecondary != null -> return bestSecondary.first
+            }
+        }
+
+        val intervalsTarget = minIntervals
         val rawSpan = (hi - lo).toDouble().coerceAtLeast(1.0)
         val rawStep = rawSpan / intervalsTarget.toDouble()
         val baseMag = 10.0.pow(floor(log10(rawStep)))
-        val candidateFactors = listOf(1.0, 2.0, 2.5, 5.0, 10.0, 20.0, 25.0, 50.0, 100.0)
+        val baseMagLong = baseMag.roundToLong().coerceAtLeast(1L)
+        val candidateFactors = listOf(
+            1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 7.5, 8.0,
+            10.0, 12.5, 15.0, 20.0, 25.0, 30.0, 40.0, 50.0, 75.0, 100.0,
+        )
+
+        var cleanMatch: ChartAxisBounds? = null
+        var tightAlignedMatch: ChartAxisBounds? = null
 
         for (factor in candidateFactors) {
             val stepDouble = factor * baseMag
             val stepLong = stepDouble.roundToLong().coerceAtLeast(1L)
             if (abs(stepDouble - stepLong.toDouble()) > 0.001) continue
+
+            val maxSpan = intervalsTarget.toLong() * stepLong
+            if (maxSpan < hi - lo) continue
+
+            if (tightAlignedMatch == null && baseMagLong >= 1L) {
+                val excess = maxSpan - (hi - lo)
+                val targetMin = (lo - excess / 2L).let { if (lo >= 0L) it.coerceAtLeast(0L) else it }
+                val alignedMin = (floor(targetMin.toDouble() / baseMagLong) * baseMagLong).toLong().let {
+                    if (lo >= 0L) it.coerceAtLeast(0L) else it
+                }
+                val candidateMin = if (alignedMin + maxSpan >= hi && alignedMin <= lo) {
+                    alignedMin
+                } else {
+                    (hi - maxSpan).let { if (lo >= 0L) it.coerceAtLeast(0L) else it }
+                }
+                if (candidateMin <= lo && candidateMin + maxSpan >= hi) {
+                    val ticks = (0..intervalsTarget).map { i -> candidateMin + i * stepLong }
+                    tightAlignedMatch = ChartAxisBounds(
+                        minTick = ticks.first(),
+                        maxTick = ticks.last(),
+                        step = stepLong,
+                        ticks = ticks,
+                    )
+                }
+            }
 
             var aMin = (floor(lo.toDouble() / stepLong) * stepLong).toLong().let {
                 if (lo >= 0L) it.coerceAtLeast(0L) else it
@@ -69,25 +161,35 @@ fun computeNiceAxisBounds(
                 .coerceAtLeast(aMin + stepLong)
             var usedIntervals = ((aMax - aMin) / stepLong).toInt()
             if (usedIntervals <= intervalsTarget) {
-                var addTop = true
                 while (usedIntervals < intervalsTarget) {
-                    if (addTop || (lo >= 0L && aMin - stepLong < 0L)) {
-                        aMax += stepLong
-                    } else {
+                    val bottomMargin = lo - aMin
+                    val topMargin = aMax - hi
+                    val canAddBottom = !(lo >= 0L && aMin - stepLong < 0L)
+                    if (canAddBottom && bottomMargin < topMargin) {
                         aMin -= stepLong
+                    } else {
+                        aMax += stepLong
                     }
-                    addTop = !addTop
                     usedIntervals++
                 }
                 val ticks = (0..intervalsTarget).map { i -> aMin + i * stepLong }
-                return ChartAxisBounds(
+                cleanMatch = ChartAxisBounds(
                     minTick = ticks.first(),
                     maxTick = ticks.last(),
                     step = stepLong,
                     ticks = ticks,
                 )
+                break
             }
         }
+
+        if (cleanMatch != null && tightAlignedMatch != null &&
+            cleanMatch.step.toDouble() > tightAlignedMatch.step.toDouble() * 1.2
+        ) {
+            return tightAlignedMatch
+        }
+        if (cleanMatch != null) return cleanMatch
+        if (tightAlignedMatch != null) return tightAlignedMatch
 
         var fallbackStep = ceil(rawSpan / intervalsTarget.toDouble()).toLong().coerceAtLeast(1L)
         var aMin = (floor(lo.toDouble() / fallbackStep) * fallbackStep).toLong().let {
@@ -126,7 +228,10 @@ fun computeNiceAxisBounds(
     val rawStep = rawSpan / steps
     val baseMag = 10.0.pow(floor(log10(rawStep)))
 
-    val candidateFactors = listOf(1.0, 2.0, 2.5, 5.0, 10.0, 20.0, 25.0, 50.0, 100.0)
+    val candidateFactors = listOf(
+        1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 7.5, 8.0,
+        10.0, 12.5, 15.0, 20.0, 25.0, 30.0, 40.0, 50.0, 75.0, 100.0,
+    )
     var chosenMin = lo
     var chosenMax = hi
     var chosenStep = 1L

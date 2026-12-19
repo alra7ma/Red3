@@ -47,6 +47,12 @@ val ChartYAxisPaletteLight: List<Color> = listOf(
     Color(0xFF059669), // Emerald
     Color(0xFFCA8A04), // Gold
     Color(0xFF0284C7), // Sky
+    Color(0xFFC026D3), // Fuchsia
+    Color(0xFF16A34A), // Green
+    Color(0xFFD97706), // Amber
+    Color(0xFF0891B2), // Cyan
+    Color(0xFF9333EA), // Purple
+    Color(0xFFE11D48), // Crimson
 )
 
 val ChartYAxisPaletteDark: List<Color> = listOf(
@@ -59,4 +65,10 @@ val ChartYAxisPaletteDark: List<Color> = listOf(
     Color(0xFF34D399), // Emerald
     Color(0xFFFACC15), // Gold
     Color(0xFF38BDF8), // Sky
+    Color(0xFFE879F9), // Fuchsia
+    Color(0xFF4ADE80), // Green
+    Color(0xFFFBBF24), // Amber
+    Color(0xFF22D3EE), // Cyan
+    Color(0xFFC084FC), // Purple
+    Color(0xFFFB7185), // Crimson
 )

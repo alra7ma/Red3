@@ -55,6 +55,7 @@ import kotlin.math.abs
 internal const val DEFAULT_X_AXIS_COLUMNS = 8
 internal const val FULLSCREEN_X_AXIS_COLUMNS = 20
 internal const val FULLSCREEN_Y_AXIS_ROWS = 9
+internal const val FULLSCREEN_Y_AXIS_MAX_ROWS = 15
 
 internal fun computeXTickFractions(tickCount: Int): List<Float> {
     val safeCount = tickCount.coerceAtLeast(2)

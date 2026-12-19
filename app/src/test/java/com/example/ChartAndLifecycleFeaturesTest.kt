@@ -1156,6 +1156,37 @@ class ChartAndLifecycleFeaturesTest {
             exactTickCount = com.example.ui.components.FULLSCREEN_Y_AXIS_ROWS,
         )
         assertEquals(listOf(900L, 925L, 950L, 975L, 1000L, 1025L, 1050L, 1075L, 1100L), bounds9.ticks)
+        val tightBounds9 = com.example.ui.components.computeNiceAxisBounds(
+            minVal = 895L,
+            maxVal = 1100L,
+            exactTickCount = com.example.ui.components.FULLSCREEN_Y_AXIS_ROWS,
+        )
+        assertEquals(listOf(870L, 900L, 930L, 960L, 990L, 1020L, 1050L, 1080L, 1110L), tightBounds9.ticks)
+        val adaptive10 = com.example.ui.components.computeNiceAxisBounds(
+            minVal = 895L,
+            maxVal = 1100L,
+            exactTickCount = com.example.ui.components.FULLSCREEN_Y_AXIS_ROWS,
+            maxTickCount = com.example.ui.components.FULLSCREEN_Y_AXIS_MAX_ROWS,
+        )
+        assertEquals(listOf(875L, 900L, 925L, 950L, 975L, 1000L, 1025L, 1050L, 1075L, 1100L), adaptive10.ticks)
+        val adaptive11 = com.example.ui.components.computeNiceAxisBounds(
+            minVal = 855L,
+            maxVal = 1100L,
+            exactTickCount = com.example.ui.components.FULLSCREEN_Y_AXIS_ROWS,
+            maxTickCount = com.example.ui.components.FULLSCREEN_Y_AXIS_MAX_ROWS,
+        )
+        assertEquals(11, adaptive11.ticks.size)
+        assertEquals(850L, adaptive11.minTick)
+        assertEquals(1100L, adaptive11.maxTick)
+        val adaptive15 = com.example.ui.components.computeNiceAxisBounds(
+            minVal = 755L,
+            maxVal = 1100L,
+            exactTickCount = com.example.ui.components.FULLSCREEN_Y_AXIS_ROWS,
+            maxTickCount = com.example.ui.components.FULLSCREEN_Y_AXIS_MAX_ROWS,
+        )
+        assertEquals(15, adaptive15.ticks.size)
+        assertEquals(750L, adaptive15.minTick)
+        assertEquals(1100L, adaptive15.maxTick)
         assertEquals(
             9,
             com.example.ui.components.computeNiceAxisBounds(1000L, 1000L, exactTickCount = 9).ticks.size,
@@ -1164,10 +1195,10 @@ class ChartAndLifecycleFeaturesTest {
             9,
             com.example.ui.components.computeNiceAxisBounds(1000L, 1025L, exactTickCount = 9).ticks.size,
         )
-        val lightLineColors = (0 until 9).map { com.example.ui.components.yAxisHorizontalLineColor(it, isDark = false) }
-        val darkLineColors = (0 until 9).map { com.example.ui.components.yAxisHorizontalLineColor(it, isDark = true) }
-        assertEquals(9, lightLineColors.toSet().size)
-        assertEquals(9, darkLineColors.toSet().size)
+        val lightLineColors = (0 until 15).map { com.example.ui.components.yAxisHorizontalLineColor(it, isDark = false) }
+        val darkLineColors = (0 until 15).map { com.example.ui.components.yAxisHorizontalLineColor(it, isDark = true) }
+        assertEquals(15, lightLineColors.toSet().size)
+        assertEquals(15, darkLineColors.toSet().size)
         assertTrue(lightLineColors.all { it.alpha >= 0.6f })
         assertTrue(darkLineColors.all { it.alpha >= 0.6f })
 
