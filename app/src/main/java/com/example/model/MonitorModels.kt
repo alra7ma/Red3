@@ -10,8 +10,7 @@ object MonitorTarget {
     const val FLEX_URL =
         "https://eshop.vodafone.com.eg/ar/lines/flex/numbers?channelId=REDPlanAR&c_id=DACS0335&c_medium=PPC&c_name=REDPlanAR&c_source=Search&c_term=REDPlanAR&c_type=Anonymous"
 
-    val AVAILABLE_INTERVALS_SECONDS = listOf(15, 30, 60, 180, 300, 900)
-    val AVAILABLE_COOLDOWN_SECONDS = listOf(0, 30, 60, 180, 300, 900)
+    val AVAILABLE_INTERVALS_SECONDS = listOf(60, 180, 300, 900, 3600)
     const val INCREASE_ALERT_MIN_DELTA = 10
 
     const val KEY_RED = "VODAFONE_RED"
@@ -48,27 +47,9 @@ enum class ChangeDirection {
     ERROR,
 }
 
-data class CounterAccentOption(
-    val name: String,
-    val argb: Long,
-)
-
 object CounterAccentPalette {
     const val CRIMSON_ARGB = 0xFFE60000L
-    const val EMERALD_ARGB = 0xFF059669L
-    const val ROYAL_BLUE_ARGB = 0xFF2563EBL
-    const val AMBER_ARGB = 0xFFD97706L
     const val PURPLE_ARGB = 0xFF7C3AEDL
-    const val TEAL_ARGB = 0xFF0D9488L
-
-    val PRESETS = listOf(
-        CounterAccentOption("أحمر", CRIMSON_ARGB),
-        CounterAccentOption("زمردي", EMERALD_ARGB),
-        CounterAccentOption("أزرق", ROYAL_BLUE_ARGB),
-        CounterAccentOption("كهرماني", AMBER_ARGB),
-        CounterAccentOption("بنفسجي", PURPLE_ARGB),
-        CounterAccentOption("فيروزي", TEAL_ARGB),
-    )
 }
 
 data class CounterConfig(
@@ -77,9 +58,7 @@ data class CounterConfig(
     val accentColorArgb: Long? = null,
 ) {
     val isDefault: Boolean
-        get() = intervalSecondsOverride == null &&
-            alertCooldownSeconds == 0 &&
-            accentColorArgb == null
+        get() = intervalSecondsOverride == null
 }
 
 data class CounterReading(
@@ -131,10 +110,10 @@ data class CounterProfile(
         get() = MonitorTarget.INCREASE_ALERT_MIN_DELTA.toLong()
 
     val effectiveCooldownSeconds: Int
-        get() = config.alertCooldownSeconds.coerceAtLeast(0)
+        get() = 0
 
     val effectiveAccentColorArgb: Long
-        get() = config.accentColorArgb ?: when (preset) {
+        get() = when (preset) {
             MonitorPreset.VODAFONE_RED -> CounterAccentPalette.CRIMSON_ARGB
             MonitorPreset.VODAFONE_FLEX -> CounterAccentPalette.PURPLE_ARGB
         }

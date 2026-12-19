@@ -51,15 +51,14 @@ class SniperAndBackupTest {
         )
         assertEquals(15, flexOverridden.effectiveIntervalSeconds(60))
         assertEquals(MonitorTarget.INCREASE_ALERT_MIN_DELTA.toLong(), flexOverridden.effectiveMinAlertDelta)
-        assertEquals(180, flexOverridden.effectiveCooldownSeconds)
+        assertEquals(0, flexOverridden.effectiveCooldownSeconds)
     }
 
     @Test
     fun `local backup parse rejects blank input and constants remain consistent`() {
         assertNull(LocalBackupHelper.parse(""))
         assertNull(LocalBackupHelper.parse("   "))
-        assertTrue(MonitorTarget.AVAILABLE_INTERVALS_SECONDS.contains(60))
-        assertTrue(MonitorTarget.AVAILABLE_COOLDOWN_SECONDS.contains(180))
+        assertEquals(listOf(60, 180, 300, 900, 3600), MonitorTarget.AVAILABLE_INTERVALS_SECONDS)
     }
 
     @Test

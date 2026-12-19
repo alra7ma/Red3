@@ -42,7 +42,7 @@ class RedMonitorService : Service() {
         const val EXTRA_COUNTER_KEY = "extra_counter_key"
         private const val EXTRA_USE_FOREGROUND = "extra_use_foreground"
         private const val WATCHDOG_REQUEST_CODE = 404
-        private const val CYCLE_LOCK_TIMEOUT_MS = 1_860_000L
+        private const val CYCLE_LOCK_TIMEOUT_MS = 2_040_000L
 
         @Volatile
         private var intentionalStopRequested: Boolean = false

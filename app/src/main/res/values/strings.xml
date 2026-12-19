@@ -110,11 +110,7 @@
 
     <!-- Per-Counter Config Dialog -->
     <string name="counter_config_title">تخصيص العداد</string>
-    <string name="counter_config_color">اللون</string>
     <string name="counter_config_interval">فترة الفحص</string>
-    <string name="counter_config_follow_global">الإعداد العام</string>
-    <string name="counter_config_cooldown">التهدئة بين التنبيهات</string>
-    <string name="counter_config_no_cooldown">بدون</string>
     <string name="counter_config_reset">افتراضي</string>
     <string name="counter_config_save">حفظ</string>
 
@@ -174,7 +170,7 @@
     <string name="onboarding_step5_title">تنبيهات موثوقة ونسخ احتياطي انتقائي</string>
     <string name="onboarding_step5_summary">تنبيهات مسموعة فورية عند الزيادة مع كتم ساعات النوم والقدرة على استعادة أي جزء من بياناتك بمرونة.</string>
     <string name="onboarding_step5_p1_title">تخصيص مستقل لكل عداد</string>
-    <string name="onboarding_step5_p1_desc">حدّد اللون وفترة الفحص والتهدئة لكل من ريد وفليكس على حدة من الإعدادات.</string>
+    <string name="onboarding_step5_p1_desc">حدّد فترة الفحص لكل من ريد وفليكس على حدة من الإعدادات.</string>
     <string name="onboarding_step5_p2_title">ساعات كتم النوم والملخص الصباحي</string>
     <string name="onboarding_step5_p2_desc">حدّد أوقات الهدوء لإيقاف الإزعاج ليلاً مع تقرير صباحي يلخّص ما فاتك أثناء النوم.</string>
     <string name="onboarding_step5_p3_title">النسخ الاحتياطي الانتقائي</string>

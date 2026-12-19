@@ -400,6 +400,7 @@ class ChartAndLifecycleFeaturesTest {
                 shortTitle = "ريد",
                 url = MonitorTarget.RED_URL,
                 cssSelector = "",
+                config = com.example.model.CounterConfig(accentColorArgb = 0xFF00AAFFL),
             ),
             CounterProfile(
                 key = MonitorTarget.KEY_FLEX,
@@ -408,13 +409,26 @@ class ChartAndLifecycleFeaturesTest {
                 shortTitle = "فليكس",
                 url = MonitorTarget.FLEX_URL,
                 cssSelector = "",
+                config = com.example.model.CounterConfig(accentColorArgb = 0xFF00FF00L),
             ),
         )
+        assertEquals(
+            com.example.model.CounterAccentPalette.CRIMSON_ARGB,
+            sampleCounters[0].effectiveAccentColorArgb,
+        )
+        assertEquals(
+            com.example.model.CounterAccentPalette.PURPLE_ARGB,
+            sampleCounters[1].effectiveAccentColorArgb,
+        )
+
         composeRule.setContent {
             RedCounterTheme {
                 Column {
                     SettingsMonitoringContent(
-                        prefs = MonitorPreferences(intervalSeconds = 60),
+                        prefs = MonitorPreferences(
+                            activeCounterKey = MonitorTarget.KEY_FLEX,
+                            intervalSeconds = 60,
+                        ),
                         counters = sampleCounters,
                         formatInterval = IntervalDurationHelper::formatArabic,
                         onSelectCounter = { selectedCounterKey = it },
@@ -425,11 +439,16 @@ class ChartAndLifecycleFeaturesTest {
         }
         composeRule.waitForIdle()
 
+        composeRule.onNodeWithText("الرئيسي • نشط").assertIsDisplayed()
         composeRule.onNodeWithTag("preset_flex_option").performClick()
+        composeRule.waitForIdle()
+        assertEquals(null, selectedCounterKey)
+
+        composeRule.onNodeWithTag("preset_red_option").performClick()
         composeRule.onNodeWithTag("counter_config_button_${MonitorTarget.KEY_RED}").performClick()
         composeRule.waitForIdle()
 
-        assertEquals(MonitorTarget.KEY_FLEX, selectedCounterKey)
+        assertEquals(MonitorTarget.KEY_RED, selectedCounterKey)
         assertEquals(MonitorTarget.KEY_RED, configuredCounterKey)
     }
 

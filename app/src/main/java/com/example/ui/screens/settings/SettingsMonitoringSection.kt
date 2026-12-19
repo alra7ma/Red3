@@ -15,12 +15,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -28,15 +31,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.model.CounterAccentPalette
 import com.example.model.CounterProfile
 import com.example.model.MonitorPreferences
 import com.example.model.MonitorTarget
+import com.example.ui.theme.SignalEmerald
 
 @Composable
 fun SettingsMonitoringContent(
@@ -49,21 +53,28 @@ fun SettingsMonitoringContent(
 ) {
     val redProfile = counters.firstOrNull { it.key == MonitorTarget.KEY_RED }
     val flexProfile = counters.firstOrNull { it.key == MonitorTarget.KEY_FLEX }
+    val redAccent = Color(CounterAccentPalette.CRIMSON_ARGB)
+    val flexAccent = Color(CounterAccentPalette.PURPLE_ARGB)
 
     redProfile?.let { profile ->
         CounterSelectorRow(
             profile = profile,
             title = "فودافون ريد",
-            subtitle = null,
-            badgeText = "الأساسي",
+            badgeText = "الرئيسي • نشط",
             ruleSummary = buildRuleSummary(profile, prefs.intervalSeconds, formatInterval),
-            selected = prefs.activeCounterKey == MonitorTarget.KEY_RED,
-            onClick = { onSelectCounter(MonitorTarget.KEY_RED) },
+            accent = redAccent,
+            isPrimary = true,
+            onClick = if (prefs.activeCounterKey != MonitorTarget.KEY_RED) {
+                { onSelectCounter(MonitorTarget.KEY_RED) }
+            } else {
+                null
+            },
             onToggleMonitoring = { enabled -> onToggleCounterMonitoring(profile.key, enabled) },
             testTag = "preset_red_option",
             trailingActions = {
                 CounterQuickActionsRow(
                     profile = profile,
+                    accent = redAccent,
                     onConfigureCounter = { onOpenCounterConfig(profile) },
                 )
             },
@@ -74,16 +85,17 @@ fun SettingsMonitoringContent(
         CounterSelectorRow(
             profile = profile,
             title = "فودافون فليكس",
-            subtitle = null,
-            badgeText = null,
+            badgeText = "ثانوي",
             ruleSummary = buildRuleSummary(profile, prefs.intervalSeconds, formatInterval),
-            selected = prefs.activeCounterKey == MonitorTarget.KEY_FLEX,
-            onClick = { onSelectCounter(MonitorTarget.KEY_FLEX) },
+            accent = flexAccent,
+            isPrimary = false,
+            onClick = null,
             onToggleMonitoring = { enabled -> onToggleCounterMonitoring(profile.key, enabled) },
             testTag = "preset_flex_option",
             trailingActions = {
                 CounterQuickActionsRow(
                     profile = profile,
+                    accent = flexAccent,
                     onConfigureCounter = { onOpenCounterConfig(profile) },
                 )
             },
@@ -98,20 +110,15 @@ private fun buildRuleSummary(
 ): String {
     val intervalStr = profile.config.intervalSecondsOverride?.let { formatInterval(it) }
         ?: formatInterval(globalIntervalSeconds)
-    val cdStr = if (profile.effectiveCooldownSeconds > 0) {
-        " • تهدئة ${formatInterval(profile.effectiveCooldownSeconds)}"
-    } else {
-        ""
-    }
-    return "كل $intervalStr$cdStr"
+    return "كل $intervalStr"
 }
 
 @Composable
 private fun CounterQuickActionsRow(
     profile: CounterProfile,
+    accent: Color,
     onConfigureCounter: () -> Unit,
 ) {
-    val accent = Color(profile.effectiveAccentColorArgb)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -125,7 +132,8 @@ private fun CounterQuickActionsRow(
                 .fillMaxWidth()
                 .height(48.dp)
                 .testTag("counter_config_button_${profile.key}"),
-            border = BorderStroke(1.dp, accent.copy(alpha = 0.55f)),
+            border = BorderStroke(1.dp, accent.copy(alpha = 0.6f)),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = accent),
         ) {
             Icon(
                 imageVector = AppIcons.Filled.Tune,
@@ -147,30 +155,35 @@ private fun CounterQuickActionsRow(
 private fun CounterSelectorRow(
     profile: CounterProfile,
     title: String,
-    subtitle: String?,
-    badgeText: String?,
+    badgeText: String,
     ruleSummary: String,
-    selected: Boolean,
-    onClick: () -> Unit,
+    accent: Color,
+    isPrimary: Boolean,
+    onClick: (() -> Unit)?,
     onToggleMonitoring: (Boolean) -> Unit,
     testTag: String,
     trailingActions: (@Composable () -> Unit)? = null,
 ) {
-    val accent = Color(profile.effectiveAccentColorArgb)
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(role = Role.RadioButton, onClick = onClick)
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable(onClick = onClick)
+                } else {
+                    Modifier
+                }
+            )
             .testTag(testTag),
         shape = MaterialTheme.shapes.medium,
-        color = if (selected) {
+        color = if (isPrimary) {
             accent.copy(alpha = 0.12f)
         } else {
-            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+            accent.copy(alpha = 0.06f)
         },
         border = BorderStroke(
-            width = if (selected) 1.5.dp else 1.dp,
-            color = if (selected) accent else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
+            width = if (isPrimary) 1.5.dp else 1.dp,
+            color = if (isPrimary) accent else accent.copy(alpha = 0.45f),
         ),
     ) {
         Column(
@@ -183,10 +196,14 @@ private fun CounterSelectorRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                RadioButton(
-                    selected = selected,
-                    onClick = null,
-                )
+                if (isPrimary) {
+                    Icon(
+                        imageVector = Icons.Filled.CheckCircle,
+                        contentDescription = "العداد الرئيسي والنشط دائماً",
+                        tint = accent,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
                 Box(
                     modifier = Modifier
                         .size(28.dp)
@@ -213,35 +230,23 @@ private fun CounterSelectorRow(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        if (!badgeText.isNullOrBlank()) {
-                            Surface(
-                                shape = MaterialTheme.shapes.small,
-                                color = accent.copy(alpha = 0.14f),
-                            ) {
-                                Text(
-                                    text = badgeText,
-                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = accent,
-                                )
-                            }
+                        Surface(
+                            shape = MaterialTheme.shapes.small,
+                            color = accent.copy(alpha = if (isPrimary) 0.16f else 0.12f),
+                        ) {
+                            Text(
+                                text = badgeText,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = accent,
+                            )
                         }
-                    }
-                    if (!subtitle.isNullOrBlank()) {
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = subtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
                     }
                     Text(
                         text = "$ruleSummary • ${if (profile.isMonitoringEnabled) "مراقبة نشطة" else "مراقبة متوقفة"}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (profile.isMonitoringEnabled) com.example.ui.theme.SignalEmerald else accent,
+                        color = if (profile.isMonitoringEnabled) SignalEmerald else accent,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -249,6 +254,10 @@ private fun CounterSelectorRow(
                 Switch(
                     checked = profile.isMonitoringEnabled,
                     onCheckedChange = onToggleMonitoring,
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Color.White,
+                        checkedTrackColor = accent,
+                    ),
                     modifier = Modifier
                         .semantics {
                             contentDescription = "تشغيل أو إيقاف مراقبة $title"

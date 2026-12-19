@@ -84,7 +84,7 @@ class RedCounterApp : Application() {
 
     fun runBackgroundWork(
         tag: String = "RedCounter::BackgroundWork",
-        timeoutMs: Long = 110_000L,
+        timeoutMs: Long = 220_000L,
         block: suspend () -> Unit,
     ): kotlinx.coroutines.Job {
         val wakeLock = runCatching {
