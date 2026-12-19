@@ -5,9 +5,13 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.model.AppThemeMode
 import com.example.model.AppThemePalette
@@ -20,6 +24,7 @@ import com.example.model.MonitorPreset
 import com.example.model.MonitorTarget
 import com.example.model.QuietAlertEvent
 import com.example.util.LocalBackupPayload
+import com.example.util.RawPreferenceValue
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -437,10 +442,7 @@ class SettingsDataStore(private val context: Context) {
                     }
                     supportedStats.forEach { (counterKey, incomingStats) ->
                         val existing = readCounterStats(prefs, counterKey)
-                        val existingHasData = existing.lastKnownCount != null ||
-                            existing.totalChecksCount > 0 ||
-                            existing.lastCheckTimestampMs != null
-                        if (!existingHasData) {
+                        if (!existing.hasAnyData()) {
                             writeCounterStats(prefs, counterKey, incomingStats)
                         }
                     }
@@ -459,6 +461,28 @@ class SettingsDataStore(private val context: Context) {
                     clearAllCounterStats(prefs)
                     supportedStats.forEach { (counterKey, stats) ->
                         writeCounterStats(prefs, counterKey, stats)
+                    }
+                }
+            }
+
+            if (restoreSettings && restoreStats && !mergeMode && payload.isFullBackup && payload.rawMonitorPreferences.isNotEmpty()) {
+                val managedKeyNames = prefs.asMap().keys.map { it.name }.toSet()
+                payload.rawMonitorPreferences.forEach { (name, value) ->
+                    if (name in managedKeyNames ||
+                        name == Keys.MONITORING_ENABLED.name ||
+                        name.endsWith("_monitoring_enabled") ||
+                        SettingsStatsHelper.isCounterStatKeyName(name)
+                    ) {
+                        return@forEach
+                    }
+                    when (value) {
+                        is RawPreferenceValue.BoolVal -> prefs[booleanPreferencesKey(name)] = value.value
+                        is RawPreferenceValue.IntVal -> prefs[intPreferencesKey(name)] = value.value
+                        is RawPreferenceValue.LongVal -> prefs[longPreferencesKey(name)] = value.value
+                        is RawPreferenceValue.FloatVal -> prefs[floatPreferencesKey(name)] = value.value
+                        is RawPreferenceValue.DoubleVal -> prefs[doublePreferencesKey(name)] = value.value
+                        is RawPreferenceValue.StringVal -> prefs[stringPreferencesKey(name)] = value.value
+                        is RawPreferenceValue.StringSetVal -> prefs[stringSetPreferencesKey(name)] = value.value
                     }
                 }
             }

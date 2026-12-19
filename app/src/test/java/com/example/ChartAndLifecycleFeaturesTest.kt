@@ -726,6 +726,7 @@ class ChartAndLifecycleFeaturesTest {
     @Test
     fun `SettingsScreen renders flattened stacked sections with stacked battery buttons and renamed backup actions`() {
         var overlayPermissionRequests = 0
+        var appSettingsOpens = 0
         val sampleCounters = listOf(
             CounterProfile(
                 key = MonitorTarget.KEY_RED,
@@ -767,6 +768,7 @@ class ChartAndLifecycleFeaturesTest {
                     onThemePaletteChange = {},
                     onRequestIgnoreBatteryOptimizations = {},
                     onRequestUnrestrictedData = {},
+                    onOpenAppSettings = { appSettingsOpens++ },
                     onFloatingOverlayChange = {},
                     onFloatingOverlayConfigChange = {},
                     onRequestOverlayPermission = { overlayPermissionRequests++ },
@@ -876,14 +878,28 @@ class ChartAndLifecycleFeaturesTest {
             .performScrollToNode(hasTestTag("settings_battery_button"))
         composeRule.onNodeWithTag("settings_list")
             .performScrollToNode(hasTestTag("settings_data_unrestricted_button"))
+        composeRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("settings_open_app_settings_button"))
         val batteryBounds = composeRule.onNodeWithTag("settings_battery_button").fetchSemanticsNode().boundsInRoot
         val dataBounds = composeRule.onNodeWithTag("settings_data_unrestricted_button").fetchSemanticsNode().boundsInRoot
+        val appSettingsBounds = composeRule.onNodeWithTag("settings_open_app_settings_button").fetchSemanticsNode().boundsInRoot
         assertTrue(dataBounds.top >= batteryBounds.bottom)
+        assertTrue(appSettingsBounds.top >= dataBounds.bottom)
+        composeRule.onNodeWithText("فتح إعدادات التطبيق").assertExists()
+        composeRule.onNodeWithTag("settings_open_app_settings_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, appSettingsOpens)
+
+        val ctx = ApplicationProvider.getApplicationContext<android.app.Application>()
+        com.example.util.SystemSettingsHelper.openAppDetailsSettings(ctx)
+        val launched = org.robolectric.Shadows.shadowOf(ctx).nextStartedActivity
+        assertEquals(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, launched.action)
+        assertEquals("package:${ctx.packageName}", launched.dataString)
 
         composeRule.onNodeWithTag("settings_list")
             .performScrollToNode(hasTestTag("export_local_backup_button"))
-        composeRule.onNodeWithText("بيانات غير مقيدة").assertExists()
-        composeRule.onNodeWithText("بيانات غير مقيدة ✓").assertDoesNotExist()
+        composeRule.onNodeWithText("بيانات غير مقيدة ✓").assertExists()
+        composeRule.onNodeWithText("بيانات غير مقيدة").assertDoesNotExist()
         composeRule.onNodeWithText("النسخ الاحتياطي الشامل").assertExists()
         composeRule.onNodeWithText("النسخ الاحتياطي الشامل (JSON)").assertDoesNotExist()
         composeRule.onNodeWithTag("export_local_backup_button").assertExists()
@@ -1064,32 +1080,40 @@ class ChartAndLifecycleFeaturesTest {
             "chart_window_all",
             "chart_window_last_24h",
             "chart_window_custom",
-            "chart_style_linear",
-            "chart_style_smooth",
+            "chart_window_since_last_surge",
             "chart_toggle_hide_dots",
         ).forEach { tag ->
             composeRule.onNodeWithTag(tag).assertIsDisplayed()
         }
 
-        listOf("الكل", "آخر ٢٤ ساعة", "مخصص", "خط", "منحني", "بدون نقاط").forEach { label ->
+        composeRule.onNodeWithTag("chart_style_linear").assertDoesNotExist()
+        composeRule.onNodeWithTag("chart_style_smooth").assertDoesNotExist()
+
+        listOf("الكل", "آخر ٢٤ ساعة", "مخصص", "منذ آخر زيادة", "بدون نقاط").forEach { label ->
             composeRule.onNodeWithText(label).assertIsDisplayed()
         }
+        composeRule.onNodeWithText("خط").assertDoesNotExist()
+        composeRule.onNodeWithText("منحني").assertDoesNotExist()
 
         val last24Bounds = composeRule.onNodeWithTag("chart_window_last_24h").getUnclippedBoundsInRoot()
         val customBounds = composeRule.onNodeWithTag("chart_window_custom").getUnclippedBoundsInRoot()
+        val sinceSurgeBounds = composeRule.onNodeWithTag("chart_window_since_last_surge").getUnclippedBoundsInRoot()
         val hideDotsBounds = composeRule.onNodeWithTag("chart_toggle_hide_dots").getUnclippedBoundsInRoot()
         assertTrue("Expected last_24h chip width >= 100.dp, got ${last24Bounds.width}", last24Bounds.width >= 100.dp)
         assertTrue("Expected custom chip width >= 85.dp, got ${customBounds.width}", customBounds.width >= 85.dp)
+        assertTrue("Expected since_last_surge chip width >= 120.dp, got ${sinceSurgeBounds.width}", sinceSurgeBounds.width >= 120.dp)
         assertTrue("Expected hide_dots chip width >= 95.dp, got ${hideDotsBounds.width}", hideDotsBounds.width >= 95.dp)
 
-        composeRule.onNodeWithTag("chart_window_last_24h").performClick()
-        composeRule.onNodeWithTag("chart_style_smooth").performClick()
+        composeRule.onNodeWithTag("chart_window_since_last_surge").performClick()
         composeRule.onNodeWithTag("chart_toggle_hide_dots").performClick()
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithTag("chart_window_last_24h").assertIsSelected()
-        composeRule.onNodeWithTag("chart_style_smooth").assertIsSelected()
+        composeRule.onNodeWithTag("chart_window_since_last_surge").assertIsSelected()
         composeRule.onNodeWithTag("chart_toggle_hide_dots").assertIsSelected()
+
+        composeRule.onNodeWithTag("chart_window_last_24h").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("chart_window_last_24h").assertIsSelected()
 
         // Verify fullscreen X-axis has 20 columns and Y-axis has 9 horizontal lines.
         val defaultTicks = com.example.ui.components.computeXTickFractions(
@@ -1117,6 +1141,12 @@ class ChartAndLifecycleFeaturesTest {
             9,
             com.example.ui.components.computeNiceAxisBounds(1000L, 1025L, exactTickCount = 9).ticks.size,
         )
+        val lightLineColors = (0 until 9).map { com.example.ui.components.yAxisHorizontalLineColor(it, isDark = false) }
+        val darkLineColors = (0 until 9).map { com.example.ui.components.yAxisHorizontalLineColor(it, isDark = true) }
+        assertEquals(9, lightLineColors.toSet().size)
+        assertEquals(9, darkLineColors.toSet().size)
+        assertTrue(lightLineColors.all { it.alpha >= 0.6f })
+        assertTrue(darkLineColors.all { it.alpha >= 0.6f })
 
         // Verify midnight marker timestamps match local 00:00 boundaries across multiple days.
         val utc = java.util.TimeZone.getTimeZone("UTC")

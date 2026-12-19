@@ -36,3 +36,27 @@ val TextPrimaryDark = Color(0xFFF5F6FA)
 val TextSecondaryDark = Color(0xFF9EA5B8)
 val TextPrimaryLight = Color(0xFF14171F)
 val TextSecondaryLight = Color(0xFF5C6270)
+
+val ChartYAxisPaletteLight: List<Color> = listOf(
+    Color(0xFF2563EB), // Blue
+    Color(0xFFDB2777), // Rose
+    Color(0xFF0D9488), // Teal
+    Color(0xFF7C3AED), // Violet
+    Color(0xFFEA580C), // Orange
+    Color(0xFF4F46E5), // Indigo
+    Color(0xFF059669), // Emerald
+    Color(0xFFCA8A04), // Gold
+    Color(0xFF0284C7), // Sky
+)
+
+val ChartYAxisPaletteDark: List<Color> = listOf(
+    Color(0xFF60A5FA), // Blue
+    Color(0xFFF472B6), // Rose
+    Color(0xFF2DD4BF), // Teal
+    Color(0xFFA78BFA), // Violet
+    Color(0xFFFB923C), // Orange
+    Color(0xFF818CF8), // Indigo
+    Color(0xFF34D399), // Emerald
+    Color(0xFFFACC15), // Gold
+    Color(0xFF38BDF8), // Sky
+)

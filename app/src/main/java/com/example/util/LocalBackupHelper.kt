@@ -44,6 +44,16 @@ data class BackupSummary(
     val vipArchivedRunsCount: Int,
 )
 
+sealed class RawPreferenceValue {
+    data class BoolVal(val value: Boolean) : RawPreferenceValue()
+    data class IntVal(val value: Int) : RawPreferenceValue()
+    data class LongVal(val value: Long) : RawPreferenceValue()
+    data class FloatVal(val value: Float) : RawPreferenceValue()
+    data class DoubleVal(val value: Double) : RawPreferenceValue()
+    data class StringVal(val value: String) : RawPreferenceValue()
+    data class StringSetVal(val value: Set<String>) : RawPreferenceValue()
+}
+
 enum class BackupImportMode {
     MERGE,
     REPLACE,
@@ -94,15 +104,14 @@ data class LocalBackupPayload(
     val vipArchivedRuns: List<VipArchivedRun>? = null,
     val vipSpecPreferences: BackupVipSpecPreferences? = null,
     val monitoredCounterKeys: Set<String> = emptySet(),
+    val rawMonitorPreferences: Map<String, RawPreferenceValue> = emptyMap(),
 ) {
     val isFullBackup: Boolean
         get() = version >= 3
 
     fun summarize(): BackupSummary = BackupSummary(
         snapshotsCount = snapshots.size,
-        statsCountersCount = counterStats.count { (_, s) ->
-            s.lastKnownCount != null || s.totalChecksCount > 0 || s.lastCheckTimestampMs != null
-        },
+        statsCountersCount = counterStats.count { (_, s) -> s.hasAnyData() },
         vipVaultCount = vipVaultEntries?.size ?: 0,
         vipArchivedRunsCount = vipArchivedRuns?.size ?: 0,
     )
@@ -110,7 +119,7 @@ data class LocalBackupPayload(
 
 object LocalBackupHelper {
 
-    const val BACKUP_VERSION = 4
+    const val BACKUP_VERSION = 5
 
     private fun isSupportedCounterKey(key: String): Boolean =
         key == MonitorTarget.KEY_RED || key == MonitorTarget.KEY_FLEX
@@ -126,6 +135,10 @@ object LocalBackupHelper {
         vipArchivedRuns: List<VipArchivedRun>? = null,
         vipSpecPreferences: BackupVipSpecPreferences? = null,
         monitoredCounterKeys: Set<String> = emptySet(),
+        rawMonitorPreferences: Map<String, RawPreferenceValue> = emptyMap(),
+        appPackage: String = "",
+        appVersionName: String = "",
+        appVersionCode: Int = 0,
     ): String {
         val safeActiveKey = if (prefs.activeCounterKey == MonitorTarget.KEY_FLEX) {
             MonitorTarget.KEY_FLEX
@@ -199,7 +212,7 @@ object LocalBackupHelper {
 
             val configsObj = JSONObject()
             counterConfigs.forEach { (key, cfg) ->
-                if (isSupportedCounterKey(key) && !cfg.isDefault) {
+                if (isSupportedCounterKey(key) && cfg.hasAnyCustomValue) {
                     configsObj.put(
                         key,
                         JSONObject().apply {
@@ -219,12 +232,7 @@ object LocalBackupHelper {
             val statsObj = JSONObject()
             counterStats.forEach { (key, s) ->
                 if (!isSupportedCounterKey(key)) return@forEach
-                val hasAnyData = s.lastKnownCount != null ||
-                    s.previousCount != null ||
-                    s.lastCheckTimestampMs != null ||
-                    s.totalChecksCount > 0 ||
-                    !s.lastErrorMessage.isNullOrBlank()
-                if (hasAnyData) {
+                if (s.hasAnyData()) {
                     statsObj.put(
                         key,
                         JSONObject().apply {
@@ -273,7 +281,7 @@ object LocalBackupHelper {
                 put("vipVaultEntries", JSONArray(VipVaultSerializer.serialize(vipVaultEntries)))
             }
             if (vipArchivedRuns != null) {
-                put("vipArchivedRuns", JSONArray(VipRunArchiveSerializer.encodeList(vipArchivedRuns)))
+                put("vipArchivedRuns", JSONArray(VipRunArchiveSerializer.encodeList(vipArchivedRuns, maxCount = null)))
             }
             if (vipSpecPreferences != null) {
                 put(
@@ -290,6 +298,40 @@ object LocalBackupHelper {
                     },
                 )
             }
+
+            if (rawMonitorPreferences.isNotEmpty()) {
+                val rawPrefsObj = JSONObject()
+                rawMonitorPreferences.toSortedMap().forEach { (k, v) ->
+                    rawPrefsObj.put(k, encodeRawPreferenceValue(v))
+                }
+                put("rawMonitorPreferences", rawPrefsObj)
+            }
+
+            put(
+                "exportManifest",
+                JSONObject().apply {
+                    put("backupVersion", BACKUP_VERSION)
+                    if (appPackage.isNotBlank()) put("appPackage", appPackage)
+                    if (appVersionName.isNotBlank()) put("appVersionName", appVersionName)
+                    if (appVersionCode > 0) put("appVersionCode", appVersionCode)
+                    put("includesAllMonitorSnapshots", true)
+                    put("includesAllMonitorPreferences", true)
+                    put("includesAllVipData", vipVaultEntries != null && vipArchivedRuns != null && vipSpecPreferences != null)
+                    put(
+                        "counts",
+                        JSONObject().apply {
+                            put("snapshots", snapshotsArr.length())
+                            put("counterStats", statsObj.length())
+                            put("counterConfigs", configsObj.length())
+                            put("quietPendingEvents", quietEventsArr.length())
+                            put("monitoredCounterKeys", monitoredCounterKeys.count(::isSupportedCounterKey))
+                            put("vipVaultEntries", vipVaultEntries?.size ?: 0)
+                            put("vipArchivedRuns", vipArchivedRuns?.size ?: 0)
+                            put("rawMonitorPreferences", rawMonitorPreferences.size)
+                        },
+                    )
+                },
+            )
         }
         return root.toString(2)
     }
@@ -493,6 +535,17 @@ object LocalBackupHelper {
                 emptySet()
             }
 
+            val rawMonitorPrefsMap = mutableMapOf<String, RawPreferenceValue>()
+            val rawPrefsObj = root.optJSONObject("rawMonitorPreferences")
+            if (rawPrefsObj != null) {
+                val keys = rawPrefsObj.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    val entry = rawPrefsObj.optJSONObject(key) ?: continue
+                    decodeRawPreferenceValue(entry)?.let { rawMonitorPrefsMap[key] = it }
+                }
+            }
+
             LocalBackupPayload(
                 activeCounterKey = activeKey,
                 intervalSeconds = root.optInt("intervalSeconds", 60).coerceIn(
@@ -532,8 +585,63 @@ object LocalBackupHelper {
                 vipArchivedRuns = vipArchivedRuns,
                 vipSpecPreferences = vipSpecPreferences,
                 monitoredCounterKeys = monitoredCounterKeys,
+                rawMonitorPreferences = rawMonitorPrefsMap,
             )
         }.getOrNull()
+    }
+
+    private fun encodeRawPreferenceValue(value: RawPreferenceValue): JSONObject = JSONObject().apply {
+        when (value) {
+            is RawPreferenceValue.BoolVal -> {
+                put("type", "boolean")
+                put("value", value.value)
+            }
+            is RawPreferenceValue.IntVal -> {
+                put("type", "int")
+                put("value", value.value)
+            }
+            is RawPreferenceValue.LongVal -> {
+                put("type", "long")
+                put("value", value.value)
+            }
+            is RawPreferenceValue.FloatVal -> {
+                put("type", "float")
+                put("value", value.value.toDouble())
+            }
+            is RawPreferenceValue.DoubleVal -> {
+                put("type", "double")
+                put("value", value.value)
+            }
+            is RawPreferenceValue.StringVal -> {
+                put("type", "string")
+                put("value", value.value)
+            }
+            is RawPreferenceValue.StringSetVal -> {
+                put("type", "stringSet")
+                put("value", JSONArray().apply { value.value.forEach(::put) })
+            }
+        }
+    }
+
+    private fun decodeRawPreferenceValue(obj: JSONObject): RawPreferenceValue? {
+        if (!obj.has("value") || obj.isNull("value")) return null
+        return when (obj.optString("type")) {
+            "boolean" -> RawPreferenceValue.BoolVal(obj.optBoolean("value"))
+            "int" -> RawPreferenceValue.IntVal(obj.optInt("value"))
+            "long" -> RawPreferenceValue.LongVal(obj.optLong("value"))
+            "float" -> RawPreferenceValue.FloatVal(obj.optDouble("value").toFloat())
+            "double" -> RawPreferenceValue.DoubleVal(obj.optDouble("value"))
+            "string" -> RawPreferenceValue.StringVal(obj.optString("value"))
+            "stringSet" -> {
+                val arr = obj.optJSONArray("value") ?: return null
+                RawPreferenceValue.StringSetVal(
+                    buildSet {
+                        for (i in 0 until arr.length()) add(arr.optString(i))
+                    },
+                )
+            }
+            else -> null
+        }
     }
 
     private fun optNullableLong(obj: JSONObject, key: String): Long? {

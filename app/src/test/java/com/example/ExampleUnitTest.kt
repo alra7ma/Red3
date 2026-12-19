@@ -264,10 +264,68 @@ class ExampleUnitTest {
   }
 
   @Test
-  fun chartTimeWindows_containOnlyAllLast24hAndCustom() {
+  fun chartTimeWindows_containAllLast24hCustomAndSinceLastSurge() {
     assertEquals(
-      listOf(ChartTimeWindow.ALL, ChartTimeWindow.LAST_24H, ChartTimeWindow.CUSTOM),
+      listOf(
+        ChartTimeWindow.ALL,
+        ChartTimeWindow.LAST_24H,
+        ChartTimeWindow.CUSTOM,
+        ChartTimeWindow.SINCE_LAST_SURGE,
+      ),
       ChartTimeWindow.entries,
+    )
+  }
+
+  @Test
+  fun sinceLastSurge_ignoresSmallIncreasesAndStartsFromLastSuddenSurgeWithAnchor() {
+    val base = 1_700_000_000_000L
+    fun snap(id: Long, prev: Long?, count: Long, delta: Long, dir: ChangeDirection) = MonitorSnapshotEntity(
+      id = id,
+      monitorPreset = MonitorPreset.VODAFONE_RED,
+      counterKey = MonitorTarget.KEY_RED,
+      timestampMs = base + id * 60_000L,
+      previousCount = prev,
+      currentCount = count,
+      delta = delta,
+      direction = dir,
+      rawCounterText = count.toString(),
+      extractionSource = "JS",
+    )
+
+    val snapshots = listOf(
+      snap(1L, null, 100L, 0L, ChangeDirection.BASELINE),
+      snap(2L, 100L, 90L, -10L, ChangeDirection.DECREASED),
+      snap(3L, 90L, 115L, 25L, ChangeDirection.INCREASED),   // earlier sudden surge
+      snap(4L, 115L, 108L, -7L, ChangeDirection.DECREASED),  // anchor before last sudden surge
+      snap(5L, 108L, 128L, 20L, ChangeDirection.INCREASED),  // last sudden surge (>= 10)
+      snap(6L, 128L, 124L, -4L, ChangeDirection.DECREASED),
+      snap(7L, 124L, 129L, 5L, ChangeDirection.INCREASED),   // small increase (must be ignored!)
+      snap(8L, 129L, 120L, -9L, ChangeDirection.DECREASED),
+    )
+
+    // Expect snapshots 4, 5, 6, 7, 8 (5 points)
+    assertEquals(
+      5,
+      computeTelemetryChartPointsCount(
+        points = snapshots,
+        window = ChartTimeWindow.SINCE_LAST_SURGE,
+        minAlertDelta = 10L,
+      ),
+    )
+
+    val onlySmallIncreases = listOf(
+      snap(1L, null, 100L, 0L, ChangeDirection.BASELINE),
+      snap(2L, 100L, 104L, 4L, ChangeDirection.INCREASED),
+      snap(3L, 104L, 109L, 5L, ChangeDirection.INCREASED),
+      snap(4L, 109L, 105L, -4L, ChangeDirection.DECREASED),
+    )
+    assertEquals(
+      0,
+      computeTelemetryChartPointsCount(
+        points = onlySmallIncreases,
+        window = ChartTimeWindow.SINCE_LAST_SURGE,
+        minAlertDelta = 10L,
+      ),
     )
   }
 

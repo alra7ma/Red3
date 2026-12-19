@@ -33,6 +33,7 @@
     <string name="chart_style_line">خط</string>
     <string name="chart_hide_dots">بدون نقاط</string>
     <string name="chart_sudden_increase">ضخ مفاجئ</string>
+    <string name="chart_no_sudden_surge">لا يوجد ضخ مفاجئ مسجل بعد.</string>
     <string name="chart_custom_title">تخصيص عرض المخطط</string>
     <string name="chart_custom_subtitle">اختر نطاق العرض حسب عدد الأيام أو الساعات أو عدد القراءات.</string>
     <string name="chart_custom_unit_days">الأيام</string>
@@ -106,6 +107,7 @@
     <string name="settings_tone_title">نغمة التنبيه</string>
     <string name="settings_background_title">البطارية والبيانات</string>
     <string name="btn_test_alert">تجربة التنبيه</string>
+    <string name="settings_open_app_settings">فتح إعدادات التطبيق</string>
     <string name="settings_replay_onboarding">إعادة جولة التعريف</string>
 
     <!-- Per-Counter Interval Label -->

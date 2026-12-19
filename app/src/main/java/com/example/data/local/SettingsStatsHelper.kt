@@ -272,9 +272,12 @@ internal object SettingsStatsHelper {
         }
     }
 
+    fun isCounterStatKeyName(keyName: String): Boolean =
+        statSuffixes.any { suffix -> keyName.endsWith(suffix) }
+
     fun clearAllCounterStats(prefs: MutablePreferences) {
         prefs.asMap().keys.toList().forEach { key ->
-            if (statSuffixes.any { suffix -> key.name.endsWith(suffix) }) {
+            if (isCounterStatKeyName(key.name)) {
                 prefs.remove(key)
             }
         }

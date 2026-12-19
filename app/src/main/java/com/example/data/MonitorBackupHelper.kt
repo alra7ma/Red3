@@ -1,5 +1,6 @@
 package com.example.data
 
+import com.example.BuildConfig
 import com.example.data.local.MonitorSnapshotDao
 import com.example.data.local.MonitorSnapshotEntity
 import com.example.data.local.SettingsDataStore
@@ -16,6 +17,7 @@ import com.example.util.BackupSummary
 import com.example.util.BackupVipSpecPreferences
 import com.example.util.LocalBackupHelper
 import com.example.util.LocalBackupPayload
+import com.example.util.RawPreferenceValue
 import com.example.vip.VipRunArchiveStore
 import com.example.vip.VipSpecPreferences
 import com.example.vip.VipSpecPreferencesStore
@@ -46,8 +48,7 @@ internal class MonitorBackupHelper(
         if (vipVaultStore?.getAllOnce().orEmpty().isNotEmpty()) return true
         if (vipRunArchiveStore?.getAllOnce().orEmpty().isNotEmpty()) return true
         return supportedKeys.any { key ->
-            val s = settingsStore.readCounterStats(rawPrefs, key)
-            s.lastKnownCount != null || s.totalChecksCount > 0 || s.lastCheckTimestampMs != null
+            settingsStore.readCounterStats(rawPrefs, key).hasAnyData()
         }
     }
 
@@ -74,12 +75,25 @@ internal class MonitorBackupHelper(
         val counterStats = buildMap {
             supportedKeys.forEach { key ->
                 val stats = settingsStore.readCounterStats(rawPrefs, key)
-                val hasData = stats.lastKnownCount != null ||
-                    stats.previousCount != null ||
-                    stats.lastCheckTimestampMs != null ||
-                    stats.totalChecksCount > 0 ||
-                    !stats.lastErrorMessage.isNullOrBlank()
-                if (hasData) put(key, stats)
+                if (stats.hasAnyData()) put(key, stats)
+            }
+        }
+
+        val rawMonitorPrefs = buildMap<String, RawPreferenceValue> {
+            rawPrefs.asMap().forEach { (key, rawValue) ->
+                val wrapped = when (rawValue) {
+                    is Boolean -> RawPreferenceValue.BoolVal(rawValue)
+                    is Int -> RawPreferenceValue.IntVal(rawValue)
+                    is Long -> RawPreferenceValue.LongVal(rawValue)
+                    is Float -> RawPreferenceValue.FloatVal(rawValue)
+                    is Double -> RawPreferenceValue.DoubleVal(rawValue)
+                    is String -> RawPreferenceValue.StringVal(rawValue)
+                    is Set<*> -> RawPreferenceValue.StringSetVal(
+                        rawValue.mapNotNull { it as? String }.toSet(),
+                    )
+                    else -> null
+                }
+                if (wrapped != null) put(key.name, wrapped)
             }
         }
 
@@ -100,6 +114,10 @@ internal class MonitorBackupHelper(
                 )
             },
             monitoredCounterKeys = settingsStore.readMonitoredCounterKeys(rawPrefs),
+            rawMonitorPreferences = rawMonitorPrefs,
+            appPackage = BuildConfig.APPLICATION_ID,
+            appVersionName = BuildConfig.VERSION_NAME,
+            appVersionCode = BuildConfig.VERSION_CODE,
         )
     }
 
@@ -378,7 +396,7 @@ internal class MonitorBackupHelper(
 
         val allStatsKeys = sorted.flatMapTo(LinkedHashSet()) { p ->
             p.counterStats.entries
-                .filter { (_, s) -> s.lastKnownCount != null || s.totalChecksCount > 0 || s.lastCheckTimestampMs != null }
+                .filter { (_, s) -> s.hasAnyData() }
                 .map { it.key }
         }
         return BackupSummary(

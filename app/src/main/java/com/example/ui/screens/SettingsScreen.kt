@@ -54,6 +54,7 @@ fun SettingsScreen(
     onThemePaletteChange: (AppThemePalette) -> Unit,
     onRequestIgnoreBatteryOptimizations: () -> Unit,
     onRequestUnrestrictedData: () -> Unit,
+    onOpenAppSettings: () -> Unit = {},
     onFloatingOverlayChange: (Boolean) -> Unit,
     onFloatingOverlayConfigChange: (FloatingOverlayConfig) -> Unit = {},
     onRequestOverlayPermission: () -> Unit,
@@ -138,6 +139,7 @@ fun SettingsScreen(
                     isBackgroundDataUnrestricted = isBackgroundDataUnrestricted,
                     onRequestIgnoreBatteryOptimizations = onRequestIgnoreBatteryOptimizations,
                     onRequestUnrestrictedData = onRequestUnrestrictedData,
+                    onOpenAppSettings = onOpenAppSettings,
                     onExportLocalBackup = onExportLocalBackup,
                     onImportLocalBackup = onImportLocalBackup,
                 )

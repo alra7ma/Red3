@@ -79,9 +79,13 @@ object VipRunArchiveSerializer {
         }.getOrElse { emptyList() }
     }
 
-    fun encodeList(runs: List<VipArchivedRun>): String {
+    fun encodeList(
+        runs: List<VipArchivedRun>,
+        maxCount: Int? = MAX_ARCHIVED_RUNS,
+    ): String {
         val array = JSONArray()
-        for (run in runs.take(MAX_ARCHIVED_RUNS)) {
+        val list = if (maxCount != null) runs.take(maxCount) else runs
+        for (run in list) {
             val obj = JSONObject()
                 .put("id", run.id)
                 .put("timestampMs", run.timestampMs)

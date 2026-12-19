@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -32,9 +34,10 @@ fun SettingsBatteryBackupContent(
     countersCount: Int,
     totalSnapshotsCount: Int,
     isIgnoringBatteryOptimizations: Boolean,
-    @Suppress("UNUSED_PARAMETER") isBackgroundDataUnrestricted: Boolean,
+    isBackgroundDataUnrestricted: Boolean,
     onRequestIgnoreBatteryOptimizations: () -> Unit,
     onRequestUnrestrictedData: () -> Unit,
+    onOpenAppSettings: () -> Unit = {},
     onExportLocalBackup: () -> Unit,
     onImportLocalBackup: () -> Unit,
 ) {
@@ -92,7 +95,27 @@ fun SettingsBatteryBackupContent(
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text(
-                text = "بيانات غير مقيدة",
+                text = if (isBackgroundDataUnrestricted) "بيانات غير مقيدة ✓" else "بيانات غير مقيدة",
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        OutlinedButton(
+            onClick = onOpenAppSettings,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .testTag("settings_open_app_settings_button"),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Settings,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = stringResource(R.string.settings_open_app_settings),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

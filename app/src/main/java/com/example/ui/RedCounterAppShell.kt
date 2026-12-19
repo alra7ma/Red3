@@ -78,6 +78,8 @@ import com.example.ui.screens.SettingsScreen
 import com.example.ui.theme.SignalAmber
 import com.example.ui.theme.SignalEmerald
 import com.example.ui.vip.VipNumbersOverlay
+import com.example.util.CountFormatter
+import com.example.util.LocalBackupHelper
 import com.example.util.SystemSettingsHelper
 import com.example.vip.VipNumbersViewModel
 import kotlinx.coroutines.Dispatchers
@@ -217,10 +219,17 @@ fun RedCounterMonitorRoot(
                         stream.write(json.toByteArray(Charsets.UTF_8))
                     } ?: error("تعذر فتح ملف التصدير")
                 }
+                LocalBackupHelper.parse(json)?.summarize()
             }
+            val summary = result.getOrNull()
             snackbarHostState.showSnackbar(
-                if (result.isSuccess) "تم تصدير النسخة الاحتياطية المحلية بنجاح"
-                else "تعذر تصدير النسخة الاحتياطية"
+                if (result.isSuccess && summary != null) {
+                    "تم تصدير كل بيانات التطبيق (${CountFormatter.formatCount(summary.snapshotsCount)} قراءة • ${CountFormatter.formatCount(summary.vipVaultCount)} مميز • ${CountFormatter.formatCount(summary.vipArchivedRunsCount)} جولة)"
+                } else if (result.isSuccess) {
+                    "تم تصدير كل بيانات التطبيق بنجاح"
+                } else {
+                    "تعذر تصدير النسخة الاحتياطية"
+                }
             )
         }
     }
@@ -546,6 +555,9 @@ fun RedCounterMonitorRoot(
                                 },
                                 onRequestUnrestrictedData = {
                                     SystemSettingsHelper.openUnrestrictedDataSettings(context)
+                                },
+                                onOpenAppSettings = {
+                                    SystemSettingsHelper.openAppDetailsSettings(context)
                                 },
                                 onFloatingOverlayChange = viewModel::setFloatingOverlayEnabled,
                                 onFloatingOverlayConfigChange = viewModel::updateFloatingOverlayConfig,

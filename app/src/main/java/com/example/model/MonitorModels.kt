@@ -64,6 +64,9 @@ data class CounterConfig(
 ) {
     val isDefault: Boolean
         get() = intervalSecondsOverride == null
+
+    val hasAnyCustomValue: Boolean
+        get() = intervalSecondsOverride != null || alertCooldownSeconds != 0 || accentColorArgb != null
 }
 
 data class CounterReading(
@@ -92,7 +95,25 @@ data class CounterStats(
     val decreaseEventsCount: Int = 0,
     val minObservedCount: Long? = null,
     val maxObservedCount: Long? = null,
-)
+) {
+    fun hasAnyData(): Boolean =
+        lastKnownCount != null ||
+            previousCount != null ||
+            lastDelta != 0L ||
+            lastDirection != ChangeDirection.UNCHANGED ||
+            lastRawText.isNotEmpty() ||
+            lastExtractionSource.isNotEmpty() ||
+            lastCheckTimestampMs != null ||
+            lastChangedTimestampMs != null ||
+            lastSuddenIncreaseTimestampMs != null ||
+            lastAlertTimestampMs != null ||
+            !lastErrorMessage.isNullOrBlank() ||
+            totalChecksCount > 0 ||
+            increaseAlertsCount > 0 ||
+            decreaseEventsCount > 0 ||
+            minObservedCount != null ||
+            maxObservedCount != null
+}
 
 data class CounterProfile(
     val key: String,

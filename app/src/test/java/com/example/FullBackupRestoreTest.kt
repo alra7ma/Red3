@@ -462,4 +462,75 @@ class FullBackupRestoreTest {
             setHasCompletedOnboarding(false)
         }
     }
+
+    @Test
+    fun `v5 export captures manifest, raw preferences, all stat fields, custom config fields, and over 20 vip runs`() {
+        val runs = (1..25).map { idx ->
+            VipArchivedRun(
+                id = "run-$idx",
+                timestampMs = 1_700_000_000_000L + idx * 1000L,
+                sourceTitle = "جولة $idx",
+                sourceUrl = MonitorTarget.RED_URL,
+                rawOccurrencesCount = 10,
+                uniqueCount = 10,
+                acceptedCount = 1,
+                group1Count = 1,
+                group2Count = 0,
+                group3Count = 0,
+                acceptedNumbers = listOf("01012345678"),
+                topGroup1Numbers = listOf("01012345678"),
+            )
+        }
+        val rawPrefs = mapOf(
+            "flag_key" to com.example.util.RawPreferenceValue.BoolVal(true),
+            "int_key" to com.example.util.RawPreferenceValue.IntVal(42),
+            "long_key" to com.example.util.RawPreferenceValue.LongVal(9_999_999_999L),
+            "float_key" to com.example.util.RawPreferenceValue.FloatVal(1.5f),
+            "double_key" to com.example.util.RawPreferenceValue.DoubleVal(2.75),
+            "string_key" to com.example.util.RawPreferenceValue.StringVal("مرحبا"),
+            "set_key" to com.example.util.RawPreferenceValue.StringSetVal(setOf("a", "b")),
+        )
+        val json = LocalBackupHelper.serialize(
+            prefs = MonitorPreferences(),
+            counterConfigs = mapOf(
+                MonitorTarget.KEY_RED to CounterConfig(
+                    intervalSecondsOverride = null,
+                    alertCooldownSeconds = 15,
+                    accentColorArgb = 0xFF112233L,
+                ),
+            ),
+            counterStats = mapOf(
+                MonitorTarget.KEY_FLEX to CounterStats(
+                    lastSuddenIncreaseTimestampMs = 1_700_123_456_000L,
+                ),
+            ),
+            vipVaultEntries = emptyList(),
+            vipArchivedRuns = runs,
+            vipSpecPreferences = BackupVipSpecPreferences(),
+            rawMonitorPreferences = rawPrefs,
+            appPackage = "com.aistudio.redcounter.vfnmrx",
+            appVersionName = "1.0",
+            appVersionCode = 1,
+        )
+
+        val root = org.json.JSONObject(json)
+        assertEquals(5, root.getInt("version"))
+        val manifest = root.getJSONObject("exportManifest")
+        assertTrue(manifest.getBoolean("includesAllMonitorSnapshots"))
+        assertTrue(manifest.getBoolean("includesAllMonitorPreferences"))
+        assertTrue(manifest.getBoolean("includesAllVipData"))
+        assertEquals("com.aistudio.redcounter.vfnmrx", manifest.getString("appPackage"))
+        val counts = manifest.getJSONObject("counts")
+        assertEquals(25, counts.getInt("vipArchivedRuns"))
+        assertEquals(1, counts.getInt("counterStats"))
+        assertEquals(1, counts.getInt("counterConfigs"))
+        assertEquals(7, counts.getInt("rawMonitorPreferences"))
+
+        val parsed = LocalBackupHelper.parse(json)!!
+        assertEquals(25, parsed.vipArchivedRuns?.size)
+        assertEquals(15, parsed.counterConfigs[MonitorTarget.KEY_RED]?.alertCooldownSeconds)
+        assertEquals(0xFF112233L, parsed.counterConfigs[MonitorTarget.KEY_RED]?.accentColorArgb)
+        assertEquals(1_700_123_456_000L, parsed.counterStats[MonitorTarget.KEY_FLEX]?.lastSuddenIncreaseTimestampMs)
+        assertEquals(rawPrefs, parsed.rawMonitorPreferences)
+    }
 }

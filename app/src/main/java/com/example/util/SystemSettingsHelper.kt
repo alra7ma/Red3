@@ -62,6 +62,22 @@ object SystemSettingsHelper {
             .onFailure { runCatching { context.startActivity(fallback) } }
     }
 
+    fun openAppDetailsSettings(context: Context) {
+        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+            data = Uri.fromParts("package", context.packageName, null)
+            if (context !is android.app.Activity) {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+        }
+        val fallback = Intent(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS).apply {
+            if (context !is android.app.Activity) {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+        }
+        runCatching { context.startActivity(intent) }
+            .onFailure { runCatching { context.startActivity(fallback) } }
+    }
+
     fun buildOverlayPermissionIntents(
         packageName: String,
         manufacturer: String = Build.MANUFACTURER.orEmpty(),

@@ -43,6 +43,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.model.ChangeDirection
+import com.example.ui.theme.ChartYAxisPaletteDark
+import com.example.ui.theme.ChartYAxisPaletteLight
 import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.SignalAmber
 import com.example.ui.theme.SignalEmerald
@@ -58,6 +60,12 @@ internal fun computeXTickFractions(tickCount: Int): List<Float> {
     val safeCount = tickCount.coerceAtLeast(2)
     val lastIndex = (safeCount - 1).toFloat()
     return List(safeCount) { index -> index / lastIndex }
+}
+
+internal fun yAxisHorizontalLineColor(index: Int, isDark: Boolean): Color {
+    val palette = if (isDark) ChartYAxisPaletteDark else ChartYAxisPaletteLight
+    val base = palette[index.mod(palette.size)]
+    return base.copy(alpha = if (isDark) 0.70f else 0.62f)
 }
 
 internal enum class ChartPlotStyle(val labelRes: Int) {
@@ -89,6 +97,9 @@ internal fun PrecisionTelemetryCanvas(
     val majorGridColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.34f)
     val minorGridColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f)
     val surfaceColor = MaterialTheme.colorScheme.surface
+    val isDarkSurface = remember(surfaceColor) {
+        (surfaceColor.red * 0.299f + surfaceColor.green * 0.587f + surfaceColor.blue * 0.114f) < 0.5f
+    }
     val onPrimaryColor = MaterialTheme.colorScheme.onPrimary
     val crosshairColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.52f)
     val tooltipBgColor = MaterialTheme.colorScheme.surfaceVariant
@@ -267,18 +278,18 @@ internal fun PrecisionTelemetryCanvas(
         // 1. Horizontal minor + major grid lines + Y-axis tick marks & labels
         tickLayouts.forEachIndexed { idx, (tick, layout) ->
             val y = yForValue(tick.toDouble())
+            val lineColor = yAxisHorizontalLineColor(idx, isDarkSurface)
             drawLine(
-                color = majorGridColor,
+                color = lineColor,
                 start = Offset(leftPad, y),
                 end = Offset(leftPad + usableW, y),
-                strokeWidth = 1.dp.toPx(),
-                pathEffect = gridDashEffect,
+                strokeWidth = 1.25.dp.toPx(),
             )
             drawLine(
-                color = axisSpineColor,
-                start = Offset(leftPad - 4.dp.toPx(), y),
+                color = lineColor,
+                start = Offset(leftPad - 4.5.dp.toPx(), y),
                 end = Offset(leftPad, y),
-                strokeWidth = 1.dp.toPx(),
+                strokeWidth = 1.4.dp.toPx(),
             )
             drawText(
                 textLayoutResult = layout,
