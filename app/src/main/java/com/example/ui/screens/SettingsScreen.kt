@@ -89,7 +89,11 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
         item(key = "settings_monitoring") {
-            SettingsSectionCard(sectionTag = "settings_section_monitoring") {
+            SettingsSectionCard(
+                sectionTag = "settings_section_monitoring",
+                contentPadding = PaddingValues(10.dp),
+                verticalSpacing = 8.dp,
+            ) {
                 SettingsMonitoringContent(
                     prefs = prefs,
                     counters = counters,

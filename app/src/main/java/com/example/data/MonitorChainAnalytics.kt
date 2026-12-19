@@ -242,6 +242,8 @@ internal object MonitorChainAnalytics {
         return errorMessage.contains("(0)") || errorMessage.contains("ZERO_COUNT")
     }
 
+    internal const val BASELINE_ANCHOR_OFFSET = 15L
+
     fun injectZeroBaselineAnchorForCounter(
         snapshots: List<MonitorSnapshotEntity>,
         counterKey: String,
@@ -249,23 +251,35 @@ internal object MonitorChainAnalytics {
     ): List<MonitorSnapshotEntity> {
         val realSnapshots = snapshots.filterNot { it.isZeroBaselineAnchor() }
         val earliestAnyTs = realSnapshots.minOfOrNull { it.timestampMs }
-        val anchor = buildZeroBaselineSnapshot(
-            counterKey = counterKey,
-            earliestTimestampMs = earliestAnyTs,
-        )
 
         val firstValid = realSnapshots
             .filter { it.direction != ChangeDirection.ERROR && (it.currentCount ?: 0L) > 0L }
             .minWithOrNull(compareBy<MonitorSnapshotEntity> { it.timestampMs }.thenBy { it.id })
 
+        val anchorCount = firstValid?.currentCount?.let { firstCount ->
+            (firstCount - BASELINE_ANCHOR_OFFSET).coerceAtLeast(1L)
+        } ?: 0L
+
+        val anchor = buildZeroBaselineSnapshot(
+            counterKey = counterKey,
+            earliestTimestampMs = earliestAnyTs,
+            baselineCount = anchorCount,
+        )
+
         val projected = if (firstValid != null && (firstValid.previousCount == null || firstValid.previousCount == 0L)) {
             val firstCount = firstValid.currentCount ?: 0L
+            val firstDelta = firstCount - anchorCount
+            val firstDirection = when {
+                firstDelta > 0L -> ChangeDirection.INCREASED
+                firstDelta < 0L -> ChangeDirection.DECREASED
+                else -> ChangeDirection.UNCHANGED
+            }
             realSnapshots.map { snap ->
                 if (snap.id == firstValid.id && snap.timestampMs == firstValid.timestampMs) {
                     snap.copy(
-                        previousCount = 0L,
-                        delta = firstCount,
-                        direction = ChangeDirection.INCREASED,
+                        previousCount = anchorCount,
+                        delta = firstDelta,
+                        direction = firstDirection,
                     )
                 } else {
                     snap

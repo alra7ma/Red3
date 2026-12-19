@@ -3,10 +3,12 @@ package com.example.ui.screens.settings
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -24,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
@@ -189,28 +192,41 @@ fun SettingsBatteryBackupContent(
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         FilledTonalButton(
             onClick = onExportLocalBackup,
             shape = MaterialTheme.shapes.medium,
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
             modifier = Modifier
-                .weight(1f)
-                .height(48.dp)
+                .weight(0.8f)
+                .heightIn(min = 48.dp)
                 .testTag("export_local_backup_button"),
         ) {
-            Text(text = "تصدير", maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                text = "تصدير",
+                style = MaterialTheme.typography.labelLarge,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+            )
         }
 
         OutlinedButton(
             onClick = onImportLocalBackup,
             shape = MaterialTheme.shapes.medium,
             border = outlinedBorder,
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
             modifier = Modifier
-                .weight(1.25f)
-                .height(48.dp)
+                .weight(1.6f)
+                .heightIn(min = 48.dp)
                 .testTag("import_local_backup_button"),
         ) {
-            Text(text = "استيراد عدة نسخ", maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                text = "استيراد عدة نسخ",
+                style = MaterialTheme.typography.labelLarge,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+            )
         }
     }
 }

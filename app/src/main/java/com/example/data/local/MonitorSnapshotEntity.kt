@@ -59,6 +59,7 @@ fun zeroBaselineIdFor(counterKey: String): Long = when (counterKey) {
 fun buildZeroBaselineSnapshot(
     counterKey: String,
     earliestTimestampMs: Long?,
+    baselineCount: Long = 0L,
 ): MonitorSnapshotEntity {
     val preset = if (counterKey == com.example.model.MonitorTarget.KEY_FLEX) {
         MonitorPreset.VODAFONE_FLEX
@@ -66,16 +67,17 @@ fun buildZeroBaselineSnapshot(
         MonitorPreset.VODAFONE_RED
     }
     val ts = earliestTimestampMs?.let { (it - 1_000L).coerceAtLeast(0L) } ?: 0L
+    val safeCount = baselineCount.coerceAtLeast(0L)
     return MonitorSnapshotEntity(
         id = zeroBaselineIdFor(counterKey),
         monitorPreset = preset,
         counterKey = counterKey,
         timestampMs = ts,
         previousCount = null,
-        currentCount = 0L,
+        currentCount = safeCount,
         delta = 0L,
         direction = ChangeDirection.BASELINE,
-        rawCounterText = "0",
+        rawCounterText = safeCount.toString(),
         extractionSource = ZERO_BASELINE_SOURCE,
         errorMessage = null,
     )

@@ -49,7 +49,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.model.MonitorPreferences
-import com.example.ui.theme.SignalAmber
 import com.example.util.QuietHoursHelper
 
 @Composable
@@ -135,8 +134,6 @@ fun SettingsAlertsContent(
         checked = prefs.quietHoursEnabled,
         onCheckedChange = onQuietHoursEnabledChange,
         testTag = "switch_quiet_hours",
-        leadingIcon = AppIcons.Filled.Bedtime,
-        leadingIconTint = if (prefs.quietHoursEnabled) SignalAmber else MaterialTheme.colorScheme.primary,
     )
 
     if (prefs.quietHoursEnabled) {

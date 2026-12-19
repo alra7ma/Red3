@@ -7,18 +7,15 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -33,6 +30,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -44,6 +42,7 @@ import com.example.model.CounterConfig
 import com.example.model.CounterProfile
 import com.example.model.MonitorPreferences
 import com.example.model.MonitorTarget
+import com.example.util.IntervalDurationHelper
 
 @Composable
 fun SettingsMonitoringContent(
@@ -65,6 +64,7 @@ fun SettingsMonitoringContent(
             title = "فودافون ريد",
             accent = redAccent,
             isPrimary = true,
+            formatInterval = formatInterval,
             onClick = null,
             onToggleMonitoring = { enabled -> onToggleCounterMonitoring(profile.key, enabled) },
             testTag = "preset_red_option",
@@ -94,6 +94,7 @@ fun SettingsMonitoringContent(
             title = "فودافون فليكس",
             accent = flexAccent,
             isPrimary = false,
+            formatInterval = formatInterval,
             onClick = null,
             onToggleMonitoring = { enabled -> onToggleCounterMonitoring(profile.key, enabled) },
             testTag = "preset_flex_option",
@@ -118,7 +119,6 @@ fun SettingsMonitoringContent(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CounterIntervalSelectorRow(
     profile: CounterProfile,
@@ -135,49 +135,57 @@ private fun CounterIntervalSelectorRow(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 10.dp),
+            .padding(top = 4.dp),
     ) {
         HorizontalDivider(color = accent.copy(alpha = 0.16f))
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            text = stringResource(R.string.counter_config_interval),
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Bold,
-            color = accent,
-        )
-        Spacer(modifier = Modifier.height(4.dp))
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             allowedIntervals.forEach { sec ->
                 val isSelected = selectedInterval == sec
-                FilterChip(
-                    selected = isSelected,
-                    onClick = { onSelectInterval(sec) },
-                    shape = MaterialTheme.shapes.small,
-                    label = {
-                        Text(
-                            text = formatInterval(sec),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                        )
-                    },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = accent.copy(alpha = 0.20f),
-                        selectedLabelColor = accent,
-                    ),
-                    border = FilterChipDefaults.filterChipBorder(
-                        enabled = true,
-                        selected = isSelected,
-                        borderColor = accent.copy(alpha = 0.30f),
-                        selectedBorderColor = accent,
-                    ),
+                val fullLabel = formatInterval(sec)
+                val shortLabel = IntervalDurationHelper.formatCompactShort(sec)
+                Box(
                     modifier = Modifier
+                        .weight(1f)
                         .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .selectable(
+                            selected = isSelected,
+                            role = Role.RadioButton,
+                            onClick = { onSelectInterval(sec) },
+                        )
+                        .semantics { contentDescription = fullLabel }
                         .testTag("counter_interval_${profile.key}_$sec"),
-                )
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(34.dp),
+                        shape = RoundedCornerShape(8.dp),
+                        color = if (isSelected) accent.copy(alpha = 0.20f) else Color.Transparent,
+                        border = BorderStroke(
+                            width = 1.dp,
+                            color = if (isSelected) accent else accent.copy(alpha = 0.30f),
+                        ),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = shortLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (isSelected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -189,11 +197,18 @@ private fun CounterSelectorRow(
     title: String,
     accent: Color,
     isPrimary: Boolean,
+    formatInterval: (Int) -> String,
     onClick: (() -> Unit)?,
     onToggleMonitoring: (Boolean) -> Unit,
     testTag: String,
     trailingActions: (@Composable () -> Unit)? = null,
 ) {
+    val allowedIntervals = MonitorTarget.availableIntervalsFor(profile.key)
+    val selectedInterval = profile.config.intervalSecondsOverride
+        ?.takeIf { it in allowedIntervals }
+        ?: allowedIntervals.first()
+    val intervalPrefix = stringResource(R.string.counter_config_interval)
+
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -219,16 +234,16 @@ private fun CounterSelectorRow(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
+                .padding(horizontal = 10.dp, vertical = 6.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Box(
                     modifier = Modifier
-                        .size(32.dp)
+                        .size(28.dp)
                         .clip(CircleShape)
                         .background(accent.copy(alpha = 0.16f)),
                     contentAlignment = Alignment.Center,
@@ -237,14 +252,21 @@ private fun CounterSelectorRow(
                         imageVector = AppIcons.Filled.SimCard,
                         contentDescription = title,
                         tint = accent,
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(16.dp),
                     )
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = title,
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = "$intervalPrefix: ${formatInterval(selectedInterval)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = accent,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

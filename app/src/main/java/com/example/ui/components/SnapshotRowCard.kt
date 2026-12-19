@@ -88,7 +88,7 @@ fun SnapshotRowCard(
         TimeFormatter.formatArabicRelativeTime(snapshot.timestampMs)
     }
     val arabicDateTime = if (isZeroAnchor && snapshot.timestampMs == 0L) {
-        "نقطة الصفر الأساسية • غير قابلة للحذف"
+        "نقطة البداية الأساسية • غير قابلة للحذف"
     } else {
         TimeFormatter.formatArabicDayMonthTime12hSec(snapshot.timestampMs)
     }

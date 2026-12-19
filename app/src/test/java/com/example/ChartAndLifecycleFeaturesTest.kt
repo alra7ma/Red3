@@ -216,11 +216,11 @@ class ChartAndLifecycleFeaturesTest {
         val initial = repo.snapshotsFlow.first().sortedWith(compareBy({ it.timestampMs }, { it.id }))
         assertEquals(5, initial.size)
         val zeroAnchor = initial[0]
-        assertEquals(0L, zeroAnchor.currentCount)
+        assertEquals(85L, zeroAnchor.currentCount)
         assertFalse(repo.deleteSnapshotById(zeroAnchor.id))
         val s1 = initial[1]
-        assertEquals(0L, s1.previousCount)
-        assertEquals(100L, s1.delta)
+        assertEquals(85L, s1.previousCount)
+        assertEquals(15L, s1.delta)
         assertEquals(ChangeDirection.INCREASED, s1.direction)
         val s2 = initial[2]
         val s3 = initial[3]
@@ -678,10 +678,10 @@ class ChartAndLifecycleFeaturesTest {
         assertEquals(2, deletedCount)
 
         val remaining = repo.snapshotsFlow.first().sortedWith(compareBy({ it.timestampMs }, { it.id }))
-        assertEquals(listOf(0L, 100L, 111L, 106L, 140L), remaining.map { it.currentCount })
-        // First real reading rises from permanent zero baseline as a sudden surge
-        assertEquals(0L, remaining[1].previousCount)
-        assertEquals(100L, remaining[1].delta)
+        assertEquals(listOf(85L, 100L, 111L, 106L, 140L), remaining.map { it.currentCount })
+        // First real reading rises from permanent baseline anchor (firstReading - 15) as a sudden surge
+        assertEquals(85L, remaining[1].previousCount)
+        assertEquals(15L, remaining[1].delta)
         assertEquals(ChangeDirection.INCREASED, remaining[1].direction)
         // Sudden jump boundary 100 -> 111 (+11) is preserved
         assertEquals(11L, remaining[2].delta)
