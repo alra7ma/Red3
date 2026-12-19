@@ -102,10 +102,11 @@ fun ExtractTabScreen(
     }
 
     if (showConfirmClearArchive) {
+        val activeSourceTitle = com.example.vip.vipSourceDisplayTitle(uiState.targetUrl)
         AlertDialog(
             onDismissRequest = { showConfirmClearArchive = false },
-            title = { Text("مسح الأرشيف نهائياً", fontWeight = FontWeight.Bold) },
-            text = { Text("هل تريد الحذف نهائياً؟ سيتم حذف جميع جولات الأرشيف (${uiState.archivedRuns.size}).") },
+            title = { Text("مسح أرشيف $activeSourceTitle", fontWeight = FontWeight.Bold) },
+            text = { Text("هل تريد الحذف نهائياً؟ سيتم حذف جميع جولات أرشيف $activeSourceTitle (${uiState.archivedRuns.size}) دون التأثير على العداد الآخر.") },
             confirmButton = {
                 Button(
                     onClick = {

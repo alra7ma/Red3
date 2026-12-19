@@ -187,7 +187,7 @@ internal class MonitorBackupHelper(
                     if (isMerge) {
                         store.replaceAll(
                             (store.getAllOnce() + entries)
-                                .distinctBy { it.number }
+                                .distinctBy { com.example.vip.normalizeVipSourceUrl(it.sourceUrl) to it.number }
                                 .sortedByDescending { it.savedAtMs }
                         )
                     } else {
@@ -344,7 +344,7 @@ internal class MonitorBackupHelper(
 
         val combinedVault = sorted
             .flatMap { it.vipVaultEntries.orEmpty() }
-            .distinctBy { it.number }
+            .distinctBy { com.example.vip.normalizeVipSourceUrl(it.sourceUrl) to it.number }
             .sortedByDescending { it.savedAtMs }
         val combinedRuns = sorted
             .flatMap { it.vipArchivedRuns.orEmpty() }
@@ -357,7 +357,7 @@ internal class MonitorBackupHelper(
                     if (isMerge) {
                         store.replaceAll(
                             (store.getAllOnce() + combinedVault)
-                                .distinctBy { it.number }
+                                .distinctBy { com.example.vip.normalizeVipSourceUrl(it.sourceUrl) to it.number }
                                 .sortedByDescending { it.savedAtMs }
                         )
                     } else {

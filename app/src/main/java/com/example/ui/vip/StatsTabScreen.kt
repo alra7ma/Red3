@@ -2,7 +2,6 @@ package com.example.ui.vip
 
 import com.example.ui.icons.AppIcons
 import android.content.Intent
-import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -222,8 +221,6 @@ fun StatsTabScreen(
                                         context.startActivity(
                                             Intent.createChooser(shareIntent, "مشاركة إحصاءات الأرقام")
                                         )
-                                    }.onFailure {
-                                        Toast.makeText(context, "تعذر فتح نافذة المشاركة", Toast.LENGTH_SHORT).show()
                                     }
                                 },
                                 modifier = Modifier

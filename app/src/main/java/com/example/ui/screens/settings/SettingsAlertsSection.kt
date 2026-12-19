@@ -8,7 +8,6 @@ import android.media.RingtoneManager
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.text.format.DateFormat
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -350,9 +349,6 @@ fun SettingsAlertsContent(
                             }
                         }.getOrElse { false }
                         isPreviewPlaying = started
-                        if (!started) {
-                            Toast.makeText(context, "تعذر تشغيل النغمة المحددة", Toast.LENGTH_SHORT).show()
-                        }
                     }
                 },
                 modifier = Modifier.testTag("preview_tone_button"),
@@ -372,8 +368,6 @@ fun SettingsAlertsContent(
             isPreviewPlaying = false
             runCatching {
                 audioFilePickerLauncher.launch(arrayOf("audio/*"))
-            }.onFailure {
-                Toast.makeText(context, "تعذر فتح منتقي الملفات الصوتية", Toast.LENGTH_SHORT).show()
             }
         },
         modifier = Modifier

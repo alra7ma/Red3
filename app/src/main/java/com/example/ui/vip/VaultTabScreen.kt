@@ -300,7 +300,7 @@ fun VaultTabScreen(
                     }
                 }
             } else {
-                items(filteredEntries, key = { it.number }) { entry ->
+                items(filteredEntries, key = { "${it.sourceUrl}|${it.number}" }) { entry ->
                     val isLiveAvailable = entry.number in analyzedMap
                     Card(
                         modifier = Modifier

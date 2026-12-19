@@ -147,10 +147,18 @@ object SystemSettingsHelper {
     fun buildOverlayPermissionIntents(
         packageName: String,
         manufacturer: String = Build.MANUFACTURER.orEmpty(),
+        appUid: Int? = null,
     ): List<Intent> {
         val packageUri = Uri.parse("package:$packageName")
         val normalizedMfr = manufacturer.lowercase(Locale.ROOT)
         val intents = mutableListOf<Intent>()
+        val fragmentArgs = Bundle().apply {
+            putString("package", packageName)
+            putString(":settings:fragment_args_key", packageName)
+            if (appUid != null && appUid > 0) {
+                putInt("uid", appUid)
+            }
+        }
 
         if (normalizedMfr.contains("xiaomi") ||
             normalizedMfr.contains("redmi") ||
@@ -165,17 +173,22 @@ object SystemSettingsHelper {
             }
         }
 
+        // Direct per-app overlay details screen (succeeds on ROMs/versions that permit launching it directly)
+        intents += Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, packageUri).apply {
+            setClassName(
+                "com.android.settings",
+                "com.android.settings.Settings\$AppDrawOverlaySettingsActivity",
+            )
+            putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+            putExtra(":settings:fragment_args_key", packageName)
+            putExtra(":settings:show_fragment_args", Bundle(fragmentArgs))
+        }
+
         // Direct package URI + standard Settings fragment extras (works on API < 30 and OEMs honoring them)
         intents += Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, packageUri).apply {
             putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
             putExtra(":settings:fragment_args_key", packageName)
-            putExtra(
-                ":settings:show_fragment_args",
-                Bundle().apply {
-                    putString("package", packageName)
-                    putString(":settings:fragment_args_key", packageName)
-                },
-            )
+            putExtra(":settings:show_fragment_args", Bundle(fragmentArgs))
         }
 
         intents += Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, packageUri)
@@ -189,7 +202,10 @@ object SystemSettingsHelper {
         context: Context,
         launchWithResult: (Intent) -> Unit,
     ): Boolean {
-        val intents = buildOverlayPermissionIntents(context.packageName)
+        val intents = buildOverlayPermissionIntents(
+            packageName = context.packageName,
+            appUid = runCatching { context.applicationInfo.uid }.getOrNull(),
+        )
         for (intent in intents) {
             if (runCatching { launchWithResult(intent) }.isSuccess) {
                 return true

@@ -84,7 +84,14 @@ object VipRunArchiveSerializer {
         maxCount: Int? = MAX_ARCHIVED_RUNS,
     ): String {
         val array = JSONArray()
-        val list = if (maxCount != null) runs.take(maxCount) else runs
+        val list = if (maxCount != null) {
+            runs.groupBy { normalizeVipSourceUrl(it.sourceUrl) }
+                .values
+                .flatMap { group -> group.sortedByDescending { it.timestampMs }.take(maxCount) }
+                .sortedByDescending { it.timestampMs }
+        } else {
+            runs
+        }
         for (run in list) {
             val obj = JSONObject()
                 .put("id", run.id)
@@ -156,8 +163,11 @@ object VipRunArchiveSerializer {
         sourceUrl: String? = null,
     ): VipArchivedRun? {
         val candidates = if (!sourceUrl.isNullOrBlank()) {
-            runs.filter { it.id != currentRunId && (it.sourceUrl.isBlank() || it.sourceUrl == sourceUrl) }
-                .ifEmpty { runs.filter { it.id != currentRunId } }
+            val normalizedTarget = normalizeVipSourceUrl(sourceUrl)
+            runs.filter {
+                it.id != currentRunId &&
+                    normalizeVipSourceUrl(it.sourceUrl) == normalizedTarget
+            }
         } else {
             runs.filter { it.id != currentRunId }
         }
@@ -221,6 +231,21 @@ class VipRunArchiveStore(context: Context) {
                     current.filterNot { it.id == runId }
                 )
             )
+        }
+    }
+
+    suspend fun clearAllForSource(sourceUrl: String) {
+        val normalizedTarget = normalizeVipSourceUrl(sourceUrl)
+        dataStore.edit { prefs ->
+            val decrypted = com.example.util.SecurePrefsCrypto.decrypt(prefs[Keys.RUNS_JSON].orEmpty())
+            val remaining = VipRunArchiveSerializer.decodeList(decrypted)
+                .filterNot { normalizeVipSourceUrl(it.sourceUrl) == normalizedTarget }
+            if (remaining.isEmpty()) {
+                prefs.remove(Keys.RUNS_JSON)
+            } else {
+                prefs[Keys.RUNS_JSON] =
+                    com.example.util.SecurePrefsCrypto.encrypt(VipRunArchiveSerializer.encodeList(remaining))
+            }
         }
     }
 

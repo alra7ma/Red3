@@ -4,12 +4,10 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.RedCounterApp
-import com.example.data.CheckOutcome
 import com.example.data.MonitorRepository
 import com.example.data.local.MonitorSnapshotEntity
 import com.example.model.AppThemeMode
 import com.example.model.AppThemePalette
-import com.example.model.ChangeDirection
 import com.example.model.CounterConfig
 import com.example.model.CounterProfile
 import com.example.model.LiveMonitorRuntimeState
@@ -19,14 +17,11 @@ import com.example.service.FloatingCounterOverlayService
 import com.example.service.RedMonitorService
 import com.example.util.BackupImportSelection
 import com.example.util.BackupSummary
-import com.example.util.CountFormatter
 import com.example.util.LocalBackupPayload
 import com.example.util.QuietHoursHelper
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
@@ -72,9 +67,6 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
 
     private val app = application as RedCounterApp
     private val repository: MonitorRepository = app.container.repository
-
-    private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
-    val messages = _messages.asSharedFlow()
 
     @Volatile
     private var lastOpenCheckTriggerMs: Long = 0L
@@ -129,7 +121,6 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
     fun startMonitoring(counterKey: String? = null) {
         val state = uiState.value
         val targetKey = counterKey ?: state.prefs.activeCounterKey
-        val targetTitle = state.counters.firstOrNull { it.key == targetKey }?.title
         viewModelScope.launch {
             repository.setCounterMonitoringEnabled(targetKey, true)
             repository.setServiceRunning(true)
@@ -139,15 +130,11 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
                 counterKey = targetKey,
             )
         }
-        _messages.tryEmit(
-            if (targetTitle != null) "تم تفعيل مراقبة $targetTitle" else "تم تفعيل المراقبة"
-        )
     }
 
     fun stopMonitoring(counterKey: String? = null) {
         val state = uiState.value
         val targetKey = counterKey ?: state.prefs.activeCounterKey
-        val targetTitle = state.counters.firstOrNull { it.key == targetKey }?.title
         viewModelScope.launch {
             repository.setCounterMonitoringEnabled(targetKey, false)
             val remaining = repository.getCountersSnapshot().filter { it.isMonitoringEnabled }
@@ -169,9 +156,6 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
                 }
             }
         }
-        _messages.tryEmit(
-            if (targetTitle != null) "تم إيقاف مراقبة $targetTitle" else "تم إيقاف المراقبة"
-        )
     }
 
     fun setCounterMonitoringEnabled(counterKey: String, enabled: Boolean) {
@@ -199,11 +183,9 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
                 showPersistentNotification = state.prefs.showPersistentNotification,
                 counterKey = targetKey,
             )
-            _messages.tryEmit("جاري فحص العداد الآن…")
         } else {
             viewModelScope.launch {
-                val outcome = repository.performCounterCheck(targetCounterKey = targetKey)
-                emitOutcomeMessage(outcome)
+                repository.performCounterCheck(targetCounterKey = targetKey)
             }
         }
     }
@@ -231,30 +213,6 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    private fun emitOutcomeMessage(outcome: CheckOutcome) {
-        val label = outcome.counterTitle.ifBlank { "العداد" }
-        val curText = outcome.currentCount?.let { CountFormatter.formatCount(it) } ?: "—"
-        val prevText = outcome.previousCount?.let { CountFormatter.formatCount(it) } ?: "—"
-        val deltaText = CountFormatter.formatDelta(outcome.delta)
-        val msg = when (outcome.direction) {
-            ChangeDirection.BASELINE ->
-                "تم تسجيل أول قراءة مرجعية لـ $label: $curText"
-            ChangeDirection.INCREASED ->
-                if (outcome.delta >= outcome.minAlertDelta) {
-                    "تنبيه! ارتفع $label من $prevText إلى $curText ($deltaText)"
-                } else {
-                    "زاد $label بمقدار $deltaText"
-                }
-            ChangeDirection.DECREASED ->
-                "تناقص $label من $prevText إلى $curText ($deltaText)"
-            ChangeDirection.UNCHANGED ->
-                "تم الفحص: $label ثابت عند $curText"
-            ChangeDirection.ERROR ->
-                outcome.errorMessage ?: "تعذر قراءة $label من الصفحة"
-        }
-        _messages.tryEmit(msg)
-    }
-
     fun onLivePageReading(totalCount: Long, rawText: String, source: String) {
         if (totalCount <= 0L) return
         viewModelScope.launch {
@@ -263,12 +221,8 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun selectCounter(counterKey: String, onSelected: () -> Unit = {}) {
-        val chosenTitle = uiState.value.counters.firstOrNull { it.key == counterKey }?.title
         viewModelScope.launch {
             repository.selectCounter(counterKey)
-            if (chosenTitle != null) {
-                _messages.tryEmit("العداد النشط: $chosenTitle")
-            }
             onSelected()
         }
     }
@@ -276,23 +230,19 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
     fun updateCounterConfig(counterKey: String, config: CounterConfig) {
         viewModelScope.launch {
             repository.setCounterConfig(counterKey, config)
-            _messages.tryEmit("تم حفظ إعدادات العداد")
         }
     }
 
     fun setFloatingOverlayEnabled(enabled: Boolean) {
         viewModelScope.launch {
             if (enabled && !FloatingCounterOverlayService.canDrawOverlays(app)) {
-                _messages.tryEmit("يرجى منح إذن الظهور فوق التطبيقات أولاً")
                 return@launch
             }
             repository.setFloatingOverlayEnabled(enabled)
             if (enabled) {
                 FloatingCounterOverlayService.startIfPermitted(app)
-                _messages.tryEmit("تم تفعيل العداد العائم فوق التطبيقات")
             } else {
                 FloatingCounterOverlayService.stop(app)
-                _messages.tryEmit("تم إيقاف العداد العائم")
             }
         }
     }
@@ -321,7 +271,6 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             val payload = repository.parseBackupPreview(jsonText)
             if (payload == null) {
-                _messages.tryEmit("تعذر قراءة ملف النسخة الاحتياطية أو أنه غير صالح")
                 return@launch
             }
             val hasExisting = repository.hasExistingUserData()
@@ -342,10 +291,8 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
         if (!selection.hasAnySelected) return
         _pendingBackupPreview.value = null
         viewModelScope.launch {
-            val summary = repository.importLocalBackupPayload(preview.payload, selection)
+            repository.importLocalBackupPayload(preview.payload, selection)
             syncPostBackupImportServices()
-            val detailText = buildBackupImportDetailText(selection, summary)
-            _messages.tryEmit("تمت استعادة النسخة الاحتياطية بنجاح$detailText")
         }
     }
 
@@ -368,7 +315,6 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
                 }
             }
             if (validItems.isEmpty()) {
-                _messages.tryEmit("تعذر قراءة الملفات المختارة أو أنها ليست نسخاً احتياطية صالحة")
                 return@launch
             }
             val hasExisting = repository.hasExistingUserData()
@@ -417,34 +363,12 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
         if (!selection.hasAnySelected || batch.items.isEmpty()) return
         _pendingBatchBackupPreview.value = null
         viewModelScope.launch {
-            val summary = repository.importMultipleBackupPayloads(
+            repository.importMultipleBackupPayloads(
                 payloads = batch.items.map { it.payload },
                 selection = selection,
             )
             syncPostBackupImportServices()
-            val detailText = buildBackupImportDetailText(selection, summary)
-            _messages.tryEmit(
-                "تم استيراد ${CountFormatter.formatCount(batch.items.size)} نسخ احتياطية بنجاح$detailText"
-            )
         }
-    }
-
-    private fun buildBackupImportDetailText(
-        selection: BackupImportSelection,
-        summary: BackupSummary,
-    ): String {
-        val parts = buildList {
-            if (selection.includeSettings) {
-                add("الإعدادات")
-            }
-            if (selection.includeSnapshotsAndStats && summary.snapshotsCount > 0) {
-                add("${CountFormatter.formatCount(summary.snapshotsCount)} سجل قراءة")
-            }
-            if (selection.includeVipData && summary.vipVaultCount > 0) {
-                add("${CountFormatter.formatCount(summary.vipVaultCount)} رقم VIP")
-            }
-        }
-        return if (parts.isNotEmpty()) " (${parts.joinToString(" • ")})" else ""
     }
 
     private suspend fun syncPostBackupImportServices() {
@@ -476,10 +400,6 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
     fun setFlashDropAlertEnabled(enabled: Boolean) {
         viewModelScope.launch {
             repository.setFlashDropAlertEnabled(enabled)
-            _messages.tryEmit(
-                if (enabled) "تم تفعيل إنذار عند الزيادة"
-                else "تم إيقاف إنذار عند الزيادة"
-            )
         }
     }
 
@@ -491,10 +411,6 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
                 context = app,
                 enabled = enabled && prefs.morningSummaryEnabled,
                 targetMinutes = prefs.quietEndMinutes,
-            )
-            _messages.tryEmit(
-                if (enabled) "تم تفعيل كتم التنبيهات في وقت النوم مع ملخص الصباح"
-                else "تم إيقاف كتم وقت النوم"
             )
         }
     }
@@ -530,7 +446,6 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
     fun testMorningSummaryNotification() {
         viewModelScope.launch {
             repository.dispatchMorningSummaryIfDue(force = true)
-            _messages.tryEmit("تم إرسال إشعار ملخص الصباح التجريبي")
         }
     }
 
@@ -541,7 +456,6 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
     fun setAlertTone(uri: String, title: String) {
         viewModelScope.launch {
             repository.setAlertTone(uri, title)
-            _messages.tryEmit("تم تحديد نغمة الإشعارات: $title")
         }
     }
 
@@ -552,17 +466,12 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
     fun setThemePalette(palette: AppThemePalette) {
         viewModelScope.launch {
             repository.setThemePalette(palette)
-            _messages.tryEmit("تم تطبيق مظهر «${palette.arabicName}»")
         }
     }
 
     fun setAutoVipSnapshotOnDropEnabled(enabled: Boolean) {
         viewModelScope.launch {
             repository.setAutoVipSnapshotOnDropEnabled(enabled)
-            _messages.tryEmit(
-                if (enabled) "تم تفعيل الفرز الخلفي التلقائي عند القفزات"
-                else "تم إيقاف الفرز الخلفي التلقائي"
-            )
         }
     }
 
@@ -576,70 +485,42 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
             if (state.prefs.anyMonitoringEnabled || state.runtime.isServiceRunning) {
                 RedMonitorService.syncNotificationMode(app, enabled)
             }
-            _messages.tryEmit(
-                if (enabled) "تم تفعيل الإشعار الدائم أثناء المراقبة"
-                else "تم إيقاف الإشعار الدائم مع استمرار المراقبة"
-            )
         }
     }
 
     fun triggerTestAlert() {
         viewModelScope.launch {
             repository.triggerTestIncreaseAlert()
-            _messages.tryEmit("تم إرسال إشعار تجريبي للزيادة المفاجئة")
         }
     }
 
     fun clearHistoryByCounterKey(counterKey: String, counterLabel: String? = null) {
         viewModelScope.launch {
             repository.clearHistoryByCounterKey(counterKey)
-            val label = counterLabel ?: when (counterKey) {
-                MonitorTarget.KEY_FLEX -> "فودافون فليكس"
-                else -> "فودافون ريد"
-            }
-            _messages.tryEmit("تم مسح سجل $label")
         }
     }
 
     fun deleteUnchangedSnapshots(counterKey: String, counterLabel: String? = null) {
         viewModelScope.launch {
-            val deletedCount = repository.deleteUnchangedSnapshotsByCounterKey(counterKey)
-            val label = counterLabel ?: "العداد"
-            _messages.tryEmit(
-                if (deletedCount > 0) "تم حذف $deletedCount قراءة ثابتة من سجل $label"
-                else "لا توجد قراءات ثابتة لحذفها في سجل $label"
-            )
+            repository.deleteUnchangedSnapshotsByCounterKey(counterKey)
         }
     }
 
     fun deleteErrorSnapshots(counterKey: String, counterLabel: String? = null) {
         viewModelScope.launch {
-            val deletedCount = repository.deleteErrorSnapshotsByCounterKey(counterKey)
-            val label = counterLabel ?: "العداد"
-            _messages.tryEmit(
-                if (deletedCount > 0) "تم حذف $deletedCount قراءة خطأ من سجل $label"
-                else "لا توجد قراءات خطأ لحذفها في سجل $label"
-            )
+            repository.deleteErrorSnapshotsByCounterKey(counterKey)
         }
     }
 
     fun deleteSmallIncreases(counterKey: String, counterLabel: String? = null) {
         viewModelScope.launch {
-            val deletedCount = repository.deleteSmallIncreasesByCounterKey(counterKey)
-            val label = counterLabel ?: "العداد"
-            _messages.tryEmit(
-                if (deletedCount > 0) "تم حذف $deletedCount زيادة بسيطة (١–٩) من سجل $label"
-                else "لا توجد زيادات بسيطة (١–٩) لحذفها في سجل $label"
-            )
+            repository.deleteSmallIncreasesByCounterKey(counterKey)
         }
     }
 
     fun deleteSnapshot(snapshotId: Long) {
         viewModelScope.launch {
-            val deleted = repository.deleteSnapshotById(snapshotId)
-            if (deleted) {
-                _messages.tryEmit("تم حذف القراءة نهائياً")
-            }
+            repository.deleteSnapshotById(snapshotId)
         }
     }
 

@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.model.MonitorTarget
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -15,12 +16,27 @@ import org.json.JSONObject
 private val Context.vipVaultDataStore: DataStore<Preferences> by
     preferencesDataStore(name = "vip_vault_store")
 
+fun normalizeVipSourceUrl(url: String?): String =
+    if (url != null && url.contains("/flex/", ignoreCase = true)) {
+        MonitorTarget.FLEX_URL
+    } else {
+        MonitorTarget.RED_URL
+    }
+
+fun vipSourceDisplayTitle(url: String?): String =
+    if (normalizeVipSourceUrl(url) == MonitorTarget.FLEX_URL) {
+        "فودافون فليكس"
+    } else {
+        "فودافون ريد"
+    }
+
 data class VipVaultEntry(
     val number: String,
     val note: String = "",
     val groupCode: String = "",
     val ruleCode: String = "",
     val savedAtMs: Long = System.currentTimeMillis(),
+    val sourceUrl: String = MonitorTarget.RED_URL,
 )
 
 object VipVaultSerializer {
@@ -35,6 +51,7 @@ object VipVaultSerializer {
                     put("groupCode", entry.groupCode)
                     put("ruleCode", entry.ruleCode)
                     put("savedAtMs", entry.savedAtMs)
+                    put("sourceUrl", normalizeVipSourceUrl(entry.sourceUrl))
                 }
             )
         }
@@ -51,7 +68,8 @@ object VipVaultSerializer {
                     val obj = arr.optJSONObject(i) ?: continue
                     val number = obj.optString("number").filter { it.isDigit() }
                     if (number.length != 11 || !number.startsWith("010")) continue
-                    if (!seen.add(number)) continue
+                    val normalizedSource = normalizeVipSourceUrl(obj.optString("sourceUrl"))
+                    if (!seen.add("$normalizedSource|$number")) continue
                     add(
                         VipVaultEntry(
                             number = number,
@@ -59,6 +77,7 @@ object VipVaultSerializer {
                             groupCode = obj.optString("groupCode").trim(),
                             ruleCode = obj.optString("ruleCode").trim(),
                             savedAtMs = obj.optLong("savedAtMs", System.currentTimeMillis()),
+                            sourceUrl = normalizedSource,
                         )
                     )
                 }
@@ -97,15 +116,19 @@ class VipVaultStore(context: Context) {
         number: String,
         groupCode: String = "",
         ruleCode: String = "",
+        sourceUrl: String = MonitorTarget.RED_URL,
     ): Boolean {
         val clean = number.filter { it.isDigit() }
         if (clean.length != 11 || !clean.startsWith("010")) return false
+        val normalizedSource = normalizeVipSourceUrl(sourceUrl)
         var added = false
         dataStore.edit { prefs ->
             val decrypted = com.example.util.SecurePrefsCrypto.decrypt(prefs[Keys.VAULT_ENTRIES_JSON].orEmpty())
             val current = VipVaultSerializer.parse(decrypted)
                 .toMutableList()
-            val idx = current.indexOfFirst { it.number == clean }
+            val idx = current.indexOfFirst {
+                it.number == clean && normalizeVipSourceUrl(it.sourceUrl) == normalizedSource
+            }
             if (idx >= 0) {
                 current.removeAt(idx)
                 added = false
@@ -117,6 +140,7 @@ class VipVaultStore(context: Context) {
                         groupCode = groupCode,
                         ruleCode = ruleCode,
                         savedAtMs = System.currentTimeMillis(),
+                        sourceUrl = normalizedSource,
                     ),
                 )
                 added = true
@@ -127,13 +151,20 @@ class VipVaultStore(context: Context) {
         return added
     }
 
-    suspend fun updateNote(number: String, note: String) {
+    suspend fun updateNote(
+        number: String,
+        note: String,
+        sourceUrl: String = MonitorTarget.RED_URL,
+    ) {
         val clean = number.filter { it.isDigit() }
+        val normalizedSource = normalizeVipSourceUrl(sourceUrl)
         dataStore.edit { prefs ->
             val decrypted = com.example.util.SecurePrefsCrypto.decrypt(prefs[Keys.VAULT_ENTRIES_JSON].orEmpty())
             val current = VipVaultSerializer.parse(decrypted)
                 .toMutableList()
-            val idx = current.indexOfFirst { it.number == clean }
+            val idx = current.indexOfFirst {
+                it.number == clean && normalizeVipSourceUrl(it.sourceUrl) == normalizedSource
+            }
             if (idx >= 0) {
                 current[idx] = current[idx].copy(note = note.trim())
                 prefs[Keys.VAULT_ENTRIES_JSON] =
@@ -142,12 +173,18 @@ class VipVaultStore(context: Context) {
         }
     }
 
-    suspend fun removeNumber(number: String) {
+    suspend fun removeNumber(
+        number: String,
+        sourceUrl: String = MonitorTarget.RED_URL,
+    ) {
         val clean = number.filter { it.isDigit() }
+        val normalizedSource = normalizeVipSourceUrl(sourceUrl)
         dataStore.edit { prefs ->
             val decrypted = com.example.util.SecurePrefsCrypto.decrypt(prefs[Keys.VAULT_ENTRIES_JSON].orEmpty())
             val next = VipVaultSerializer.parse(decrypted)
-                .filterNot { it.number == clean }
+                .filterNot {
+                    it.number == clean && normalizeVipSourceUrl(it.sourceUrl) == normalizedSource
+                }
             prefs[Keys.VAULT_ENTRIES_JSON] =
                 com.example.util.SecurePrefsCrypto.encrypt(VipVaultSerializer.serialize(next))
         }

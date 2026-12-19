@@ -52,8 +52,6 @@ import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
@@ -66,7 +64,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,6 +71,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -83,7 +81,7 @@ import com.example.model.MonitorTarget
 import com.example.vip.AnalyzedNumber
 import com.example.vip.VipNumbersViewModel
 import com.example.vip.VipTab
-import kotlinx.coroutines.launch
+import com.example.vip.normalizeVipSourceUrl
 
 private const val VIP_MOBILE_USER_AGENT =
     "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
@@ -105,8 +103,6 @@ fun VipNumbersOverlay(
 ) {
     val context = LocalContext.current
     val uiState by vipViewModel.uiState.collectAsStateWithLifecycle()
-    val snackbarHostState = remember { SnackbarHostState() }
-    val coroutineScope = rememberCoroutineScope()
 
     var showSourceAuditSheet by remember { mutableStateOf(false) }
     var webViewGeneration by remember { mutableIntStateOf(0) }
@@ -118,14 +114,7 @@ fun VipNumbersOverlay(
     }
     val toggleStar: (AnalyzedNumber) -> Unit = remember(vipViewModel) {
         { item ->
-            vipViewModel.toggleVaultItem(item) { added ->
-                coroutineScope.launch {
-                    snackbarHostState.showSnackbar(
-                        if (added) "تم حفظ ${item.number} في الخزنة"
-                        else "تمت إزالة ${item.number} من الخزنة",
-                    )
-                }
-            }
+            vipViewModel.toggleVaultItem(item)
         }
     }
 
@@ -316,7 +305,6 @@ fun VipNumbersOverlay(
                 .fillMaxSize()
                 .testTag("vip_numbers_overlay_screen"),
             contentWindowInsets = if (isEmbeddedTab) WindowInsets(0.dp) else WindowInsets.safeDrawing,
-            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             topBar = {
                 if (isEmbeddedTab) {
                     VipEmbeddedTopHeader(
@@ -344,34 +332,87 @@ fun VipNumbersOverlay(
                         onSelectTab = vipViewModel::setActiveTab,
                     )
                 } else {
-                    CenterAlignedTopAppBar(
-                        title = {
-                            Text(
-                                text = counterTitle,
-                                fontWeight = FontWeight.Bold,
-                                style = MaterialTheme.typography.titleMedium,
+                    val resolvedTitle = when (uiState.targetUrl) {
+                        MonitorTarget.FLEX_URL -> "فودافون فليكس"
+                        MonitorTarget.RED_URL -> "فودافون ريد"
+                        else -> counterTitle
+                    }
+                    Surface(
+                        color = MaterialTheme.colorScheme.surface,
+                        tonalElevation = 1.dp,
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            CenterAlignedTopAppBar(
+                                title = {
+                                    Text(
+                                        text = resolvedTitle,
+                                        fontWeight = FontWeight.Bold,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                navigationIcon = {
+                                    IconButton(
+                                        onClick = onClose,
+                                        modifier = Modifier.testTag("vip_close_button"),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                            contentDescription = "رجوع",
+                                        )
+                                    }
+                                },
+                                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                                    containerColor = MaterialTheme.colorScheme.surface,
+                                ),
                             )
-                        },
-                        navigationIcon = {
-                            IconButton(
-                                onClick = onClose,
-                                modifier = Modifier.testTag("vip_close_button"),
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                    contentDescription = "رجوع",
+                                FilterChip(
+                                    selected = normalizeVipSourceUrl(uiState.targetUrl) == MonitorTarget.RED_URL,
+                                    onClick = {
+                                        if (normalizeVipSourceUrl(uiState.targetUrl) != MonitorTarget.RED_URL) {
+                                            vipViewModel.prepareLaunch(
+                                                initialUrl = MonitorTarget.RED_URL,
+                                                autoStartOnOpen = false,
+                                                targetCount = redTargetCount,
+                                            )
+                                        }
+                                    },
+                                    label = { Text("فودافون ريد", maxLines = 1) },
+                                    modifier = Modifier.testTag("vip_source_red_chip"),
+                                )
+                                FilterChip(
+                                    selected = normalizeVipSourceUrl(uiState.targetUrl) == MonitorTarget.FLEX_URL,
+                                    onClick = {
+                                        if (normalizeVipSourceUrl(uiState.targetUrl) != MonitorTarget.FLEX_URL) {
+                                            vipViewModel.prepareLaunch(
+                                                initialUrl = MonitorTarget.FLEX_URL,
+                                                autoStartOnOpen = false,
+                                                targetCount = flexTargetCount,
+                                            )
+                                        }
+                                    },
+                                    label = { Text("فودافون فليكس", maxLines = 1) },
+                                    modifier = Modifier.testTag("vip_source_flex_chip"),
                                 )
                             }
-                        },
-                        colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                            containerColor = MaterialTheme.colorScheme.surface,
-                        ),
-                    )
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f),
+                            )
+                        }
+                    }
                 }
             },
             bottomBar = {
                 if (!isEmbeddedTab && !useRail) {
-                    NavigationBar {
+                    NavigationBar(tonalElevation = 2.dp) {
                         VipTab.entries.forEach { tab ->
                             val badgeCount = when (tab) {
                                 VipTab.VAULT -> vaultBadge
@@ -401,7 +442,14 @@ fun VipNumbersOverlay(
                                         )
                                     }
                                 },
-                                label = { Text(tab.arabicTitle, maxLines = 1) },
+                                label = {
+                                    Text(
+                                        text = tab.arabicTitle,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
                                 modifier = Modifier.testTag("vip_tab_${tab.name}"),
                             )
                         }
@@ -467,56 +515,49 @@ fun VipNumbersOverlay(
                         modifier = Modifier.fillMaxSize(),
                         color = MaterialTheme.colorScheme.background,
                     ) {
-                        AnimatedContent(
-                            targetState = uiState.activeTab,
-                            transitionSpec = {
-                                fadeIn(tween(60)) togetherWith fadeOut(tween(45))
-                            },
-                            label = "vip_tab_transition",
-                        ) { current ->
-                            when (current) {
-                                VipTab.EXTRACT -> ExtractTabScreen(
-                                    uiState = uiState,
-                                    viewModel = vipViewModel,
-                                    onOpenRegistry = { vipViewModel.setActiveTab(VipTab.REGISTRY) },
-                                )
+                        key(normalizeVipSourceUrl(uiState.targetUrl)) {
+                            AnimatedContent(
+                                targetState = uiState.activeTab,
+                                transitionSpec = {
+                                    fadeIn(tween(60)) togetherWith fadeOut(tween(45))
+                                },
+                                label = "vip_tab_transition",
+                            ) { current ->
+                                when (current) {
+                                    VipTab.EXTRACT -> ExtractTabScreen(
+                                        uiState = uiState,
+                                        viewModel = vipViewModel,
+                                        onOpenRegistry = { vipViewModel.setActiveTab(VipTab.REGISTRY) },
+                                    )
 
-                                VipTab.REGISTRY -> RegistryTabScreen(
-                                    analysisResult = uiState.analysisResult,
-                                    metricsByNumber = uiState.metricsByNumber,
-                                    newlyArrivedNumbers = uiState.newlyArrivedNumbers,
-                                    baselineRunTimestampMs = uiState.baselineRunTimestampMs,
-                                    baselineRunTitle = uiState.baselineRunTitle,
-                                    starredNumbers = starredNumbers,
-                                    onToggleStar = toggleStar,
-                                    onCopied = { msg ->
-                                        coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
-                                    },
-                                )
+                                    VipTab.REGISTRY -> RegistryTabScreen(
+                                        analysisResult = uiState.analysisResult,
+                                        metricsByNumber = uiState.metricsByNumber,
+                                        newlyArrivedNumbers = uiState.newlyArrivedNumbers,
+                                        baselineRunTimestampMs = uiState.baselineRunTimestampMs,
+                                        baselineRunTitle = uiState.baselineRunTitle,
+                                        starredNumbers = starredNumbers,
+                                        onToggleStar = toggleStar,
+                                        onCopied = {},
+                                    )
 
-                                VipTab.VAULT -> VaultTabScreen(
-                                    vaultEntries = uiState.vaultEntries,
-                                    analysisResult = uiState.analysisResult,
-                                    metricsByNumber = uiState.metricsByNumber,
-                                    onUpdateNote = vipViewModel::updateVaultNote,
-                                    onRemoveEntry = { number ->
-                                        vipViewModel.removeFromVault(number)
-                                        coroutineScope.launch {
-                                            snackbarHostState.showSnackbar("تم حذف $number من الخزنة")
-                                        }
-                                    },
-                                    onCopied = { msg ->
-                                        coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
-                                    },
-                                )
+                                    VipTab.VAULT -> VaultTabScreen(
+                                        vaultEntries = uiState.vaultEntries,
+                                        analysisResult = uiState.analysisResult,
+                                        metricsByNumber = uiState.metricsByNumber,
+                                        onUpdateNote = vipViewModel::updateVaultNote,
+                                        onRemoveEntry = { number ->
+                                            vipViewModel.removeFromVault(number)
+                                        },
+                                        onCopied = {},
+                                    )
 
-                                VipTab.STATS -> StatsTabScreen(
-                                    analysisResult = uiState.analysisResult,
-                                    onOpenSourceAudit = { showSourceAuditSheet = true },
-                                    onCopiedReport = { msg ->
-                                        coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
-                                    },
-                                )
+                                    VipTab.STATS -> StatsTabScreen(
+                                        analysisResult = uiState.analysisResult,
+                                        onOpenSourceAudit = { showSourceAuditSheet = true },
+                                        onCopiedReport = {},
+                                    )
+                                }
                             }
                         }
                     }

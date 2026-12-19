@@ -15,6 +15,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,6 +45,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,7 +58,11 @@ import com.example.R
 import com.example.data.parser.CounterTextParser
 import com.example.data.web.VodafoneCounterScript
 import com.example.data.web.WebResourceBlocker
+import com.example.data.web.WebViewThemeScript
+import com.example.data.web.WebViewThemeSpec
 import com.example.model.MonitorPreset
+import com.example.ui.theme.LocalIsDarkTheme
+import com.example.ui.theme.LocalOledProMode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -74,6 +80,33 @@ fun LiveWebViewScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val isDarkTheme = LocalIsDarkTheme.current
+    val isOledMode = LocalOledProMode.current
+    val colorScheme = MaterialTheme.colorScheme
+    val themeSpec = remember(
+        isDarkTheme,
+        isOledMode,
+        colorScheme.background,
+        colorScheme.surface,
+        colorScheme.surfaceVariant,
+        colorScheme.outline,
+        colorScheme.onBackground,
+        colorScheme.onSurfaceVariant,
+        colorScheme.primary,
+    ) {
+        WebViewThemeSpec.from(
+            isDark = isDarkTheme,
+            isOled = isOledMode,
+            background = colorScheme.background,
+            surface = colorScheme.surface,
+            surfaceVariant = colorScheme.surfaceVariant,
+            outline = colorScheme.outline,
+            onBackground = colorScheme.onBackground,
+            onSurfaceVariant = colorScheme.onSurfaceVariant,
+            primary = colorScheme.primary,
+        )
+    }
+    val currentThemeSpec by rememberUpdatedState(themeSpec)
 
     var isLoading by remember { mutableStateOf(true) }
     var loadProgress by remember { mutableIntStateOf(0) }
@@ -139,8 +172,25 @@ fun LiveWebViewScreen(
                 allowContentAccess = false
                 javaScriptCanOpenWindowsAutomatically = false
                 setSupportMultipleWindows(false)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    isAlgorithmicDarkeningAllowed = false
+                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    @Suppress("DEPRECATION")
+                    forceDark = WebSettings.FORCE_DARK_OFF
+                }
                 @Suppress("DEPRECATION")
                 setGeolocationEnabled(false)
+            }
+            setBackgroundColor(currentThemeSpec.backgroundArgb)
+        }
+    }
+
+    LaunchedEffect(containerLayout, webView, webViewAlive, themeSpec) {
+        containerLayout.setBackgroundColor(themeSpec.backgroundArgb)
+        if (webViewAlive) {
+            webView.setBackgroundColor(themeSpec.backgroundArgb)
+            runCatching {
+                webView.evaluateJavascript(WebViewThemeScript.buildApplyThemeJs(themeSpec), null)
             }
         }
     }
@@ -250,12 +300,26 @@ fun LiveWebViewScreen(
                 if (!webViewAlive) return
                 mainFrameError = null
                 currentPageTrusted = isTrustedTargetPageUrl(url)
+                view?.setBackgroundColor(currentThemeSpec.backgroundArgb)
+                runCatching {
+                    view?.evaluateJavascript(WebViewThemeScript.buildApplyThemeJs(currentThemeSpec), null)
+                }
+            }
+
+            override fun onPageCommitVisible(view: WebView?, url: String?) {
+                if (!webViewAlive) return
+                runCatching {
+                    view?.evaluateJavascript(WebViewThemeScript.buildApplyThemeJs(currentThemeSpec), null)
+                }
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 if (!webViewAlive) return
                 isLoading = false
                 loadProgress = 100
+                runCatching {
+                    view?.evaluateJavascript(WebViewThemeScript.buildApplyThemeJs(currentThemeSpec), null)
+                }
                 val trusted = isTrustedTargetPageUrl(url)
                 currentPageTrusted = trusted
                 if (!trusted) {
@@ -328,10 +392,16 @@ fun LiveWebViewScreen(
         }
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(colorScheme.background),
+    ) {
         AndroidView(
             factory = { containerLayout },
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .background(colorScheme.background),
         )
 
         if (isLoading) {

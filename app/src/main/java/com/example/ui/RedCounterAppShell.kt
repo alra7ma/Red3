@@ -33,8 +33,6 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
@@ -80,8 +78,6 @@ import com.example.ui.screens.SettingsScreen
 import com.example.ui.theme.SignalAmber
 import com.example.ui.theme.SignalEmerald
 import com.example.ui.vip.VipNumbersOverlay
-import com.example.util.CountFormatter
-import com.example.util.LocalBackupHelper
 import com.example.util.SystemSettingsHelper
 import com.example.vip.VipNumbersViewModel
 import kotlinx.coroutines.Dispatchers
@@ -108,8 +104,8 @@ fun RedCounterMonitorRoot(
     val coroutineScope = rememberCoroutineScope()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val vipViewModel: VipNumbersViewModel = viewModel()
-    val snackbarHostState = remember { SnackbarHostState() }
     var currentTab by rememberSaveable { mutableStateOf(AppTab.DASHBOARD) }
+    var tabBeforeVip by rememberSaveable { mutableStateOf(AppTab.DASHBOARD) }
     var pendingOverlayEnableAfterGrant by remember { mutableStateOf(false) }
     var vipTabLaunch by remember {
         mutableStateOf(
@@ -133,6 +129,9 @@ fun RedCounterMonitorRoot(
         LaunchedEffect(incomingVip) {
             incomingVip?.let { req ->
                 vipTabLaunch = req
+                if (currentTab != AppTab.VIP) {
+                    tabBeforeVip = currentTab
+                }
                 currentTab = AppTab.VIP
                 onClearPendingVipLaunch()
             }
@@ -225,25 +224,14 @@ fun RedCounterMonitorRoot(
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         coroutineScope.launch {
-            val result = runCatching {
+            runCatching {
                 val json = viewModel.exportLocalBackupJson()
                 withContext(Dispatchers.IO) {
                     context.contentResolver.openOutputStream(uri)?.use { stream ->
                         stream.write(json.toByteArray(Charsets.UTF_8))
                     } ?: error("تعذر فتح ملف التصدير")
                 }
-                LocalBackupHelper.parse(json)?.summarize()
             }
-            val summary = result.getOrNull()
-            snackbarHostState.showSnackbar(
-                if (result.isSuccess && summary != null) {
-                    "تم تصدير كل بيانات التطبيق (${CountFormatter.formatCount(summary.snapshotsCount)} قراءة • ${CountFormatter.formatCount(summary.vipVaultCount)} مميز • ${CountFormatter.formatCount(summary.vipArchivedRunsCount)} جولة)"
-                } else if (result.isSuccess) {
-                    "تم تصدير كل بيانات التطبيق بنجاح"
-                } else {
-                    "تعذر تصدير النسخة الاحتياطية"
-                }
-            )
         }
     }
 
@@ -256,8 +244,6 @@ fun RedCounterMonitorRoot(
                 }
                 if (jsonText != null) {
                     viewModel.prepareBackupImport(jsonText)
-                } else {
-                    snackbarHostState.showSnackbar("تعذر قراءة الملف المختار")
                 }
             } else {
                 val loaded = withContext(Dispatchers.IO) {
@@ -265,8 +251,6 @@ fun RedCounterMonitorRoot(
                 }
                 if (loaded.isNotEmpty()) {
                     viewModel.prepareMultipleBackupImports(loaded)
-                } else {
-                    snackbarHostState.showSnackbar("تعذر قراءة الملفات المختارة")
                 }
             }
         }
@@ -297,12 +281,6 @@ fun RedCounterMonitorRoot(
         viewModel.ensureServiceRunningIfEnabled()
     }
 
-    LaunchedEffect(viewModel) {
-        viewModel.messages.collect { message ->
-            snackbarHostState.showSnackbar(message)
-        }
-    }
-
     if (!state.prefs.hasCompletedOnboarding &&
         state.pendingBackupPreview == null &&
         state.pendingBatchBackupPreview == null
@@ -316,9 +294,17 @@ fun RedCounterMonitorRoot(
     }
 
     val isLiveFullscreenActive = currentTab == AppTab.LIVE_PAGE
+    val isVipStandaloneActive = currentTab == AppTab.VIP
+    val hideMainChrome = isLiveFullscreenActive || isVipStandaloneActive
+    val selectTab: (AppTab) -> Unit = { tab ->
+        if (tab == AppTab.VIP && currentTab != AppTab.VIP) {
+            tabBeforeVip = currentTab
+        }
+        currentTab = tab
+    }
     val fullscreenChartController = remember { com.example.ui.components.FullscreenChartHostController() }
 
-    BackHandler(enabled = currentTab != AppTab.DASHBOARD) {
+    BackHandler(enabled = currentTab != AppTab.DASHBOARD && !isVipStandaloneActive) {
         currentTab = AppTab.DASHBOARD
     }
 
@@ -330,10 +316,9 @@ fun RedCounterMonitorRoot(
 
         Scaffold(
             modifier = Modifier.fillMaxSize(),
-            contentWindowInsets = WindowInsets.safeDrawing,
-            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+            contentWindowInsets = if (isVipStandaloneActive) WindowInsets(0.dp) else WindowInsets.safeDrawing,
             topBar = {
-                if (!isLiveFullscreenActive) {
+                if (!hideMainChrome) {
                     val topBarTitle = when (state.prefs.monitorPreset) {
                         MonitorPreset.VODAFONE_RED -> "عداد أرقام ريد"
                         MonitorPreset.VODAFONE_FLEX -> "عداد أرقام فليكس"
@@ -378,13 +363,13 @@ fun RedCounterMonitorRoot(
                 }
             },
             bottomBar = {
-                if (!useRail && !isLiveFullscreenActive) {
+                if (!useRail && !hideMainChrome) {
                     NavigationBar(tonalElevation = 2.dp) {
                         AppTab.entries.forEach { tab ->
                             val selected = currentTab == tab
                             NavigationBarItem(
                                 selected = selected,
-                                onClick = { currentTab = tab },
+                                onClick = { selectTab(tab) },
                                 icon = {
                                     Icon(
                                         imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
@@ -411,13 +396,13 @@ fun RedCounterMonitorRoot(
                     .fillMaxSize()
                     .padding(innerPadding),
             ) {
-                if (useRail && !isLiveFullscreenActive) {
+                if (useRail && !hideMainChrome) {
                     NavigationRail(modifier = Modifier.fillMaxHeight()) {
                         AppTab.entries.forEach { tab ->
                             val selected = currentTab == tab
                             NavigationRailItem(
                                 selected = selected,
-                                onClick = { currentTab = tab },
+                                onClick = { selectTab(tab) },
                                 icon = {
                                     Icon(
                                         imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
@@ -444,7 +429,7 @@ fun RedCounterMonitorRoot(
                         .fillMaxSize(),
                     contentAlignment = Alignment.TopCenter,
                 ) {
-                    val contentWidthModifier = if (currentTab == AppTab.LIVE_PAGE) {
+                    val contentWidthModifier = if (hideMainChrome) {
                         Modifier.fillMaxSize()
                     } else {
                         Modifier
@@ -531,7 +516,8 @@ fun RedCounterMonitorRoot(
                                     expectedTargetCount = preferredTarget,
                                     redTargetCount = redTargetCount,
                                     flexTargetCount = flexTargetCount,
-                                    isEmbeddedTab = true,
+                                    isEmbeddedTab = false,
+                                    onClose = { currentTab = tabBeforeVip },
                                     vipViewModel = vipViewModel,
                                 )
                             }
