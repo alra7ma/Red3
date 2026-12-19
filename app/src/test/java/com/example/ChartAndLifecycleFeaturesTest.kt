@@ -534,7 +534,7 @@ class ChartAndLifecycleFeaturesTest {
     }
 
     @Test
-    fun `FloatingOverlayConfig persists in SettingsDataStore and round trips in LocalBackupHelper`() = runTest {
+    fun `FloatingOverlayConfig always resolves to fixed Red minimal config in DataStore and backup`() = runTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val settings = SettingsDataStore(context)
 
@@ -544,7 +544,7 @@ class ChartAndLifecycleFeaturesTest {
             showCounterName = true,
             showCountValue = true,
             showDeltaChip = false,
-            showVipButton = false,
+            showVipButton = true,
             showRefreshButton = true,
             showMonitorToggleButton = true,
             showCloseButton = false,
@@ -553,19 +553,28 @@ class ChartAndLifecycleFeaturesTest {
         )
         settings.setFloatingOverlayConfig(customConfig)
 
+        val expectedFixed = FloatingOverlayConfig.FIXED
         val loaded = settings.toMonitorPreferences(settings.rawDataFlow.first())
-        assertEquals(customConfig, loaded.floatingOverlayConfig)
+        assertEquals(expectedFixed, loaded.floatingOverlayConfig)
+        assertEquals(MonitorTarget.KEY_RED, loaded.floatingOverlayConfig.pinnedCounterKey)
+        assertTrue(loaded.floatingOverlayConfig.showStatusDot)
+        assertFalse(loaded.floatingOverlayConfig.showCounterName)
+        assertTrue(loaded.floatingOverlayConfig.showCountValue)
+        assertFalse(loaded.floatingOverlayConfig.showDeltaChip)
+        assertFalse(loaded.floatingOverlayConfig.showVipButton)
+        assertFalse(loaded.floatingOverlayConfig.showRefreshButton)
+        assertFalse(loaded.floatingOverlayConfig.showMonitorToggleButton)
+        assertTrue(loaded.floatingOverlayConfig.showCloseButton)
+        assertEquals(FloatingTapAction.CHECK_NOW, loaded.floatingOverlayConfig.primaryTapAction)
+        assertEquals(FloatingTapAction.OPEN_APP, loaded.floatingOverlayConfig.longPressAction)
 
-        val json = LocalBackupHelper.serialize(
-            prefs = loaded,
-        )
+        val json = LocalBackupHelper.serialize(prefs = loaded)
         val parsed = LocalBackupHelper.parse(json)
-        assertEquals(customConfig, parsed?.floatingOverlayConfig)
+        assertEquals(expectedFixed, parsed?.floatingOverlayConfig)
     }
 
     @Test
-    fun `FloatingOverlayCustomizerCard lets user choose counter elements buttons and tap action`() {
-        var currentConfig by mutableStateOf(FloatingOverlayConfig())
+    fun `FloatingOverlayCustomizerCard shows fixed Red preview and removes customization controls`() {
         val sampleCounters = listOf(
             CounterProfile(
                 key = MonitorTarget.KEY_RED,
@@ -574,6 +583,7 @@ class ChartAndLifecycleFeaturesTest {
                 shortTitle = "ريد",
                 url = MonitorTarget.RED_URL,
                 cssSelector = "",
+                stats = CounterStats(lastKnownCount = 1337L),
             ),
             CounterProfile(
                 key = MonitorTarget.KEY_FLEX,
@@ -582,6 +592,7 @@ class ChartAndLifecycleFeaturesTest {
                 shortTitle = "فليكس",
                 url = MonitorTarget.FLEX_URL,
                 cssSelector = "",
+                stats = CounterStats(lastKnownCount = 999L),
             ),
         )
 
@@ -589,64 +600,34 @@ class ChartAndLifecycleFeaturesTest {
             RedCounterTheme {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     FloatingOverlayCustomizerCard(
-                        config = currentConfig,
+                        config = FloatingOverlayConfig.FIXED,
                         counters = sampleCounters,
-                        activeCounterKey = MonitorTarget.KEY_RED,
-                        activeCounterName = "ريد",
-                        onConfigChange = { currentConfig = it },
+                        activeCounterKey = MonitorTarget.KEY_FLEX,
+                        activeCounterName = "فليكس",
+                        onConfigChange = {},
                     )
                 }
             }
         }
         composeRule.waitForIdle()
 
-        assertEquals("", currentConfig.pinnedCounterKey)
-        assertTrue(currentConfig.showStatusDot)
-        assertFalse(currentConfig.showCounterName)
-        assertTrue(currentConfig.showCountValue)
-        assertFalse(currentConfig.showDeltaChip)
-        assertFalse(currentConfig.showVipButton)
-        assertFalse(currentConfig.showRefreshButton)
-        assertFalse(currentConfig.showMonitorToggleButton)
-        assertTrue(currentConfig.showCloseButton)
-        assertEquals(FloatingTapAction.CHECK_NOW, currentConfig.primaryTapAction)
-        assertEquals(FloatingTapAction.OPEN_APP, currentConfig.longPressAction)
-
-        composeRule.onNodeWithTag("floating_counter_option_${MonitorTarget.KEY_FLEX}")
-            .performScrollTo()
-            .performClick()
-        composeRule.waitForIdle()
-        assertEquals(MonitorTarget.KEY_FLEX, currentConfig.pinnedCounterKey)
-
-        composeRule.onNodeWithTag("floating_toggle_counter_name")
-            .performScrollTo()
-            .performClick()
-        composeRule.waitForIdle()
-        assertTrue(currentConfig.showCounterName)
-
-        composeRule.onNodeWithTag("floating_toggle_monitor_button")
-            .performScrollTo()
-            .performClick()
-        composeRule.waitForIdle()
-        assertTrue(currentConfig.showMonitorToggleButton)
-
-        composeRule.onNodeWithTag("floating_tap_action_open_vip")
-            .performScrollTo()
-            .performClick()
-        composeRule.waitForIdle()
-        assertEquals(FloatingTapAction.OPEN_VIP, currentConfig.primaryTapAction)
-
-        composeRule.onNodeWithTag("floating_long_press_action_toggle_monitoring")
-            .performScrollTo()
-            .performClick()
-        composeRule.waitForIdle()
-        assertEquals(FloatingTapAction.TOGGLE_MONITORING, currentConfig.longPressAction)
-
-        composeRule.onNodeWithTag("floating_config_reset_button")
-            .performScrollTo()
-            .performClick()
-        composeRule.waitForIdle()
-        assertEquals(FloatingOverlayConfig(), currentConfig)
+        composeRule.onNodeWithTag("floating_overlay_live_preview").assertExists()
+        composeRule.onNodeWithTag("floating_config_reset_button").assertDoesNotExist()
+        composeRule.onNodeWithTag("floating_counter_follow_active").assertDoesNotExist()
+        composeRule.onNodeWithTag("floating_counter_option_${MonitorTarget.KEY_FLEX}").assertDoesNotExist()
+        composeRule.onNodeWithTag("floating_toggle_counter_name").assertDoesNotExist()
+        composeRule.onNodeWithTag("floating_toggle_delta_chip").assertDoesNotExist()
+        composeRule.onNodeWithTag("floating_toggle_vip_button").assertDoesNotExist()
+        composeRule.onNodeWithTag("floating_toggle_refresh_button").assertDoesNotExist()
+        composeRule.onNodeWithTag("floating_toggle_monitor_button").assertDoesNotExist()
+        composeRule.onNodeWithTag("floating_toggle_close_button").assertDoesNotExist()
+        composeRule.onNodeWithTag("floating_tap_action_open_vip").assertDoesNotExist()
+        composeRule.onNodeWithTag("floating_long_press_action_toggle_monitoring").assertDoesNotExist()
+        composeRule.onNodeWithText("فودافون ريد").assertExists()
+        composeRule.onNodeWithText("نقطة الحالة ورقم العداد").assertExists()
+        composeRule.onNodeWithText("فحص فوري").assertExists()
+        composeRule.onNodeWithText("فتح التطبيق").assertExists()
+        composeRule.onNodeWithText("زر الإغلاق فقط").assertExists()
     }
 
     @Test
@@ -739,6 +720,7 @@ class ChartAndLifecycleFeaturesTest {
 
     @Test
     fun `SettingsScreen places floating overlay controls in dedicated floating section separate from system`() {
+        var overlayPermissionRequests = 0
         composeRule.setContent {
             RedCounterTheme {
                 SettingsScreen(
@@ -764,7 +746,7 @@ class ChartAndLifecycleFeaturesTest {
                     onRequestUnrestrictedData = {},
                     onFloatingOverlayChange = {},
                     onFloatingOverlayConfigChange = {},
-                    onRequestOverlayPermission = {},
+                    onRequestOverlayPermission = { overlayPermissionRequests++ },
                     onTestAlert = {},
                     onSelectCounter = {},
                     onUpdateCounterConfig = { _, _ -> },
@@ -831,8 +813,11 @@ class ChartAndLifecycleFeaturesTest {
         composeRule.onNodeWithTag("settings_section_floating_header").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("switch_floating_overlay").assertExists()
-        composeRule.onNodeWithTag("grant_overlay_permission_button").assertExists()
+        composeRule.onNodeWithTag("grant_overlay_permission_button").assertDoesNotExist()
         composeRule.onNodeWithTag("floating_overlay_customizer_card").assertExists()
+        composeRule.onNodeWithTag("switch_floating_overlay").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, overlayPermissionRequests)
     }
 
     @Test

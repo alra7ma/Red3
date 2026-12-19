@@ -3,7 +3,6 @@ package com.example.data.local
 import com.example.model.ChangeDirection
 import com.example.model.CounterConfig
 import com.example.model.FloatingOverlayConfig
-import com.example.model.FloatingTapAction
 import com.example.model.MonitorTarget
 import com.example.model.QuietAlertEvent
 import com.example.util.IntervalDurationHelper
@@ -12,49 +11,27 @@ import org.json.JSONObject
 
 internal object SettingsJsonCodec {
 
-    fun decodeFloatingOverlayConfig(raw: String): FloatingOverlayConfig {
-        if (raw.isBlank()) return FloatingOverlayConfig()
-        return runCatching {
-            val obj = JSONObject(raw)
-            val defaults = FloatingOverlayConfig()
-            FloatingOverlayConfig(
-                pinnedCounterKey = obj.optString("pinnedCounterKey", defaults.pinnedCounterKey),
-                showStatusDot = obj.optBoolean("showStatusDot", defaults.showStatusDot),
-                showCounterName = obj.optBoolean("showCounterName", defaults.showCounterName),
-                showCountValue = obj.optBoolean("showCountValue", defaults.showCountValue),
-                showDeltaChip = obj.optBoolean("showDeltaChip", defaults.showDeltaChip),
-                showVipButton = obj.optBoolean("showVipButton", defaults.showVipButton),
-                showRefreshButton = obj.optBoolean("showRefreshButton", defaults.showRefreshButton),
-                showMonitorToggleButton = obj.optBoolean("showMonitorToggleButton", defaults.showMonitorToggleButton),
-                showCloseButton = obj.optBoolean("showCloseButton", defaults.showCloseButton),
-                primaryTapAction = runCatching {
-                    FloatingTapAction.valueOf(
-                        obj.optString("primaryTapAction", defaults.primaryTapAction.name)
-                    )
-                }.getOrDefault(defaults.primaryTapAction),
-                longPressAction = runCatching {
-                    FloatingTapAction.valueOf(
-                        obj.optString("longPressAction", defaults.longPressAction.name)
-                    )
-                }.getOrDefault(defaults.longPressAction),
-            )
-        }.getOrDefault(FloatingOverlayConfig())
-    }
+    @Suppress("UNUSED_PARAMETER")
+    fun decodeFloatingOverlayConfig(raw: String): FloatingOverlayConfig =
+        FloatingOverlayConfig.FIXED
 
-    fun encodeFloatingOverlayConfig(config: FloatingOverlayConfig): String =
-        JSONObject().apply {
-            put("pinnedCounterKey", config.pinnedCounterKey)
-            put("showStatusDot", config.showStatusDot)
-            put("showCounterName", config.showCounterName)
-            put("showCountValue", config.showCountValue)
-            put("showDeltaChip", config.showDeltaChip)
-            put("showVipButton", config.showVipButton)
-            put("showRefreshButton", config.showRefreshButton)
-            put("showMonitorToggleButton", config.showMonitorToggleButton)
-            put("showCloseButton", config.showCloseButton)
-            put("primaryTapAction", config.primaryTapAction.name)
-            put("longPressAction", config.longPressAction.name)
+    @Suppress("UNUSED_PARAMETER")
+    fun encodeFloatingOverlayConfig(config: FloatingOverlayConfig): String {
+        val fixed = FloatingOverlayConfig.FIXED
+        return JSONObject().apply {
+            put("pinnedCounterKey", fixed.pinnedCounterKey)
+            put("showStatusDot", fixed.showStatusDot)
+            put("showCounterName", fixed.showCounterName)
+            put("showCountValue", fixed.showCountValue)
+            put("showDeltaChip", fixed.showDeltaChip)
+            put("showVipButton", fixed.showVipButton)
+            put("showRefreshButton", fixed.showRefreshButton)
+            put("showMonitorToggleButton", fixed.showMonitorToggleButton)
+            put("showCloseButton", fixed.showCloseButton)
+            put("primaryTapAction", fixed.primaryTapAction.name)
+            put("longPressAction", fixed.longPressAction.name)
         }.toString()
+    }
 
     fun decodeCounterConfigs(raw: String): Map<String, CounterConfig> {
         if (raw.isBlank()) return emptyMap()

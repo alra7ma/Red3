@@ -58,7 +58,7 @@ class SniperAndBackupTest {
     fun `local backup parse rejects blank input and constants remain consistent`() {
         assertNull(LocalBackupHelper.parse(""))
         assertNull(LocalBackupHelper.parse("   "))
-        assertEquals(listOf(60, 180, 300, 900, 3600), MonitorTarget.AVAILABLE_INTERVALS_SECONDS)
+        assertEquals(listOf(60, 180, 300, 900, 3600, 21_600), MonitorTarget.AVAILABLE_INTERVALS_SECONDS)
     }
 
     @Test

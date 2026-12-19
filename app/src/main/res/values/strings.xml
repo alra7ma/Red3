@@ -90,7 +90,7 @@
     <string name="settings_section_alerts_title">التنبيهات والنوم</string>
     <string name="settings_section_alerts_sub">الإشعارات، النغمة، وكتم النوم</string>
     <string name="settings_section_floating_title">الزر العائم</string>
-    <string name="settings_section_floating_sub">التفعيل، المحتوى، وإجراء الضغط</string>
+    <string name="settings_section_floating_sub">عرض عداد ريد فوق التطبيقات</string>
     <string name="settings_section_system_title">المظهر والواجهة</string>
     <string name="settings_section_system_sub">الثيم، الألوان، وجولة التعريف</string>
     <string name="settings_section_battery_backup_title">البطارية والنسخ الاحتياطي</string>

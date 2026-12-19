@@ -10,7 +10,7 @@ object MonitorTarget {
     const val FLEX_URL =
         "https://eshop.vodafone.com.eg/ar/lines/flex/numbers?channelId=REDPlanAR&c_id=DACS0335&c_medium=PPC&c_name=REDPlanAR&c_source=Search&c_term=REDPlanAR&c_type=Anonymous"
 
-    val AVAILABLE_INTERVALS_SECONDS = listOf(60, 180, 300, 900, 3600)
+    val AVAILABLE_INTERVALS_SECONDS = listOf(60, 180, 300, 900, 3600, 21_600)
     const val INCREASE_ALERT_MIN_DELTA = 10
 
     const val KEY_RED = "VODAFONE_RED"
@@ -138,7 +138,7 @@ enum class FloatingTapAction(val arabicTitle: String) {
 }
 
 data class FloatingOverlayConfig(
-    val pinnedCounterKey: String = "",
+    val pinnedCounterKey: String = MonitorTarget.KEY_RED,
     val showStatusDot: Boolean = true,
     val showCounterName: Boolean = false,
     val showCountValue: Boolean = true,
@@ -149,7 +149,11 @@ data class FloatingOverlayConfig(
     val showCloseButton: Boolean = true,
     val primaryTapAction: FloatingTapAction = FloatingTapAction.CHECK_NOW,
     val longPressAction: FloatingTapAction = FloatingTapAction.OPEN_APP,
-)
+) {
+    companion object {
+        val FIXED = FloatingOverlayConfig()
+    }
+}
 
 data class MonitorPreferences(
     val monitorPreset: MonitorPreset = MonitorPreset.VODAFONE_RED,

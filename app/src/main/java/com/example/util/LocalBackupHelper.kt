@@ -6,7 +6,6 @@ import com.example.model.ChangeDirection
 import com.example.model.CounterConfig
 import com.example.model.CounterStats
 import com.example.model.FloatingOverlayConfig
-import com.example.model.FloatingTapAction
 import com.example.model.MonitorPreferences
 import com.example.model.MonitorPreset
 import com.example.model.MonitorTarget
@@ -168,8 +167,8 @@ object LocalBackupHelper {
             put("autoVipSnapshotOnDropEnabled", prefs.autoVipSnapshotOnDropEnabled)
             put("floatingOverlayEnabled", prefs.floatingOverlayEnabled)
             put("floatingOverlayConfig", JSONObject().apply {
-                val fc = prefs.floatingOverlayConfig
-                put("pinnedCounterKey", fc.pinnedCounterKey.takeIf(::isSupportedCounterKey).orEmpty())
+                val fc = FloatingOverlayConfig.FIXED
+                put("pinnedCounterKey", fc.pinnedCounterKey)
                 put("showStatusDot", fc.showStatusDot)
                 put("showCounterName", fc.showCounterName)
                 put("showCountValue", fc.showCountValue)
@@ -482,27 +481,7 @@ object LocalBackupHelper {
                 MonitorPreset.VODAFONE_RED
             }
 
-            val floatingCfg = root.optJSONObject("floatingOverlayConfig")?.let { f ->
-                val defaults = FloatingOverlayConfig()
-                val rawPinned = f.optString("pinnedCounterKey", defaults.pinnedCounterKey)
-                FloatingOverlayConfig(
-                    pinnedCounterKey = rawPinned.takeIf(::isSupportedCounterKey).orEmpty(),
-                    showStatusDot = f.optBoolean("showStatusDot", defaults.showStatusDot),
-                    showCounterName = f.optBoolean("showCounterName", defaults.showCounterName),
-                    showCountValue = f.optBoolean("showCountValue", defaults.showCountValue),
-                    showDeltaChip = f.optBoolean("showDeltaChip", defaults.showDeltaChip),
-                    showVipButton = f.optBoolean("showVipButton", defaults.showVipButton),
-                    showRefreshButton = f.optBoolean("showRefreshButton", defaults.showRefreshButton),
-                    showMonitorToggleButton = f.optBoolean("showMonitorToggleButton", defaults.showMonitorToggleButton),
-                    showCloseButton = f.optBoolean("showCloseButton", defaults.showCloseButton),
-                    primaryTapAction = runCatching {
-                        FloatingTapAction.valueOf(f.optString("primaryTapAction", defaults.primaryTapAction.name))
-                    }.getOrDefault(defaults.primaryTapAction),
-                    longPressAction = runCatching {
-                        FloatingTapAction.valueOf(f.optString("longPressAction", defaults.longPressAction.name))
-                    }.getOrDefault(defaults.longPressAction),
-                )
-            } ?: FloatingOverlayConfig()
+            val floatingCfg = FloatingOverlayConfig.FIXED
 
             val monitoredArr = root.optJSONArray("monitoredCounterKeys")
             val monitoredCounterKeys = if (monitoredArr != null) {

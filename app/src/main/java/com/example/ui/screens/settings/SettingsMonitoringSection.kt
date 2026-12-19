@@ -43,7 +43,6 @@ import com.example.model.CounterConfig
 import com.example.model.CounterProfile
 import com.example.model.MonitorPreferences
 import com.example.model.MonitorTarget
-import com.example.ui.theme.SignalEmerald
 
 @Composable
 fun SettingsMonitoringContent(
@@ -63,7 +62,6 @@ fun SettingsMonitoringContent(
         CounterSelectorRow(
             profile = profile,
             title = "فودافون ريد",
-            ruleSummary = buildRuleSummary(profile, prefs.intervalSeconds, formatInterval),
             accent = redAccent,
             isPrimary = true,
             onClick = if (prefs.activeCounterKey != MonitorTarget.KEY_RED) {
@@ -97,7 +95,6 @@ fun SettingsMonitoringContent(
         CounterSelectorRow(
             profile = profile,
             title = "فودافون فليكس",
-            ruleSummary = buildRuleSummary(profile, prefs.intervalSeconds, formatInterval),
             accent = flexAccent,
             isPrimary = false,
             onClick = null,
@@ -122,16 +119,6 @@ fun SettingsMonitoringContent(
             },
         )
     }
-}
-
-private fun buildRuleSummary(
-    profile: CounterProfile,
-    globalIntervalSeconds: Int,
-    formatInterval: (Int) -> String,
-): String {
-    val intervalStr = profile.config.intervalSecondsOverride?.let { formatInterval(it) }
-        ?: formatInterval(globalIntervalSeconds)
-    return "كل $intervalStr"
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -162,7 +149,8 @@ private fun CounterIntervalSelectorRow(
         )
         Spacer(modifier = Modifier.height(4.dp))
         FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             MonitorTarget.AVAILABLE_INTERVALS_SECONDS.forEach { sec ->
@@ -198,7 +186,6 @@ private fun CounterIntervalSelectorRow(
 private fun CounterSelectorRow(
     profile: CounterProfile,
     title: String,
-    ruleSummary: String,
     accent: Color,
     isPrimary: Boolean,
     onClick: (() -> Unit)?,
@@ -257,13 +244,6 @@ private fun CounterSelectorRow(
                         text = title,
                         style = MaterialTheme.typography.bodyLarge,
                         fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = "$ruleSummary • ${if (profile.isMonitoringEnabled) "مراقبة نشطة" else "مراقبة متوقفة"}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (profile.isMonitoringEnabled) SignalEmerald else accent,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

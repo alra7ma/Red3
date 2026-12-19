@@ -7,10 +7,12 @@ import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.PowerManager
 import android.provider.OpenableColumns
 import android.provider.Settings
 import androidx.core.content.ContextCompat
+import java.util.Locale
 
 object SystemSettingsHelper {
 
@@ -58,6 +60,60 @@ object SystemSettingsHelper {
         }
         runCatching { context.startActivity(intent) }
             .onFailure { runCatching { context.startActivity(fallback) } }
+    }
+
+    fun buildOverlayPermissionIntents(
+        packageName: String,
+        manufacturer: String = Build.MANUFACTURER.orEmpty(),
+    ): List<Intent> {
+        val packageUri = Uri.parse("package:$packageName")
+        val normalizedMfr = manufacturer.lowercase(Locale.ROOT)
+        val intents = mutableListOf<Intent>()
+
+        if (normalizedMfr.contains("xiaomi") ||
+            normalizedMfr.contains("redmi") ||
+            normalizedMfr.contains("poco")
+        ) {
+            intents += Intent("miui.intent.action.APP_PERM_EDITOR").apply {
+                setClassName(
+                    "com.miui.securitycenter",
+                    "com.miui.permcenter.permissions.PermissionsEditorActivity",
+                )
+                putExtra("extra_pkgname", packageName)
+            }
+        }
+
+        // Direct package URI + standard Settings fragment extras (works on API < 30 and OEMs honoring them)
+        intents += Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, packageUri).apply {
+            putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+            putExtra(":settings:fragment_args_key", packageName)
+            putExtra(
+                ":settings:show_fragment_args",
+                Bundle().apply {
+                    putString("package", packageName)
+                    putString(":settings:fragment_args_key", packageName)
+                },
+            )
+        }
+
+        intents += Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, packageUri)
+        intents += Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)
+        intents += Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri)
+
+        return intents
+    }
+
+    fun launchOverlayPermissionSettings(
+        context: Context,
+        launchWithResult: (Intent) -> Unit,
+    ): Boolean {
+        val intents = buildOverlayPermissionIntents(context.packageName)
+        for (intent in intents) {
+            if (runCatching { launchWithResult(intent) }.isSuccess) {
+                return true
+            }
+        }
+        return false
     }
 
     fun readUriDisplayName(context: Context, uri: Uri): String? {
