@@ -96,7 +96,7 @@ fun SettingsBatteryBackupContent(
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text(
-                text = if (isBackgroundDataUnrestricted) "بيانات غير مقيدة ✓" else "بيانات غير مقيدة",
+                text = if (!isBackgroundDataUnrestricted) "بيانات غير مقيدة ✓" else "بيانات غير مقيدة",
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

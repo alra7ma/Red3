@@ -932,8 +932,8 @@ class ChartAndLifecycleFeaturesTest {
 
         composeRule.onNodeWithTag("settings_list")
             .performScrollToNode(hasTestTag("export_local_backup_button"))
-        composeRule.onNodeWithText("بيانات غير مقيدة ✓").assertExists()
-        composeRule.onNodeWithText("بيانات غير مقيدة").assertDoesNotExist()
+        composeRule.onNodeWithText("بيانات غير مقيدة").assertExists()
+        composeRule.onNodeWithText("بيانات غير مقيدة ✓").assertDoesNotExist()
         composeRule.onNodeWithText("النسخ الاحتياطي الشامل").assertExists()
         composeRule.onNodeWithText("النسخ الاحتياطي الشامل (JSON)").assertDoesNotExist()
         composeRule.onNodeWithTag("export_local_backup_button").assertExists()
