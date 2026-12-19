@@ -727,6 +727,7 @@ class ChartAndLifecycleFeaturesTest {
     fun `SettingsScreen renders flattened stacked sections with stacked battery buttons and renamed backup actions`() {
         var overlayPermissionRequests = 0
         var appSettingsOpens = 0
+        var unusedAppRestrictionsRequests = 0
         val sampleCounters = listOf(
             CounterProfile(
                 key = MonitorTarget.KEY_RED,
@@ -769,6 +770,9 @@ class ChartAndLifecycleFeaturesTest {
                     onRequestIgnoreBatteryOptimizations = {},
                     onRequestUnrestrictedData = {},
                     onOpenAppSettings = { appSettingsOpens++ },
+                    isUnusedAppRestrictionsDisabled = true,
+                    isUnusedAppRestrictionsSupported = true,
+                    onRequestDisableUnusedAppRestrictions = { unusedAppRestrictionsRequests++ },
                     onFloatingOverlayChange = {},
                     onFloatingOverlayConfigChange = {},
                     onRequestOverlayPermission = { overlayPermissionRequests++ },
@@ -880,21 +884,40 @@ class ChartAndLifecycleFeaturesTest {
             .performScrollToNode(hasTestTag("settings_data_unrestricted_button"))
         composeRule.onNodeWithTag("settings_list")
             .performScrollToNode(hasTestTag("settings_open_app_settings_button"))
+        composeRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("settings_unused_app_restrictions_button"))
         val batteryBounds = composeRule.onNodeWithTag("settings_battery_button").fetchSemanticsNode().boundsInRoot
         val dataBounds = composeRule.onNodeWithTag("settings_data_unrestricted_button").fetchSemanticsNode().boundsInRoot
         val appSettingsBounds = composeRule.onNodeWithTag("settings_open_app_settings_button").fetchSemanticsNode().boundsInRoot
+        val unusedRestrictionsBounds = composeRule.onNodeWithTag("settings_unused_app_restrictions_button").fetchSemanticsNode().boundsInRoot
         assertTrue(dataBounds.top >= batteryBounds.bottom)
         assertTrue(appSettingsBounds.top >= dataBounds.bottom)
+        assertTrue(unusedRestrictionsBounds.top >= appSettingsBounds.bottom)
         composeRule.onNodeWithText("فتح إعدادات التطبيق").assertExists()
+        composeRule.onNodeWithText("منع إيقاف النشاط ✓").assertExists()
         composeRule.onNodeWithTag("settings_open_app_settings_button").performClick()
+        composeRule.onNodeWithTag("settings_unused_app_restrictions_button").performClick()
         composeRule.waitForIdle()
         assertEquals(1, appSettingsOpens)
+        assertEquals(1, unusedAppRestrictionsRequests)
 
         val ctx = ApplicationProvider.getApplicationContext<android.app.Application>()
         com.example.util.SystemSettingsHelper.openAppDetailsSettings(ctx)
         val launched = org.robolectric.Shadows.shadowOf(ctx).nextStartedActivity
         assertEquals(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, launched.action)
         assertEquals("package:${ctx.packageName}", launched.dataString)
+
+        val openedUnused = com.example.util.SystemSettingsHelper.openUnusedAppRestrictionsSettings(ctx)
+        assertTrue(openedUnused)
+        val launchedUnused = org.robolectric.Shadows.shadowOf(ctx).nextStartedActivity
+        assertTrue(
+            launchedUnused.action == android.content.Intent.ACTION_AUTO_REVOKE_PERMISSIONS ||
+                launchedUnused.action == android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS ||
+                launchedUnused.action == android.provider.Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS,
+        )
+        if (launchedUnused.action != android.provider.Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS) {
+            assertEquals("package:${ctx.packageName}", launchedUnused.dataString)
+        }
 
         composeRule.onNodeWithTag("settings_list")
             .performScrollToNode(hasTestTag("export_local_backup_button"))

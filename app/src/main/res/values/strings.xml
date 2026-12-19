@@ -108,6 +108,13 @@
     <string name="settings_background_title">البطارية والبيانات</string>
     <string name="btn_test_alert">تجربة التنبيه</string>
     <string name="settings_open_app_settings">فتح إعدادات التطبيق</string>
+    <string name="settings_unused_app_restrictions">منع إيقاف النشاط عند عدم الاستخدام</string>
+    <string name="settings_unused_app_restrictions_done">منع إيقاف النشاط ✓</string>
+    <string name="dashboard_unused_app_restrictions_chip">منع إيقاف النشاط</string>
+    <string name="unused_app_restrictions_dialog_title">منع إيقاف نشاط التطبيق مؤقتاً</string>
+    <string name="unused_app_restrictions_dialog_message">في الصفحة التالية، قم بإيقاف خيار «إيقاف نشاط التطبيق مؤقتاً عند عدم استخدامه» حتى يستمر التطبيق في المراقبة وعدم حذف أذوناته.</string>
+    <string name="unused_app_restrictions_dialog_confirm">فتح الإعدادات</string>
+    <string name="unused_app_restrictions_dialog_cancel">إلغاء</string>
     <string name="settings_replay_onboarding">إعادة جولة التعريف</string>
 
     <!-- Per-Counter Interval Label -->

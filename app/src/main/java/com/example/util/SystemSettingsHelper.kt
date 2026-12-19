@@ -12,6 +12,9 @@ import android.os.PowerManager
 import android.provider.OpenableColumns
 import android.provider.Settings
 import androidx.core.content.ContextCompat
+import androidx.core.content.IntentCompat
+import androidx.core.content.PackageManagerCompat
+import androidx.core.content.UnusedAppRestrictionsConstants
 import java.util.Locale
 
 object SystemSettingsHelper {
@@ -34,6 +37,45 @@ object SystemSettingsHelper {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
             ?: return true
         return cm.restrictBackgroundStatus != ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED
+    }
+
+    fun checkUnusedAppRestrictionsDisabled(
+        context: Context,
+        onResult: (isDisabled: Boolean, isSupported: Boolean) -> Unit,
+    ) {
+        val appContext = context.applicationContext
+        val future = runCatching {
+            PackageManagerCompat.getUnusedAppRestrictionsStatus(appContext)
+        }.getOrElse {
+            onResult(true, Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
+            return
+        }
+        runCatching {
+            future.addListener(
+                {
+                    val status = runCatching { future.get() }
+                        .getOrDefault(UnusedAppRestrictionsConstants.ERROR)
+                    when (status) {
+                        UnusedAppRestrictionsConstants.DISABLED ->
+                            onResult(true, true)
+
+                        UnusedAppRestrictionsConstants.API_30_BACKPORT,
+                        UnusedAppRestrictionsConstants.API_30,
+                        UnusedAppRestrictionsConstants.API_31 ->
+                            onResult(false, true)
+
+                        UnusedAppRestrictionsConstants.FEATURE_NOT_AVAILABLE ->
+                            onResult(true, false)
+
+                        else ->
+                            onResult(true, Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
+                    }
+                },
+                ContextCompat.getMainExecutor(appContext),
+            )
+        }.onFailure {
+            onResult(true, Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
+        }
     }
 
     fun requestBatteryOptimizationExemption(context: Context) {
@@ -76,6 +118,30 @@ object SystemSettingsHelper {
         }
         runCatching { context.startActivity(intent) }
             .onFailure { runCatching { context.startActivity(fallback) } }
+    }
+
+    fun openUnusedAppRestrictionsSettings(context: Context): Boolean {
+        val needsNewTask = context !is android.app.Activity
+        val candidates = buildList {
+            runCatching {
+                IntentCompat.createManageUnusedAppRestrictionsIntent(context, context.packageName)
+            }.getOrNull()?.let { add(it) }
+            add(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                    data = Uri.fromParts("package", context.packageName, null)
+                }
+            )
+            add(Intent(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS))
+        }
+        for (intent in candidates) {
+            if (needsNewTask) {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            if (runCatching { context.startActivity(intent) }.isSuccess) {
+                return true
+            }
+        }
+        return false
     }
 
     fun buildOverlayPermissionIntents(

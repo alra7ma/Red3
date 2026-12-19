@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -35,6 +36,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -170,6 +172,16 @@ fun RedCounterMonitorRoot(
     var hasOverlayPermission by remember {
         mutableStateOf(FloatingCounterOverlayService.canDrawOverlays(context))
     }
+    var isUnusedAppRestrictionsDisabled by remember { mutableStateOf(true) }
+    var isUnusedAppRestrictionsSupported by remember { mutableStateOf(false) }
+    var showUnusedAppRestrictionsDialog by remember { mutableStateOf(false) }
+
+    fun refreshUnusedAppRestrictionsStatus() {
+        SystemSettingsHelper.checkUnusedAppRestrictionsDisabled(context) { disabled, supported ->
+            isUnusedAppRestrictionsDisabled = disabled
+            isUnusedAppRestrictionsSupported = supported
+        }
+    }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -182,6 +194,7 @@ fun RedCounterMonitorRoot(
                         SystemSettingsHelper.isBackgroundDataUnrestricted(context)
                     hasOverlayPermission = FloatingCounterOverlayService.canDrawOverlays(context)
                     hasNotificationPermission = SystemSettingsHelper.hasNotificationPermission(context)
+                    refreshUnusedAppRestrictionsStatus()
                 }
                 else -> Unit
             }
@@ -274,6 +287,7 @@ fun RedCounterMonitorRoot(
     }
 
     LaunchedEffect(Unit) {
+        refreshUnusedAppRestrictionsStatus()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasNotificationPermission) {
             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
@@ -462,6 +476,11 @@ fun RedCounterMonitorRoot(
                                 onRequestUnrestrictedData = {
                                     SystemSettingsHelper.openUnrestrictedDataSettings(context)
                                 },
+                                isUnusedAppRestrictionsDisabled = isUnusedAppRestrictionsDisabled,
+                                isUnusedAppRestrictionsSupported = isUnusedAppRestrictionsSupported,
+                                onRequestDisableUnusedAppRestrictions = {
+                                    showUnusedAppRestrictionsDialog = true
+                                },
                                 onStartMonitoring = { viewModel.startMonitoring() },
                                 onStopMonitoring = { viewModel.stopMonitoring() },
                                 onCheckNow = viewModel::checkNow,
@@ -559,6 +578,11 @@ fun RedCounterMonitorRoot(
                                 onOpenAppSettings = {
                                     SystemSettingsHelper.openAppDetailsSettings(context)
                                 },
+                                isUnusedAppRestrictionsDisabled = isUnusedAppRestrictionsDisabled,
+                                isUnusedAppRestrictionsSupported = isUnusedAppRestrictionsSupported,
+                                onRequestDisableUnusedAppRestrictions = {
+                                    showUnusedAppRestrictionsDialog = true
+                                },
                                 onFloatingOverlayChange = viewModel::setFloatingOverlayEnabled,
                                 onFloatingOverlayConfigChange = viewModel::updateFloatingOverlayConfig,
                                 onRequestOverlayPermission = ::requestOverlayPermission,
@@ -596,6 +620,40 @@ fun RedCounterMonitorRoot(
                 preview = batchPreview,
                 onConfirm = viewModel::confirmBatchBackupImport,
                 onDismiss = viewModel::dismissBatchBackupImport,
+            )
+        }
+
+        if (showUnusedAppRestrictionsDialog) {
+            AlertDialog(
+                onDismissRequest = { showUnusedAppRestrictionsDialog = false },
+                title = {
+                    Text(
+                        text = stringResource(R.string.unused_app_restrictions_dialog_title),
+                        fontWeight = FontWeight.Bold,
+                    )
+                },
+                text = {
+                    Text(text = stringResource(R.string.unused_app_restrictions_dialog_message))
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            showUnusedAppRestrictionsDialog = false
+                            SystemSettingsHelper.openUnusedAppRestrictionsSettings(context)
+                        },
+                        modifier = Modifier.testTag("unused_app_restrictions_dialog_confirm"),
+                    ) {
+                        Text(text = stringResource(R.string.unused_app_restrictions_dialog_confirm))
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = { showUnusedAppRestrictionsDialog = false },
+                        modifier = Modifier.testTag("unused_app_restrictions_dialog_cancel"),
+                    ) {
+                        Text(text = stringResource(R.string.unused_app_restrictions_dialog_cancel))
+                    }
+                },
             )
         }
 

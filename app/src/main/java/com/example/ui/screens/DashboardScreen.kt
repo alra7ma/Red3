@@ -43,6 +43,9 @@ fun DashboardScreen(
     onRequestNotificationPermission: () -> Unit,
     onRequestIgnoreBatteryOptimizations: () -> Unit,
     onRequestUnrestrictedData: () -> Unit,
+    isUnusedAppRestrictionsDisabled: Boolean = true,
+    isUnusedAppRestrictionsSupported: Boolean = false,
+    onRequestDisableUnusedAppRestrictions: () -> Unit = {},
     onStartMonitoring: () -> Unit,
     onStopMonitoring: () -> Unit,
     onCheckNow: () -> Unit,
@@ -117,7 +120,11 @@ fun DashboardScreen(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        if (!hasNotificationPermission || !isIgnoringBatteryOptimizations || !isBackgroundDataUnrestricted) {
+        if (!hasNotificationPermission ||
+            !isIgnoringBatteryOptimizations ||
+            !isBackgroundDataUnrestricted ||
+            (isUnusedAppRestrictionsSupported && !isUnusedAppRestrictionsDisabled)
+        ) {
             item(key = "dashboard_system_permissions") {
                 SystemPermissionsStrip(
                     hasNotificationPermission = hasNotificationPermission,
@@ -126,6 +133,9 @@ fun DashboardScreen(
                     onRequestNotificationPermission = onRequestNotificationPermission,
                     onRequestIgnoreBatteryOptimizations = onRequestIgnoreBatteryOptimizations,
                     onRequestUnrestrictedData = onRequestUnrestrictedData,
+                    isUnusedAppRestrictionsDisabled = isUnusedAppRestrictionsDisabled,
+                    isUnusedAppRestrictionsSupported = isUnusedAppRestrictionsSupported,
+                    onRequestDisableUnusedAppRestrictions = onRequestDisableUnusedAppRestrictions,
                 )
             }
         }

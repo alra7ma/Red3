@@ -38,6 +38,9 @@ fun SettingsBatteryBackupContent(
     onRequestIgnoreBatteryOptimizations: () -> Unit,
     onRequestUnrestrictedData: () -> Unit,
     onOpenAppSettings: () -> Unit = {},
+    isUnusedAppRestrictionsDisabled: Boolean = true,
+    isUnusedAppRestrictionsSupported: Boolean = true,
+    onRequestDisableUnusedAppRestrictions: () -> Unit = {},
     onExportLocalBackup: () -> Unit,
     onImportLocalBackup: () -> Unit,
 ) {
@@ -119,6 +122,34 @@ fun SettingsBatteryBackupContent(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+
+        if (isUnusedAppRestrictionsSupported) {
+            OutlinedButton(
+                onClick = onRequestDisableUnusedAppRestrictions,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("settings_unused_app_restrictions_button"),
+            ) {
+                Icon(
+                    imageVector = AppIcons.Filled.WarningAmber,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = stringResource(
+                        if (isUnusedAppRestrictionsDisabled) {
+                            R.string.settings_unused_app_restrictions_done
+                        } else {
+                            R.string.settings_unused_app_restrictions
+                        },
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 

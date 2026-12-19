@@ -63,6 +63,9 @@ fun SystemPermissionsStrip(
     onRequestNotificationPermission: () -> Unit,
     onRequestIgnoreBatteryOptimizations: () -> Unit,
     onRequestUnrestrictedData: () -> Unit,
+    isUnusedAppRestrictionsDisabled: Boolean = true,
+    isUnusedAppRestrictionsSupported: Boolean = false,
+    onRequestDisableUnusedAppRestrictions: () -> Unit = {},
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -136,6 +139,27 @@ fun SystemPermissionsStrip(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(text = "البيانات في الخلفية", style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+                if (isUnusedAppRestrictionsSupported && !isUnusedAppRestrictionsDisabled) {
+                    FilledTonalButton(
+                        onClick = onRequestDisableUnusedAppRestrictions,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("grant_unused_app_restrictions_button"),
+                    ) {
+                        Icon(
+                            imageVector = AppIcons.Filled.WarningAmber,
+                            contentDescription = null,
+                            tint = SignalAmber,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.dashboard_unused_app_restrictions_chip),
+                            style = MaterialTheme.typography.labelMedium,
+                        )
                     }
                 }
             }
