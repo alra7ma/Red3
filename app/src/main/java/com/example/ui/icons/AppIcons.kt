@@ -1422,37 +1422,6 @@ object AppIcons {
                 }
             }.also { _warningAmber = it }
 
-        private var _widgets: ImageVector? = null
-        val Widgets: ImageVector
-            get() = _widgets ?: icon("Widgets") {
-                fillPath() {
-                    moveTo(13.0f, 13.0f)
-                    verticalLineToRelative(8.0f)
-                    horizontalLineToRelative(8.0f)
-                    verticalLineToRelative(-8.0f)
-                    horizontalLineToRelative(-8.0f)
-                    close()
-                    moveTo(3.0f, 21.0f)
-                    horizontalLineToRelative(8.0f)
-                    verticalLineToRelative(-8.0f)
-                    lineTo(3.0f, 13.0f)
-                    verticalLineToRelative(8.0f)
-                    close()
-                    moveTo(3.0f, 3.0f)
-                    verticalLineToRelative(8.0f)
-                    horizontalLineToRelative(8.0f)
-                    lineTo(11.0f, 3.0f)
-                    lineTo(3.0f, 3.0f)
-                    close()
-                    moveTo(16.66f, 1.69f)
-                    lineTo(11.0f, 7.34f)
-                    lineTo(16.66f, 13.0f)
-                    lineToRelative(5.66f, -5.66f)
-                    lineToRelative(-5.66f, -5.65f)
-                    close()
-                }
-            }.also { _widgets = it }
-
         private var _wifiOff: ImageVector? = null
         val WifiOff: ImageVector
             get() = _wifiOff ?: icon("WifiOff") {

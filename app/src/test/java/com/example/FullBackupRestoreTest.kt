@@ -226,7 +226,7 @@ class FullBackupRestoreTest {
         assertEquals(true, parsed.isMonitoringEnabled)
         assertEquals(true, parsed.hasCompletedOnboarding)
         assertEquals(AppThemeMode.OLED, parsed.themeMode)
-        assertEquals(AppThemePalette.ROYAL_GOLD, parsed.themePalette)
+        assertEquals(AppThemePalette.CARBON_DARK, parsed.themePalette)
         assertEquals(2, parsed.snapshots.size)
         assertEquals(412L, parsed.counterStats[MonitorTarget.KEY_FLEX]?.lastKnownCount)
         assertEquals(19, parsed.counterStats[MonitorTarget.KEY_FLEX]?.totalChecksCount)

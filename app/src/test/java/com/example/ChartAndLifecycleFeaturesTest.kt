@@ -719,7 +719,7 @@ class ChartAndLifecycleFeaturesTest {
     }
 
     @Test
-    fun `SettingsScreen places floating overlay controls in dedicated floating section separate from system`() {
+    fun `SettingsScreen renders flattened stacked sections with stacked battery buttons and renamed backup actions`() {
         var overlayPermissionRequests = 0
         composeRule.setContent {
             RedCounterTheme {
@@ -758,66 +758,56 @@ class ChartAndLifecycleFeaturesTest {
         }
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithTag("settings_section_monitoring_header")
-            .performScrollTo()
-            .performClick()
-        composeRule.waitForIdle()
+        // No collapsible accordion headers should remain.
+        composeRule.onNodeWithTag("settings_section_monitoring_header").assertDoesNotExist()
+        composeRule.onNodeWithTag("settings_section_alerts_header").assertDoesNotExist()
+        composeRule.onNodeWithTag("settings_section_floating_header").assertDoesNotExist()
+        composeRule.onNodeWithTag("settings_section_system_header").assertDoesNotExist()
+        composeRule.onNodeWithTag("settings_section_battery_backup_header").assertDoesNotExist()
 
+        // Floating controls are directly visible without expanding.
         composeRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("settings_section_floating"))
-        composeRule.onNodeWithTag("settings_section_floating").assertExists()
-
-        composeRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("settings_section_system"))
-        composeRule.onNodeWithTag("settings_section_system").assertExists()
-
-        composeRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("settings_section_battery_backup"))
-        composeRule.onNodeWithTag("settings_section_battery_backup").assertExists()
-
-        // Expand system section first: floating, battery, and backup controls must NOT live here anymore.
-        composeRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("settings_section_system_header"))
-        composeRule.onNodeWithTag("settings_section_system_header").performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("theme_light_chip").assertExists()
-        composeRule.onNodeWithTag("floating_overlay_customizer_card").assertDoesNotExist()
-        composeRule.onNodeWithTag("switch_floating_overlay").assertDoesNotExist()
-        composeRule.onNodeWithTag("settings_battery_button").assertDoesNotExist()
-        composeRule.onNodeWithTag("export_local_backup_button").assertDoesNotExist()
-
-        // Collapse system, then expand dedicated battery & backup section.
-        composeRule.onNodeWithTag("settings_section_system_header")
-            .performScrollTo()
-            .performClick()
-        composeRule.waitForIdle()
-
-        composeRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("settings_section_battery_backup_header"))
-        composeRule.onNodeWithTag("settings_section_battery_backup_header").performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("settings_battery_button").performScrollTo().assertExists()
-        composeRule.onNodeWithTag("settings_data_unrestricted_button").performScrollTo().assertExists()
-        composeRule.onNodeWithTag("export_local_backup_button").performScrollTo().assertExists()
-        composeRule.onNodeWithTag("import_local_backup_button").performScrollTo().assertExists()
-        composeRule.onNodeWithTag("import_multiple_backups_button").performScrollTo().assertExists()
-
-        // Collapse battery & backup, then expand dedicated floating section: floating controls appear there.
-        composeRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("settings_section_battery_backup_header"))
-        composeRule.onNodeWithTag("settings_section_battery_backup_header").performClick()
-        composeRule.waitForIdle()
-
-        composeRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("settings_section_floating_header"))
-        composeRule.onNodeWithTag("settings_section_floating_header").performClick()
-        composeRule.waitForIdle()
+            .performScrollToNode(hasTestTag("switch_floating_overlay"))
         composeRule.onNodeWithTag("switch_floating_overlay").assertExists()
         composeRule.onNodeWithTag("grant_overlay_permission_button").assertDoesNotExist()
         composeRule.onNodeWithTag("floating_overlay_customizer_card").assertExists()
         composeRule.onNodeWithTag("switch_floating_overlay").performClick()
         composeRule.waitForIdle()
         assertEquals(1, overlayPermissionRequests)
+
+        // Appearance controls are directly visible; removed palette studio & tip are absent.
+        composeRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("theme_light_chip"))
+        composeRule.onNodeWithTag("theme_light_chip").assertExists()
+        composeRule.onNodeWithText("المظهر والواجهة").assertDoesNotExist()
+        composeRule.onNodeWithText("الثيم، الألوان، وجولة التعريف").assertDoesNotExist()
+        composeRule.onNodeWithText("استوديو الألوان الفاخرة").assertDoesNotExist()
+        composeRule.onNodeWithTag("theme_palette_GEMINI_SAPPHIRE").assertDoesNotExist()
+        composeRule.onNodeWithTag("theme_palette_ROYAL_GOLD").assertDoesNotExist()
+        composeRule.onNodeWithTag("theme_palette_CARBON_DARK").assertDoesNotExist()
+        composeRule.onNodeWithTag("theme_palette_CRYSTAL_DAY").assertDoesNotExist()
+        composeRule.onNodeWithText("أضف زر «مراقب الأرقام» لشريط الإشعارات السريع.").assertDoesNotExist()
+        composeRule.onNodeWithTag("replay_onboarding_button").assertExists()
+
+        // Battery & Data buttons are stacked on separate rows; backup buttons renamed & batch import removed.
+        composeRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("settings_battery_button"))
+        composeRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("settings_data_unrestricted_button"))
+        val batteryBounds = composeRule.onNodeWithTag("settings_battery_button").fetchSemanticsNode().boundsInRoot
+        val dataBounds = composeRule.onNodeWithTag("settings_data_unrestricted_button").fetchSemanticsNode().boundsInRoot
+        assertTrue(dataBounds.top >= batteryBounds.bottom)
+
+        composeRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("export_local_backup_button"))
+        composeRule.onNodeWithTag("export_local_backup_button").assertExists()
+        composeRule.onNodeWithTag("import_local_backup_button").assertExists()
+        composeRule.onNodeWithTag("import_multiple_backups_button").assertDoesNotExist()
+        composeRule.onNodeWithText("تصدير").assertExists()
+        composeRule.onNodeWithText("تصدير الكل").assertDoesNotExist()
+        composeRule.onNodeWithText("استيراد عدة نسخ").assertExists()
+        composeRule.onNodeWithText("استيراد نسخة").assertDoesNotExist()
+        composeRule.onNodeWithText("استيراد عدة نسخ دفعة واحدة").assertDoesNotExist()
     }
 
     @Test

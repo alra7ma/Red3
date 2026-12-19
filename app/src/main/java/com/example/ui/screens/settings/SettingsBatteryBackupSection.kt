@@ -37,9 +37,8 @@ fun SettingsBatteryBackupContent(
     onRequestUnrestrictedData: () -> Unit,
     onExportLocalBackup: () -> Unit,
     onImportLocalBackup: () -> Unit,
-    onImportMultipleLocalBackups: () -> Unit = {},
 ) {
-    // Battery & Unrestricted Data
+    // Battery & Unrestricted Data (each button on its own full-width row)
     Row(verticalAlignment = Alignment.CenterVertically) {
         Icon(
             imageVector = AppIcons.Filled.BatteryChargingFull,
@@ -55,14 +54,14 @@ fun SettingsBatteryBackupContent(
         )
     }
 
-    Row(
+    Column(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         FilledTonalButton(
             onClick = onRequestIgnoreBatteryOptimizations,
             modifier = Modifier
-                .weight(1f)
+                .fillMaxWidth()
                 .height(48.dp)
                 .testTag("settings_battery_button"),
         ) {
@@ -82,7 +81,7 @@ fun SettingsBatteryBackupContent(
         OutlinedButton(
             onClick = onRequestUnrestrictedData,
             modifier = Modifier
-                .weight(1f)
+                .fillMaxWidth()
                 .height(48.dp)
                 .testTag("settings_data_unrestricted_button"),
         ) {
@@ -159,7 +158,7 @@ fun SettingsBatteryBackupContent(
                 modifier = Modifier.size(18.dp),
             )
             Spacer(modifier = Modifier.width(6.dp))
-            Text(text = "تصدير الكل", maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(text = "تصدير", maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
 
         OutlinedButton(
@@ -175,27 +174,7 @@ fun SettingsBatteryBackupContent(
                 modifier = Modifier.size(18.dp),
             )
             Spacer(modifier = Modifier.width(6.dp))
-            Text(text = "استيراد نسخة", maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(text = "استيراد عدة نسخ", maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-    }
-
-    FilledTonalButton(
-        onClick = onImportMultipleLocalBackups,
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(48.dp)
-            .testTag("import_multiple_backups_button"),
-    ) {
-        Icon(
-            imageVector = AppIcons.Filled.Layers,
-            contentDescription = null,
-            modifier = Modifier.size(18.dp),
-        )
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(
-            text = "استيراد عدة نسخ دفعة واحدة",
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
 }

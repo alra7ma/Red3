@@ -1,35 +1,21 @@
 package com.example.ui.screens.settings
 
-import com.example.ui.icons.AppIcons
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -39,15 +25,16 @@ import com.example.R
 import com.example.model.AppThemeMode
 import com.example.model.AppThemePalette
 import com.example.model.MonitorPreferences
+import com.example.ui.icons.AppIcons
 
 @Composable
 fun SettingsAppearanceSystemContent(
     prefs: MonitorPreferences,
     onThemeModeChange: (AppThemeMode) -> Unit,
-    onThemePaletteChange: (AppThemePalette) -> Unit,
+    @Suppress("UNUSED_PARAMETER") onThemePaletteChange: (AppThemePalette) -> Unit,
     onReplayOnboarding: () -> Unit,
 ) {
-    // Theme Selector
+    // Theme Selector (palette is always locked to CARBON_DARK)
     Row(verticalAlignment = Alignment.CenterVertically) {
         Icon(
             imageVector = AppIcons.Filled.Palette,
@@ -109,124 +96,7 @@ fun SettingsAppearanceSystemContent(
         )
     }
 
-    Text(
-        text = "استوديو الألوان الفاخرة",
-        style = MaterialTheme.typography.labelLarge,
-        fontWeight = FontWeight.Bold,
-        modifier = Modifier.padding(top = 4.dp),
-    )
-    val paletteRows = AppThemePalette.entries.chunked(2)
-    paletteRows.forEach { rowPalettes ->
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            rowPalettes.forEach { palette ->
-                val selected = prefs.themePalette == palette
-                val (swatch1, swatch2) = when (palette) {
-                    AppThemePalette.GEMINI_SAPPHIRE -> Color(0xFF1A73E8) to Color(0xFF7C4DFF)
-                    AppThemePalette.ROYAL_GOLD -> Color(0xFFD99B00) to Color(0xFF1A160B)
-                    AppThemePalette.CARBON_DARK -> Color(0xFF00B86B) to Color(0xFF12171D)
-                    AppThemePalette.CRYSTAL_DAY -> Color(0xFF0284C7) to Color(0xFFE6EFFD)
-                }
-                Card(
-                    onClick = { onThemePaletteChange(palette) },
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("theme_palette_${palette.name}"),
-                    shape = MaterialTheme.shapes.medium,
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (selected) {
-                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-                        } else {
-                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-                        },
-                    ),
-                    border = BorderStroke(
-                        width = if (selected) 1.5.dp else 1.dp,
-                        color = if (selected) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
-                    ),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(16.dp)
-                                        .clip(CircleShape)
-                                        .background(swatch1),
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .size(16.dp)
-                                        .clip(CircleShape)
-                                        .background(swatch2),
-                                )
-                            }
-                            if (selected) {
-                                Icon(
-                                    imageVector = Icons.Filled.CheckCircle,
-                                    contentDescription = "مفعّل",
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            }
-                        }
-                        Text(
-                            text = palette.arabicName,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = palette.description,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
-        }
-    }
-
     HorizontalDivider()
-
-    // Quick Tile tip
-    Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Icon(
-                imageVector = AppIcons.Filled.Widgets,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(20.dp),
-            )
-            Text(
-                text = "أضف زر «مراقب الأرقام» لشريط الإشعارات السريع.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
 
     OutlinedButton(
         onClick = onReplayOnboarding,

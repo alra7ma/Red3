@@ -168,9 +168,7 @@ class SettingsDataStore(private val context: Context) {
             themeMode = prefs[Keys.THEME_MODE]?.let {
                 runCatching { AppThemeMode.valueOf(it) }.getOrNull()
             } ?: AppThemeMode.SYSTEM,
-            themePalette = prefs[Keys.THEME_PALETTE]?.let {
-                runCatching { AppThemePalette.valueOf(it) }.getOrNull()
-            } ?: AppThemePalette.GEMINI_SAPPHIRE,
+            themePalette = AppThemePalette.CARBON_DARK,
             autoVipSnapshotOnDropEnabled = prefs[Keys.AUTO_VIP_SNAPSHOT_ON_DROP] ?: false,
             showPersistentNotification = prefs[Keys.SHOW_PERSISTENT_NOTIFICATION] ?: true,
             isMonitoringEnabled = activeMonitoring,
@@ -359,7 +357,7 @@ class SettingsDataStore(private val context: Context) {
                 prefs[Keys.VIBRATION_ENABLED] = payload.vibrationEnabled
                 prefs[Keys.SHOW_PERSISTENT_NOTIFICATION] = payload.showPersistentNotification
                 prefs[Keys.THEME_MODE] = payload.themeMode.name
-                prefs[Keys.THEME_PALETTE] = payload.themePalette.name
+                prefs[Keys.THEME_PALETTE] = AppThemePalette.CARBON_DARK.name
                 prefs[Keys.AUTO_VIP_SNAPSHOT_ON_DROP] = payload.autoVipSnapshotOnDropEnabled
                 prefs[Keys.FLOATING_OVERLAY_CONFIG_JSON] =
                     serializeFloatingOverlayConfig(payload.floatingOverlayConfig)
@@ -490,8 +488,9 @@ class SettingsDataStore(private val context: Context) {
         context.monitorDataStore.edit { it[Keys.THEME_MODE] = mode.name }
     }
 
+    @Suppress("UNUSED_PARAMETER")
     suspend fun setThemePalette(palette: AppThemePalette) {
-        context.monitorDataStore.edit { it[Keys.THEME_PALETTE] = palette.name }
+        context.monitorDataStore.edit { it[Keys.THEME_PALETTE] = AppThemePalette.CARBON_DARK.name }
     }
 
     suspend fun setAutoVipSnapshotOnDropEnabled(enabled: Boolean) {

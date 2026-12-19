@@ -253,10 +253,6 @@ fun RedCounterMonitorRoot(
         contract = ActivityResultContracts.OpenMultipleDocuments(),
     ) { uris -> handleBackupUris(uris, preferSinglePreview = true) }
 
-    val importMultipleBackupsLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenMultipleDocuments(),
-    ) { uris -> handleBackupUris(uris, preferSinglePreview = false) }
-
     fun requestOverlayPermission() {
         pendingOverlayEnableAfterGrant = true
         val launched = SystemSettingsHelper.launchOverlayPermissionSettings(context) { intent ->
@@ -560,9 +556,6 @@ fun RedCounterMonitorRoot(
                                 },
                                 onImportLocalBackup = {
                                     importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
-                                },
-                                onImportMultipleLocalBackups = {
-                                    importMultipleBackupsLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
                                 },
                                 totalSnapshotsCount = state.allHistory.size,
                                 onToggleCounterMonitoring = viewModel::setCounterMonitoringEnabled,

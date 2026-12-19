@@ -74,7 +74,7 @@ data class LocalBackupPayload(
     val vibrationEnabled: Boolean,
     val showPersistentNotification: Boolean,
     val themeMode: AppThemeMode,
-    val themePalette: AppThemePalette = AppThemePalette.GEMINI_SAPPHIRE,
+    val themePalette: AppThemePalette = AppThemePalette.CARBON_DARK,
     val autoVipSnapshotOnDropEnabled: Boolean = false,
     val floatingOverlayConfig: FloatingOverlayConfig = FloatingOverlayConfig(),
     val counterConfigs: Map<String, CounterConfig> = emptyMap(),
@@ -163,7 +163,7 @@ object LocalBackupHelper {
             put("showPersistentNotification", prefs.showPersistentNotification)
             put("hasCompletedOnboarding", prefs.hasCompletedOnboarding)
             put("themeMode", prefs.themeMode.name)
-            put("themePalette", prefs.themePalette.name)
+            put("themePalette", AppThemePalette.CARBON_DARK.name)
             put("autoVipSnapshotOnDropEnabled", prefs.autoVipSnapshotOnDropEnabled)
             put("floatingOverlayEnabled", prefs.floatingOverlayEnabled)
             put("floatingOverlayConfig", JSONObject().apply {
@@ -463,9 +463,7 @@ object LocalBackupHelper {
             val theme = runCatching {
                 AppThemeMode.valueOf(root.optString("themeMode", AppThemeMode.SYSTEM.name))
             }.getOrDefault(AppThemeMode.SYSTEM)
-            val palette = runCatching {
-                AppThemePalette.valueOf(root.optString("themePalette", AppThemePalette.GEMINI_SAPPHIRE.name))
-            }.getOrDefault(AppThemePalette.GEMINI_SAPPHIRE)
+            val palette = AppThemePalette.CARBON_DARK
 
             val rawActiveKey = root.optString("activeCounterKey", MonitorTarget.KEY_RED)
             val activeKey = if (rawActiveKey == MonitorTarget.KEY_FLEX ||

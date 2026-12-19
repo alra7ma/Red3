@@ -38,63 +38,19 @@ private data class PaletteAccentBundle(
     val lightOutline: Color,
 )
 
-private fun resolvePaletteBundle(
-    palette: AppThemePalette,
-    counterAccent: Color,
-): PaletteAccentBundle = when (palette) {
-    AppThemePalette.GEMINI_SAPPHIRE -> PaletteAccentBundle(
-        primary = counterAccent,
-        secondary = SignalEmerald,
-        tertiary = GeminiViolet,
-        darkBg = ObsidianBg,
-        darkSurface = ObsidianSurface,
-        darkSurfaceHigh = ObsidianSurfaceHigh,
-        darkOutline = ObsidianOutline,
-        lightBg = AlabasterBg,
-        lightSurface = AlabasterSurface,
-        lightSurfaceHigh = AlabasterSurfaceHigh,
-        lightOutline = AlabasterOutline,
-    )
-    AppThemePalette.ROYAL_GOLD -> PaletteAccentBundle(
-        primary = Color(0xFFD99B00),
-        secondary = Color(0xFF00C853),
-        tertiary = Color(0xFFF5C451),
-        darkBg = Color(0xFF0D0B07),
-        darkSurface = Color(0xFF16130C),
-        darkSurfaceHigh = Color(0xFF221D13),
-        darkOutline = Color(0xFF3A3120),
-        lightBg = Color(0xFFFDFBF5),
-        lightSurface = Color(0xFFFFFFFF),
-        lightSurfaceHigh = Color(0xFFF5EFE0),
-        lightOutline = Color(0xFFE3D8BD),
-    )
-    AppThemePalette.CARBON_DARK -> PaletteAccentBundle(
-        primary = Color(0xFF00B86B),
-        secondary = Color(0xFF00BCD4),
-        tertiary = Color(0xFFFF9100),
-        darkBg = Color(0xFF0B0E11),
-        darkSurface = Color(0xFF12171D),
-        darkSurfaceHigh = Color(0xFF1A222B),
-        darkOutline = Color(0xFF283442),
-        lightBg = Color(0xFFF4F8F7),
-        lightSurface = Color(0xFFFFFFFF),
-        lightSurfaceHigh = Color(0xFFE8F0EE),
-        lightOutline = Color(0xFFCFDDD9),
-    )
-    AppThemePalette.CRYSTAL_DAY -> PaletteAccentBundle(
-        primary = Color(0xFF0284C7),
-        secondary = Color(0xFF1A73E8),
-        tertiary = Color(0xFF7C4DFF),
-        darkBg = Color(0xFF09101B),
-        darkSurface = Color(0xFF101928),
-        darkSurfaceHigh = Color(0xFF18253A),
-        darkOutline = Color(0xFF273955),
-        lightBg = Color(0xFFF2F7FF),
-        lightSurface = Color(0xFFFFFFFF),
-        lightSurfaceHigh = Color(0xFFE6EFFD),
-        lightOutline = Color(0xFFCDDDF7),
-    )
-}
+private val CarbonEmeraldBundle = PaletteAccentBundle(
+    primary = Color(0xFF00B86B),
+    secondary = Color(0xFF00BCD4),
+    tertiary = Color(0xFFFF9100),
+    darkBg = Color(0xFF0B0E11),
+    darkSurface = Color(0xFF12171D),
+    darkSurfaceHigh = Color(0xFF1A222B),
+    darkOutline = Color(0xFF283442),
+    lightBg = Color(0xFFF4F8F7),
+    lightSurface = Color(0xFFFFFFFF),
+    lightSurfaceHigh = Color(0xFFE8F0EE),
+    lightOutline = Color(0xFFCFDDD9),
+)
 
 private fun buildDarkColorScheme(bundle: PaletteAccentBundle) = darkColorScheme(
     primary = bundle.primary,
@@ -180,18 +136,17 @@ fun RedCounterTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     oledMode: Boolean = false,
     dynamicColor: Boolean = false,
-    accentColor: Color = VodafoneCrimson,
-    themePalette: AppThemePalette = AppThemePalette.GEMINI_SAPPHIRE,
+    @Suppress("UNUSED_PARAMETER") accentColor: Color = VodafoneCrimson,
+    @Suppress("UNUSED_PARAMETER") themePalette: AppThemePalette = AppThemePalette.CARBON_DARK,
     content: @Composable () -> Unit,
 ) {
     val effectiveDark = darkTheme || oledMode
-    val bundle = resolvePaletteBundle(themePalette, accentColor)
     val animatedAccent by animateColorAsState(
-        targetValue = bundle.primary,
+        targetValue = CarbonEmeraldBundle.primary,
         animationSpec = tween(durationMillis = 120),
         label = "theme_accent",
     )
-    val animatedBundle = bundle.copy(primary = animatedAccent)
+    val animatedBundle = CarbonEmeraldBundle.copy(primary = animatedAccent)
 
     val colorScheme = when {
         oledMode -> buildOledColorScheme(animatedBundle)

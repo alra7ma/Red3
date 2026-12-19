@@ -223,7 +223,7 @@ class LegendaryFeaturesTest {
         )
         val parsed = LocalBackupHelper.parse(json)
         assertNotNull(parsed)
-        assertEquals(AppThemePalette.ROYAL_GOLD, parsed!!.themePalette)
+        assertEquals(AppThemePalette.CARBON_DARK, parsed!!.themePalette)
         assertTrue(parsed.autoVipSnapshotOnDropEnabled)
     }
 }

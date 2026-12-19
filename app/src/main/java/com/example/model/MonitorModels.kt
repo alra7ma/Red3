@@ -176,7 +176,7 @@ data class MonitorPreferences(
     val alertToneUri: String = "",
     val alertToneTitle: String = "النغمة الافتراضية",
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
-    val themePalette: AppThemePalette = AppThemePalette.GEMINI_SAPPHIRE,
+    val themePalette: AppThemePalette = AppThemePalette.CARBON_DARK,
     val autoVipSnapshotOnDropEnabled: Boolean = false,
     val showPersistentNotification: Boolean = true,
     val isMonitoringEnabled: Boolean = false,

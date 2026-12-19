@@ -1,42 +1,25 @@
 package com.example.ui.screens
 
-import com.example.ui.icons.AppIcons
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import com.example.R
 import com.example.model.AppThemeMode
 import com.example.model.AppThemePalette
 import com.example.model.CounterConfig
 import com.example.model.CounterProfile
 import com.example.model.FloatingOverlayConfig
 import com.example.model.MonitorPreferences
-import com.example.ui.screens.settings.SettingsAccordionCard
 import com.example.ui.screens.settings.SettingsAlertsContent
 import com.example.ui.screens.settings.SettingsAppearanceSystemContent
 import com.example.ui.screens.settings.SettingsBatteryBackupContent
 import com.example.ui.screens.settings.SettingsFloatingContent
 import com.example.ui.screens.settings.SettingsMonitoringContent
-import com.example.ui.theme.SignalAmber
-
-private enum class SettingsAccordionSection {
-    MONITORING,
-    ALERTS,
-    FLOATING,
-    SYSTEM,
-    BATTERY_BACKUP,
-}
+import com.example.ui.screens.settings.SettingsSectionCard
 
 @Composable
 fun SettingsScreen(
@@ -69,23 +52,10 @@ fun SettingsScreen(
     onReplayOnboarding: () -> Unit,
     onExportLocalBackup: () -> Unit,
     onImportLocalBackup: () -> Unit,
-    onImportMultipleLocalBackups: () -> Unit = {},
     totalSnapshotsCount: Int = 0,
     onToggleCounterMonitoring: (counterKey: String, enabled: Boolean) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
-    var expandedSections by remember {
-        mutableStateOf(setOf(SettingsAccordionSection.MONITORING))
-    }
-
-    fun toggleSection(section: SettingsAccordionSection) {
-        expandedSections = if (section in expandedSections) {
-            expandedSections - section
-        } else {
-            expandedSections + section
-        }
-    }
-
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
@@ -94,14 +64,7 @@ fun SettingsScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item(key = "settings_monitoring") {
-            SettingsAccordionCard(
-                title = stringResource(R.string.settings_section_monitoring_title),
-                subtitle = stringResource(R.string.settings_section_monitoring_sub),
-                icon = AppIcons.Filled.Layers,
-                expanded = SettingsAccordionSection.MONITORING in expandedSections,
-                onToggleExpand = { toggleSection(SettingsAccordionSection.MONITORING) },
-                sectionTag = "settings_section_monitoring",
-            ) {
+            SettingsSectionCard(sectionTag = "settings_section_monitoring") {
                 SettingsMonitoringContent(
                     prefs = prefs,
                     counters = counters,
@@ -114,17 +77,7 @@ fun SettingsScreen(
         }
 
         item(key = "settings_alerts") {
-            val alertsBadge = if (prefs.quietHoursEnabled) "كتم النوم" else null
-            SettingsAccordionCard(
-                title = stringResource(R.string.settings_section_alerts_title),
-                subtitle = stringResource(R.string.settings_section_alerts_sub),
-                icon = AppIcons.Filled.NotificationsActive,
-                expanded = SettingsAccordionSection.ALERTS in expandedSections,
-                onToggleExpand = { toggleSection(SettingsAccordionSection.ALERTS) },
-                sectionTag = "settings_section_alerts",
-                badgeText = alertsBadge,
-                accentColor = if (prefs.quietHoursEnabled) SignalAmber else MaterialTheme.colorScheme.primary,
-            ) {
+            SettingsSectionCard(sectionTag = "settings_section_alerts") {
                 SettingsAlertsContent(
                     prefs = prefs,
                     onFlashDropAlertChange = onFlashDropAlertChange,
@@ -143,16 +96,7 @@ fun SettingsScreen(
         }
 
         item(key = "settings_floating") {
-            val floatingActive = prefs.floatingOverlayEnabled && hasOverlayPermission
-            SettingsAccordionCard(
-                title = stringResource(R.string.settings_section_floating_title),
-                subtitle = stringResource(R.string.settings_section_floating_sub),
-                icon = AppIcons.Filled.PictureInPictureAlt,
-                expanded = SettingsAccordionSection.FLOATING in expandedSections,
-                onToggleExpand = { toggleSection(SettingsAccordionSection.FLOATING) },
-                sectionTag = "settings_section_floating",
-                badgeText = if (floatingActive) "نشط" else null,
-            ) {
+            SettingsSectionCard(sectionTag = "settings_section_floating") {
                 SettingsFloatingContent(
                     prefs = prefs,
                     counters = counters,
@@ -165,14 +109,7 @@ fun SettingsScreen(
         }
 
         item(key = "settings_system") {
-            SettingsAccordionCard(
-                title = stringResource(R.string.settings_section_system_title),
-                subtitle = stringResource(R.string.settings_section_system_sub),
-                icon = AppIcons.Filled.Palette,
-                expanded = SettingsAccordionSection.SYSTEM in expandedSections,
-                onToggleExpand = { toggleSection(SettingsAccordionSection.SYSTEM) },
-                sectionTag = "settings_section_system",
-            ) {
+            SettingsSectionCard(sectionTag = "settings_section_system") {
                 SettingsAppearanceSystemContent(
                     prefs = prefs,
                     onThemeModeChange = onThemeModeChange,
@@ -183,14 +120,7 @@ fun SettingsScreen(
         }
 
         item(key = "settings_battery_backup") {
-            SettingsAccordionCard(
-                title = stringResource(R.string.settings_section_battery_backup_title),
-                subtitle = stringResource(R.string.settings_section_battery_backup_sub),
-                icon = AppIcons.Filled.Backup,
-                expanded = SettingsAccordionSection.BATTERY_BACKUP in expandedSections,
-                onToggleExpand = { toggleSection(SettingsAccordionSection.BATTERY_BACKUP) },
-                sectionTag = "settings_section_battery_backup",
-            ) {
+            SettingsSectionCard(sectionTag = "settings_section_battery_backup") {
                 SettingsBatteryBackupContent(
                     countersCount = counters.size,
                     totalSnapshotsCount = totalSnapshotsCount,
@@ -200,7 +130,6 @@ fun SettingsScreen(
                     onRequestUnrestrictedData = onRequestUnrestrictedData,
                     onExportLocalBackup = onExportLocalBackup,
                     onImportLocalBackup = onImportLocalBackup,
-                    onImportMultipleLocalBackups = onImportMultipleLocalBackups,
                 )
             }
         }
