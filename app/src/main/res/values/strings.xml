@@ -108,11 +108,8 @@
     <string name="btn_test_alert">تجربة التنبيه</string>
     <string name="settings_replay_onboarding">إعادة جولة التعريف</string>
 
-    <!-- Per-Counter Config Dialog -->
-    <string name="counter_config_title">تخصيص العداد</string>
+    <!-- Per-Counter Interval Label -->
     <string name="counter_config_interval">فترة الفحص</string>
-    <string name="counter_config_reset">افتراضي</string>
-    <string name="counter_config_save">حفظ</string>
 
     <!-- Onboarding -->
     <string name="onboarding_skip">تخطي</string>

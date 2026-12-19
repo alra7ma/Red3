@@ -7,20 +7,22 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -31,12 +33,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.model.CounterAccentPalette
+import com.example.model.CounterConfig
 import com.example.model.CounterProfile
 import com.example.model.MonitorPreferences
 import com.example.model.MonitorTarget
@@ -48,7 +53,7 @@ fun SettingsMonitoringContent(
     counters: List<CounterProfile>,
     formatInterval: (Int) -> String,
     onSelectCounter: (counterKey: String) -> Unit,
-    onOpenCounterConfig: (CounterProfile) -> Unit,
+    onUpdateCounterConfig: (counterKey: String, config: CounterConfig) -> Unit,
     onToggleCounterMonitoring: (counterKey: String, enabled: Boolean) -> Unit = { _, _ -> },
 ) {
     val redProfile = counters.firstOrNull { it.key == MonitorTarget.KEY_RED }
@@ -72,10 +77,20 @@ fun SettingsMonitoringContent(
             onToggleMonitoring = { enabled -> onToggleCounterMonitoring(profile.key, enabled) },
             testTag = "preset_red_option",
             trailingActions = {
-                CounterQuickActionsRow(
+                CounterIntervalSelectorRow(
                     profile = profile,
                     accent = redAccent,
-                    onConfigureCounter = { onOpenCounterConfig(profile) },
+                    formatInterval = formatInterval,
+                    onSelectInterval = { sec ->
+                        onUpdateCounterConfig(
+                            profile.key,
+                            CounterConfig(
+                                intervalSecondsOverride = sec,
+                                alertCooldownSeconds = 0,
+                                accentColorArgb = null,
+                            ),
+                        )
+                    },
                 )
             },
         )
@@ -93,10 +108,20 @@ fun SettingsMonitoringContent(
             onToggleMonitoring = { enabled -> onToggleCounterMonitoring(profile.key, enabled) },
             testTag = "preset_flex_option",
             trailingActions = {
-                CounterQuickActionsRow(
+                CounterIntervalSelectorRow(
                     profile = profile,
                     accent = flexAccent,
-                    onConfigureCounter = { onOpenCounterConfig(profile) },
+                    formatInterval = formatInterval,
+                    onSelectInterval = { sec ->
+                        onUpdateCounterConfig(
+                            profile.key,
+                            CounterConfig(
+                                intervalSecondsOverride = sec,
+                                alertCooldownSeconds = 0,
+                                accentColorArgb = null,
+                            ),
+                        )
+                    },
                 )
             },
         )
@@ -113,40 +138,62 @@ private fun buildRuleSummary(
     return "كل $intervalStr"
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CounterQuickActionsRow(
+private fun CounterIntervalSelectorRow(
     profile: CounterProfile,
     accent: Color,
-    onConfigureCounter: () -> Unit,
+    formatInterval: (Int) -> String,
+    onSelectInterval: (Int) -> Unit,
 ) {
-    Row(
+    val defaultInterval = MonitorTarget.AVAILABLE_INTERVALS_SECONDS.first()
+    val selectedInterval = profile.config.intervalSecondsOverride
+        ?.takeIf { it in MonitorTarget.AVAILABLE_INTERVALS_SECONDS }
+        ?: defaultInterval
+
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(top = 10.dp),
     ) {
-        OutlinedButton(
-            onClick = onConfigureCounter,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(48.dp)
-                .testTag("counter_config_button_${profile.key}"),
-            border = BorderStroke(1.dp, accent.copy(alpha = 0.6f)),
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = accent),
+        HorizontalDivider(color = accent.copy(alpha = 0.16f))
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = stringResource(R.string.counter_config_interval),
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold,
+            color = accent,
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            Icon(
-                imageVector = AppIcons.Filled.Tune,
-                contentDescription = null,
-                tint = accent,
-                modifier = Modifier.size(15.dp),
-            )
-            Spacer(modifier = Modifier.width(5.dp))
-            Text(
-                text = "تخصيص",
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            MonitorTarget.AVAILABLE_INTERVALS_SECONDS.forEach { sec ->
+                val isSelected = selectedInterval == sec
+                FilterChip(
+                    selected = isSelected,
+                    onClick = { onSelectInterval(sec) },
+                    label = {
+                        Text(
+                            text = formatInterval(sec),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                        )
+                    },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = accent.copy(alpha = 0.20f),
+                        selectedLabelColor = accent,
+                    ),
+                    border = FilterChipDefaults.filterChipBorder(
+                        enabled = true,
+                        selected = isSelected,
+                        borderColor = accent.copy(alpha = 0.30f),
+                        selectedBorderColor = accent,
+                    ),
+                    modifier = Modifier.testTag("counter_interval_${profile.key}_$sec"),
+                )
+            }
         }
     }
 }

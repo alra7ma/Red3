@@ -391,7 +391,8 @@ class ChartAndLifecycleFeaturesTest {
     @Test
     fun `settings monitoring section lets user select counters and open counter config`() {
         var selectedCounterKey: String? = null
-        var configuredCounterKey: String? = null
+        var updatedCounterKey: String? = null
+        var updatedConfig: com.example.model.CounterConfig? = null
         val sampleCounters = listOf(
             CounterProfile(
                 key = MonitorTarget.KEY_RED,
@@ -432,7 +433,10 @@ class ChartAndLifecycleFeaturesTest {
                         counters = sampleCounters,
                         formatInterval = IntervalDurationHelper::formatArabic,
                         onSelectCounter = { selectedCounterKey = it },
-                        onOpenCounterConfig = { configuredCounterKey = it.key },
+                        onUpdateCounterConfig = { key, config ->
+                            updatedCounterKey = key
+                            updatedConfig = config
+                        },
                     )
                 }
             }
@@ -440,16 +444,22 @@ class ChartAndLifecycleFeaturesTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithText("الرئيسي • نشط").assertIsDisplayed()
+        composeRule.onNodeWithTag("counter_config_button_${MonitorTarget.KEY_RED}").assertDoesNotExist()
+        composeRule.onNodeWithTag("counter_config_button_${MonitorTarget.KEY_FLEX}").assertDoesNotExist()
+
         composeRule.onNodeWithTag("preset_flex_option").performClick()
         composeRule.waitForIdle()
         assertEquals(null, selectedCounterKey)
 
         composeRule.onNodeWithTag("preset_red_option").performClick()
-        composeRule.onNodeWithTag("counter_config_button_${MonitorTarget.KEY_RED}").performClick()
+        composeRule.onNodeWithTag("counter_interval_${MonitorTarget.KEY_FLEX}_900").performClick()
         composeRule.waitForIdle()
 
         assertEquals(MonitorTarget.KEY_RED, selectedCounterKey)
-        assertEquals(MonitorTarget.KEY_RED, configuredCounterKey)
+        assertEquals(MonitorTarget.KEY_FLEX, updatedCounterKey)
+        assertEquals(900, updatedConfig?.intervalSecondsOverride)
+        assertEquals(0, updatedConfig?.alertCooldownSeconds)
+        assertEquals(null, updatedConfig?.accentColorArgb)
     }
 
     @Test

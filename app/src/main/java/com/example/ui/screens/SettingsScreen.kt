@@ -22,7 +22,6 @@ import com.example.model.CounterConfig
 import com.example.model.CounterProfile
 import com.example.model.FloatingOverlayConfig
 import com.example.model.MonitorPreferences
-import com.example.ui.components.CounterConfigDialog
 import com.example.ui.screens.settings.SettingsAccordionCard
 import com.example.ui.screens.settings.SettingsAlertsContent
 import com.example.ui.screens.settings.SettingsAppearanceSystemContent
@@ -87,17 +86,6 @@ fun SettingsScreen(
         }
     }
 
-    var configDialogCounter by remember { mutableStateOf<CounterProfile?>(null) }
-
-    configDialogCounter?.let { targetCounter ->
-        CounterConfigDialog(
-            counter = targetCounter,
-            formatInterval = formatInterval,
-            onDismiss = { configDialogCounter = null },
-            onSave = { updatedConfig -> onUpdateCounterConfig(targetCounter.key, updatedConfig) },
-        )
-    }
-
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
@@ -120,7 +108,7 @@ fun SettingsScreen(
                     counters = counters,
                     formatInterval = formatInterval,
                     onSelectCounter = onSelectCounter,
-                    onOpenCounterConfig = { configDialogCounter = it },
+                    onUpdateCounterConfig = onUpdateCounterConfig,
                     onToggleCounterMonitoring = onToggleCounterMonitoring,
                 )
             }
