@@ -31,6 +31,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -118,8 +119,7 @@ fun SettingsAlertsContent(
     }
 
     SettingSwitchRow(
-        title = "الفرز الخلفي التلقائي عند القفزات",
-        subtitle = "التقاط الأرقام المميزة وحفظها بالأرشيف تلقائياً عند كل زيادة",
+        title = "الفرز التلقائي عند القفزات",
         checked = prefs.autoVipSnapshotOnDropEnabled,
         onCheckedChange = onAutoVipSnapshotChange,
         testTag = "switch_auto_vip_snapshot",
@@ -132,28 +132,38 @@ fun SettingsAlertsContent(
     )
 
     // Quiet Sleep Hours
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(
-            imageVector = AppIcons.Filled.Bedtime,
-            contentDescription = null,
-            tint = if (prefs.quietHoursEnabled) SignalAmber else MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(18.dp),
-        )
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(
-            text = "كتم التنبيهات في وقت النوم",
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = AppIcons.Filled.Bedtime,
+                contentDescription = null,
+                tint = if (prefs.quietHoursEnabled) SignalAmber else MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = "كتم التنبيهات في وقت النوم",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+        Switch(
+            checked = prefs.quietHoursEnabled,
+            onCheckedChange = onQuietHoursEnabledChange,
+            modifier = Modifier.testTag("switch_quiet_hours"),
         )
     }
-
-    SettingSwitchRow(
-        title = "",
-        subtitle = "كتم التنبيهات ليلاً مع ملخص صباحي",
-        checked = prefs.quietHoursEnabled,
-        onCheckedChange = onQuietHoursEnabledChange,
-        testTag = "switch_quiet_hours",
-    )
 
     if (prefs.quietHoursEnabled) {
         Row(
@@ -243,7 +253,6 @@ fun SettingsAlertsContent(
 
     SettingSwitchRow(
         title = "إنذار عند الزيادة",
-        subtitle = "إشعار عاجل مع زر فرز VIP عند رصد ضخ مفاجئ",
         checked = prefs.flashDropAlertEnabled,
         onCheckedChange = onFlashDropAlertChange,
         testTag = "switch_flash_drop",

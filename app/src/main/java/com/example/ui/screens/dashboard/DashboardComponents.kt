@@ -276,7 +276,7 @@ fun CadenceAndStopwatchStrip(
                         modifier = Modifier.size(15.dp),
                     )
                     Text(
-                        text = "منذ آخر تغيّر",
+                        text = "المدة منذ آخر تغيير",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -333,7 +333,7 @@ fun CadenceAndStopwatchStrip(
                         modifier = Modifier.size(15.dp),
                     )
                     Text(
-                        text = "منذ آخر زيادة",
+                        text = "المدة منذ آخر زيادة",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,

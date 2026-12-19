@@ -320,7 +320,7 @@ class ExampleUnitTest {
       snap(4L, 109L, 105L, -4L, ChangeDirection.DECREASED),
     )
     assertEquals(
-      0,
+      4,
       computeTelemetryChartPointsCount(
         points = onlySmallIncreases,
         window = ChartTimeWindow.SINCE_LAST_SURGE,

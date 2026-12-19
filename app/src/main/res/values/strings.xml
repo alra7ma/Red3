@@ -22,8 +22,8 @@
     <string name="hero_quiet_active_chip">كتم النوم</string>
 
     <!-- Stats -->
-    <string name="stat_decreased_since_sudden">النقص منذ آخر ضخ مفاجئ</string>
-    <string name="stat_last_check">آخر فحص</string>
+    <string name="stat_decreased_since_sudden">النقص منذ آخر زيادة</string>
+    <string name="stat_last_check">توقيت آخر فحص</string>
     <string name="trend_chart_title">مخطط العداد</string>
     <string name="empty_history_title">لا توجد تغيرات بعد</string>
     <string name="empty_history_tip">تُحفظ هنا كل زيادة أو تناقص تلقائياً</string>

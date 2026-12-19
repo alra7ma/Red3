@@ -16,7 +16,6 @@ fun SettingsFloatingContent(
 ) {
     SettingSwitchRow(
         title = "العداد العائم",
-        subtitle = "عرض القراءة فوق التطبيقات",
         checked = prefs.floatingOverlayEnabled && hasOverlayPermission,
         onCheckedChange = { wantEnabled ->
             if (wantEnabled && !hasOverlayPermission) {

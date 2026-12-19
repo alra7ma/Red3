@@ -51,7 +51,7 @@ android {
       signingConfig = signingConfigs.getByName("release")
     }
     debug {
-      isDebuggable = false
+      isDebuggable = true
       isCrunchPngs = true
       isMinifyEnabled = true
       isShrinkResources = true

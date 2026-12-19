@@ -436,14 +436,7 @@ fun TelemetrySparklineCard(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
-                        text = if (
-                            activeWindow == ChartTimeWindow.SINCE_LAST_SURGE &&
-                            findLastSuddenSurgeIndex(validSnapshots, minAlertDelta) == -1
-                        ) {
-                            stringResource(R.string.chart_no_sudden_surge)
-                        } else {
-                            "يلزم قراءتان على الأقل لعرض المخطط."
-                        },
+                        text = "يلزم قراءتان على الأقل لعرض المخطط.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -622,7 +615,7 @@ private fun filterSnapshotsByWindow(
         ChartTimeWindow.SINCE_LAST_SURGE -> {
             val lastSurgeIdx = findLastSuddenSurgeIndex(sorted, minAlertDelta)
             if (lastSurgeIdx == -1) {
-                emptyList()
+                sorted
             } else {
                 val startIdx = (lastSurgeIdx - 1).coerceAtLeast(0)
                 sorted.subList(startIdx, sorted.size)

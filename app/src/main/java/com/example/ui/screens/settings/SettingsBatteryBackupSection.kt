@@ -104,26 +104,6 @@ fun SettingsBatteryBackupContent(
             )
         }
 
-        OutlinedButton(
-            onClick = onOpenAppSettings,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(48.dp)
-                .testTag("settings_open_app_settings_button"),
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.Settings,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = stringResource(R.string.settings_open_app_settings),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-
         if (isUnusedAppRestrictionsSupported) {
             OutlinedButton(
                 onClick = onRequestDisableUnusedAppRestrictions,
@@ -150,6 +130,26 @@ fun SettingsBatteryBackupContent(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+        }
+
+        OutlinedButton(
+            onClick = onOpenAppSettings,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .testTag("settings_open_app_settings_button"),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Settings,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = stringResource(R.string.settings_open_app_settings),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 
@@ -181,7 +181,7 @@ fun SettingsBatteryBackupContent(
                 .padding(12.dp),
         ) {
             Text(
-                text = "المتاح حالياً: $countersCount عداد • $totalSnapshotsCount سجل قراءة",
+                text = "المتاح حالياً: $totalSnapshotsCount سجل قراءة",
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.primary,

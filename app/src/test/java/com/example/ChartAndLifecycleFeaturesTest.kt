@@ -883,16 +883,16 @@ class ChartAndLifecycleFeaturesTest {
         composeRule.onNodeWithTag("settings_list")
             .performScrollToNode(hasTestTag("settings_data_unrestricted_button"))
         composeRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("settings_open_app_settings_button"))
-        composeRule.onNodeWithTag("settings_list")
             .performScrollToNode(hasTestTag("settings_unused_app_restrictions_button"))
+        composeRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("settings_open_app_settings_button"))
         val batteryBounds = composeRule.onNodeWithTag("settings_battery_button").fetchSemanticsNode().boundsInRoot
         val dataBounds = composeRule.onNodeWithTag("settings_data_unrestricted_button").fetchSemanticsNode().boundsInRoot
-        val appSettingsBounds = composeRule.onNodeWithTag("settings_open_app_settings_button").fetchSemanticsNode().boundsInRoot
         val unusedRestrictionsBounds = composeRule.onNodeWithTag("settings_unused_app_restrictions_button").fetchSemanticsNode().boundsInRoot
+        val appSettingsBounds = composeRule.onNodeWithTag("settings_open_app_settings_button").fetchSemanticsNode().boundsInRoot
         assertTrue(dataBounds.top >= batteryBounds.bottom)
-        assertTrue(appSettingsBounds.top >= dataBounds.bottom)
-        assertTrue(unusedRestrictionsBounds.top >= appSettingsBounds.bottom)
+        assertTrue(unusedRestrictionsBounds.top >= dataBounds.bottom)
+        assertTrue(appSettingsBounds.top >= unusedRestrictionsBounds.bottom)
         composeRule.onNodeWithText("فتح إعدادات التطبيق").assertExists()
         composeRule.onNodeWithText("منع إيقاف النشاط ✓").assertExists()
         composeRule.onNodeWithTag("settings_open_app_settings_button").performClick()
