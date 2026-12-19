@@ -101,7 +101,6 @@ fun SettingsScreen(
                 expanded = SettingsAccordionSection.MONITORING in expandedSections,
                 onToggleExpand = { toggleSection(SettingsAccordionSection.MONITORING) },
                 sectionTag = "settings_section_monitoring",
-                badgeText = "ريد • فليكس",
             ) {
                 SettingsMonitoringContent(
                     prefs = prefs,

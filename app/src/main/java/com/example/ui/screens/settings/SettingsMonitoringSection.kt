@@ -16,8 +16,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -65,7 +63,6 @@ fun SettingsMonitoringContent(
         CounterSelectorRow(
             profile = profile,
             title = "فودافون ريد",
-            badgeText = "الرئيسي • نشط",
             ruleSummary = buildRuleSummary(profile, prefs.intervalSeconds, formatInterval),
             accent = redAccent,
             isPrimary = true,
@@ -100,7 +97,6 @@ fun SettingsMonitoringContent(
         CounterSelectorRow(
             profile = profile,
             title = "فودافون فليكس",
-            badgeText = "ثانوي",
             ruleSummary = buildRuleSummary(profile, prefs.intervalSeconds, formatInterval),
             accent = flexAccent,
             isPrimary = false,
@@ -202,7 +198,6 @@ private fun CounterIntervalSelectorRow(
 private fun CounterSelectorRow(
     profile: CounterProfile,
     title: String,
-    badgeText: String,
     ruleSummary: String,
     accent: Color,
     isPrimary: Boolean,
@@ -243,14 +238,6 @@ private fun CounterSelectorRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (isPrimary) {
-                    Icon(
-                        imageVector = Icons.Filled.CheckCircle,
-                        contentDescription = "العداد الرئيسي والنشط دائماً",
-                        tint = accent,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
                 Box(
                     modifier = Modifier
                         .size(28.dp)
@@ -266,30 +253,13 @@ private fun CounterSelectorRow(
                     )
                 }
                 Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Surface(
-                            shape = MaterialTheme.shapes.small,
-                            color = accent.copy(alpha = if (isPrimary) 0.16f else 0.12f),
-                        ) {
-                            Text(
-                                text = badgeText,
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = accent,
-                            )
-                        }
-                    }
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                     Text(
                         text = "$ruleSummary • ${if (profile.isMonitoringEnabled) "مراقبة نشطة" else "مراقبة متوقفة"}",
                         style = MaterialTheme.typography.labelSmall,

@@ -20,6 +20,7 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -443,7 +444,9 @@ class ChartAndLifecycleFeaturesTest {
         }
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithText("الرئيسي • نشط").assertIsDisplayed()
+        composeRule.onNodeWithText("الرئيسي • نشط").assertDoesNotExist()
+        composeRule.onNodeWithText("ثانوي").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("العداد الرئيسي والنشط دائماً").assertDoesNotExist()
         composeRule.onNodeWithTag("counter_config_button_${MonitorTarget.KEY_RED}").assertDoesNotExist()
         composeRule.onNodeWithTag("counter_config_button_${MonitorTarget.KEY_FLEX}").assertDoesNotExist()
 
