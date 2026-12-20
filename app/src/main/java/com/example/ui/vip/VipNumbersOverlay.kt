@@ -504,6 +504,10 @@ fun VipNumbersOverlay(
 
                                     VipTab.STATS -> StatsTabScreen(
                                         analysisResult = uiState.analysisResult,
+                                        metricsByNumber = uiState.metricsByNumber,
+                                        newlyArrivedNumbers = uiState.newlyArrivedNumbers,
+                                        starredNumbers = starredNumbers,
+                                        onToggleStar = toggleStar,
                                         onCopiedReport = {},
                                     )
 

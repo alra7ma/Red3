@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -233,13 +234,22 @@ fun RedCounterMonitorRoot(
     }
 
     var backupTreeUri by remember { mutableStateOf(BackupStorageHelper.readBackupTreeUri(context)) }
+    var canWriteBackupDirectly by remember { mutableStateOf(false) }
+    var showBackupFolderSetupDialog by remember { mutableStateOf(false) }
+    var triggerExportOnBackupDialogConfirm by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        val writable = withContext(Dispatchers.IO) {
+            BackupStorageHelper.canWriteDirectlyToInternalRoot()
+        }
+        canWriteBackupDirectly = writable
+    }
     var backupFolderStatusText by remember {
         val lastMeta = BackupStorageHelper.readLastBackupMeta(context)
         mutableStateOf(
             when {
                 lastMeta != null -> "آخر نسخة: ${lastMeta.first}"
-                backupTreeUri != null -> "المجلد مرتبط وجاهز للحفظ المباشر"
-                else -> "عند أول تصدير اختر أو أنشئ مجلد «${BackupStorageHelper.BACKUP_FOLDER_NAME}» في جذر الذاكرة الداخلية"
+                backupTreeUri != null -> "المجلد التلقائي جاهز للحفظ المباشر"
+                else -> "يُحفظ تلقائياً داخل «${BackupStorageHelper.BACKUP_FOLDER_NAME}» بعد ربطه مرة واحدة"
             },
         )
     }
@@ -294,9 +304,26 @@ fun RedCounterMonitorRoot(
         val currentUri = BackupStorageHelper.readBackupTreeUri(context)
         if (currentUri != null) {
             saveBackupToTree(currentUri)
-        } else {
-            pendingExportAfterFolderPick = true
-            pickBackupFolderLauncher.launch(BackupStorageHelper.buildInitialBackupFolderUri())
+            return
+        }
+        coroutineScope.launch {
+            backupFolderStatusText = "جاري حفظ النسخة الاحتياطية…"
+            val json = viewModel.exportLocalBackupJson()
+            val fileName = BackupStorageHelper.buildBackupFileName()
+            val directResult = withContext(Dispatchers.IO) {
+                BackupStorageHelper.trySaveDirectlyToInternalRoot(
+                    context = context,
+                    fileName = fileName,
+                    jsonContent = json,
+                )
+            }
+            if (directResult != null && directResult.success) {
+                backupFolderStatusText = "تم الحفظ تلقائياً: ${directResult.fileName}"
+            } else {
+                backupFolderStatusText = "يلزم ربط مجلد «${BackupStorageHelper.BACKUP_FOLDER_NAME}» مرة واحدة"
+                triggerExportOnBackupDialogConfirm = true
+                showBackupFolderSetupDialog = true
+            }
         }
     }
 
@@ -665,10 +692,14 @@ fun RedCounterMonitorRoot(
                                     BackupStorageHelper.formatTreeDisplayPath(context, backupTreeUri)
                                 },
                                 backupFolderStatusText = backupFolderStatusText,
-                                isBackupFolderLinked = backupTreeUri != null,
-                                onChangeBackupFolder = {
-                                    pendingExportAfterFolderPick = false
-                                    pickBackupFolderLauncher.launch(BackupStorageHelper.buildInitialBackupFolderUri())
+                                isBackupFolderLinked = backupTreeUri != null || canWriteBackupDirectly,
+                                onChangeBackupFolder = if (canWriteBackupDirectly && backupTreeUri == null) {
+                                    null
+                                } else {
+                                    {
+                                        triggerExportOnBackupDialogConfirm = false
+                                        showBackupFolderSetupDialog = true
+                                    }
                                 },
                                 totalSnapshotsCount = state.allHistory.size,
                                 onToggleCounterMonitoring = viewModel::setCounterMonitoringEnabled,
@@ -692,6 +723,40 @@ fun RedCounterMonitorRoot(
                 preview = batchPreview,
                 onConfirm = viewModel::confirmBatchBackupImport,
                 onDismiss = viewModel::dismissBatchBackupImport,
+            )
+        }
+
+        if (showBackupFolderSetupDialog) {
+            AlertDialog(
+                onDismissRequest = { showBackupFolderSetupDialog = false },
+                title = {
+                    Text(
+                        text = "مجلد النسخ الاحتياطي التلقائي",
+                        fontWeight = FontWeight.Bold,
+                    )
+                },
+                text = {
+                    Text(
+                        text = "سيتم حفظ جميع النسخ تلقائياً داخل مجلد «${BackupStorageHelper.BACKUP_FOLDER_NAME}» في جذر الذاكرة الداخلية. " +
+                            "بسبب قيود أندرويد للوصول إلى جذر الذاكرة، اضغط «متابعة» ثم أنشئ أو اختر مجلد «${BackupStorageHelper.BACKUP_FOLDER_NAME}» واضغط «استخدام هذا المجلد» مرة واحدة فقط.",
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            showBackupFolderSetupDialog = false
+                            pendingExportAfterFolderPick = triggerExportOnBackupDialogConfirm
+                            pickBackupFolderLauncher.launch(BackupStorageHelper.buildInitialBackupFolderUri())
+                        },
+                    ) {
+                        Text("متابعة")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showBackupFolderSetupDialog = false }) {
+                        Text("إلغاء")
+                    }
+                },
             )
         }
 

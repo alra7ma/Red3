@@ -623,8 +623,7 @@ private fun filterSnapshotsByWindow(
             if (lastSurgeIdx == -1) {
                 sorted
             } else {
-                val startIdx = (lastSurgeIdx - 1).coerceAtLeast(0)
-                sorted.subList(startIdx, sorted.size)
+                sorted.subList(lastSurgeIdx, sorted.size)
             }
         }
         ChartTimeWindow.CUSTOM -> {

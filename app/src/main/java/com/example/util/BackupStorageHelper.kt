@@ -108,6 +108,41 @@ object BackupStorageHelper {
             }
         }.getOrDefault(false)
 
+    fun resolveInternalRootBackupFolder(): File =
+        File(Environment.getExternalStorageDirectory(), BACKUP_FOLDER_NAME)
+
+    fun canWriteDirectlyToInternalRoot(): Boolean = runCatching {
+        val dir = resolveInternalRootBackupFolder()
+        if (!dir.exists() && !dir.mkdirs()) return@runCatching false
+        dir.isDirectory && dir.canWrite()
+    }.getOrDefault(false)
+
+    fun trySaveDirectlyToInternalRoot(
+        context: Context,
+        fileName: String,
+        jsonContent: String,
+    ): BackupSaveResult? = runCatching {
+        val dir = resolveInternalRootBackupFolder()
+        if (!dir.exists() && !dir.mkdirs()) return@runCatching null
+        if (!dir.isDirectory || !dir.canWrite()) return@runCatching null
+        var targetFile = File(dir, fileName)
+        if (targetFile.exists()) {
+            val base = fileName.removeSuffix(".json")
+            var idx = 1
+            while (targetFile.exists()) {
+                targetFile = File(dir, "${base}_$idx.json")
+                idx++
+            }
+        }
+        targetFile.writeText(jsonContent, Charsets.UTF_8)
+        recordLastBackupMeta(context, targetFile.name, System.currentTimeMillis())
+        BackupSaveResult(
+            success = true,
+            fileName = targetFile.name,
+            folderDisplayPath = BACKUP_FOLDER_DISPLAY_PATH,
+        )
+    }.getOrNull()
+
     fun saveJsonBackupToTree(
         context: Context,
         treeUri: Uri,

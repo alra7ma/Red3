@@ -277,7 +277,7 @@ class ExampleUnitTest {
   }
 
   @Test
-  fun sinceLastSurge_ignoresSmallIncreasesAndStartsFromLastSuddenSurgeWithAnchor() {
+  fun sinceLastSurge_ignoresSmallIncreasesAndStartsAtLastSuddenSurgeReading() {
     val base = 1_700_000_000_000L
     fun snap(id: Long, prev: Long?, count: Long, delta: Long, dir: ChangeDirection) = MonitorSnapshotEntity(
       id = id,
@@ -296,16 +296,16 @@ class ExampleUnitTest {
       snap(1L, null, 100L, 0L, ChangeDirection.BASELINE),
       snap(2L, 100L, 90L, -10L, ChangeDirection.DECREASED),
       snap(3L, 90L, 115L, 25L, ChangeDirection.INCREASED),   // earlier sudden surge
-      snap(4L, 115L, 108L, -7L, ChangeDirection.DECREASED),  // anchor before last sudden surge
+      snap(4L, 115L, 108L, -7L, ChangeDirection.DECREASED),  // pre-surge reading (excluded!)
       snap(5L, 108L, 128L, 20L, ChangeDirection.INCREASED),  // last sudden surge (>= 10)
       snap(6L, 128L, 124L, -4L, ChangeDirection.DECREASED),
       snap(7L, 124L, 129L, 5L, ChangeDirection.INCREASED),   // small increase (must be ignored!)
       snap(8L, 129L, 120L, -9L, ChangeDirection.DECREASED),
     )
 
-    // Expect snapshots 4, 5, 6, 7, 8 (5 points)
+    // Expect snapshots 5, 6, 7, 8 (4 points — first reading is the high post-surge value)
     assertEquals(
-      5,
+      4,
       computeTelemetryChartPointsCount(
         points = snapshots,
         window = ChartTimeWindow.SINCE_LAST_SURGE,

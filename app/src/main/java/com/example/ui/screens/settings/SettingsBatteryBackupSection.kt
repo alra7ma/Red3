@@ -193,7 +193,7 @@ fun SettingsBatteryBackupContent(
                 color = MaterialTheme.colorScheme.primary,
             )
             Text(
-                text = "مجلد الحفظ: $backupFolderPath",
+                text = "المجلد التلقائي: $backupFolderPath",
                 style = MaterialTheme.typography.bodySmall,
                 color = if (isBackupFolderLinked) {
                     MaterialTheme.colorScheme.onSurface
@@ -223,9 +223,9 @@ fun SettingsBatteryBackupContent(
         ) {
             Text(
                 text = if (isBackupFolderLinked) {
-                    "تغيير مجلد الحفظ (عداد الأرقام)"
+                    "إعادة ربط مجلد «عداد الأرقام»"
                 } else {
-                    "اختيار مجلد «عداد الأرقام» في الذاكرة الداخلية"
+                    "ربط مجلد «عداد الأرقام» التلقائي"
                 },
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
