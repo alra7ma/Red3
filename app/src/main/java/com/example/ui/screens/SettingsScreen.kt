@@ -72,6 +72,10 @@ fun SettingsScreen(
     onReplayOnboarding: () -> Unit,
     onExportLocalBackup: () -> Unit,
     onImportLocalBackup: () -> Unit,
+    backupFolderPath: String = com.example.util.BackupStorageHelper.BACKUP_FOLDER_DISPLAY_PATH,
+    backupFolderStatusText: String? = null,
+    isBackupFolderLinked: Boolean = false,
+    onChangeBackupFolder: (() -> Unit)? = null,
     totalSnapshotsCount: Int = 0,
     onToggleCounterMonitoring: (counterKey: String, enabled: Boolean) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
@@ -162,6 +166,10 @@ fun SettingsScreen(
                     onRequestDisableUnusedAppRestrictions = onRequestDisableUnusedAppRestrictions,
                     onExportLocalBackup = onExportLocalBackup,
                     onImportLocalBackup = onImportLocalBackup,
+                    backupFolderPath = backupFolderPath,
+                    backupFolderStatusText = backupFolderStatusText,
+                    isBackupFolderLinked = isBackupFolderLinked,
+                    onChangeBackupFolder = onChangeBackupFolder,
                 )
             }
         }

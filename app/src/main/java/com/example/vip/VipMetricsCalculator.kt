@@ -29,7 +29,7 @@ data class FamilyStepBucket(
 }
 
 enum class RegistrySortMode(val label: String) {
-    SPEC_ORDER("ترتيب المواصفة"),
+    SPEC_ORDER("تصاعدي"),
     RAREST_FIRST("الأندر أولاً"),
     MOST_PHONETIC("الأسلس نطقاً"),
 }

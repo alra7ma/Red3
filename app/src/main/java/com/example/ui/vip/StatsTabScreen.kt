@@ -76,18 +76,15 @@ fun StatsTabScreen(
     val totalBase = analysisResult.analyzedNumbers.size.coerceAtLeast(1)
     val displayedRows = remember(analysisResult) {
         val orderMap = mapOf(
-            2 to 0,   // الإجمالي (الفريدة)
-            3 to 1,   // المقبولون
-            4 to 2,   // المستبعدون
-            8 to 3,   // المقبولون بحسب المجموعة ١
-            9 to 4,   // المقبولون بحسب المجموعة ٢
-            10 to 5,  // المقبولون بحسب المجموعة ٣
-            5 to 6,   // مرجعي فقط
-            6 to 7,   // نمطي فقط
-            7 to 8,   // مرجعي ونمطي معا
+            8 to 0,   // المقبولون بحسب المجموعة ١
+            9 to 1,   // المقبولون بحسب المجموعة ٢
+            10 to 2,  // المقبولون بحسب المجموعة ٣
+            5 to 3,   // مرجعي فقط
+            6 to 4,   // نمطي فقط
+            7 to 5,   // مرجعي ونمطي معا
         )
         val coreAndPatternRows = analysisResult.statsTable20
-            .filter { it.label != "الظهورات الخام" && it.index <= 17 }
+            .filter { it.index in 5..17 }
             .sortedBy { row -> orderMap[row.index] ?: (row.index + 100) }
 
         val acceptedNums = analysisResult.analyzedNumbers

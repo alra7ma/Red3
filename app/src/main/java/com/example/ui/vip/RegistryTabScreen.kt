@@ -5,8 +5,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -46,6 +44,7 @@ import com.example.util.copyPlainTextToClipboard
 import com.example.vip.AcceptanceStatus
 import com.example.vip.AnalyzedNumber
 import com.example.vip.ClassificationGroup
+import com.example.vip.ClassificationRule
 import com.example.vip.RegistrySortMode
 import com.example.vip.SpecAnalyzer
 import com.example.vip.VipAnalysisResult
@@ -57,19 +56,6 @@ private enum class RegistryViewMode(val label: String) {
     QUICK_LIST("القائمة"),
 }
 
-private enum class QuickFilter(val label: String) {
-    ALL("الكل"),
-    NEW_ONLY("وافد جديد"),
-    MIRROR("تناظر وانعكاس"),
-    DUAL("مزدوج"),
-    REF_ONLY("مرجعي"),
-    PATTERN_ONLY("نمطي"),
-    GROUP_1("م١"),
-    GROUP_2("م٢"),
-    GROUP_3("م٣"),
-}
-
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RegistryTabScreen(
     analysisResult: VipAnalysisResult?,
@@ -88,18 +74,33 @@ fun RegistryTabScreen(
                 .padding(24.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text(
-                text = "لا توجد أرقام محللة بعد.",
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Icon(
+                    imageVector = AppIcons.AutoMirrored.Filled.ListAlt,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
+                    modifier = Modifier.size(40.dp),
+                )
+                Text(
+                    text = "لا توجد أرقام محللة بعد",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = "ابدأ الفرز من تبويب الاستخراج أولاً.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
         return
     }
 
     val context = LocalContext.current
     var viewMode by remember { mutableStateOf(RegistryViewMode.GROUPED) }
-    var quickFilter by remember { mutableStateOf(QuickFilter.ALL) }
     var sortMode by remember { mutableStateOf(RegistrySortMode.SPEC_ORDER) }
     val expandedGroups = remember {
         mutableStateMapOf(
@@ -107,6 +108,9 @@ fun RegistryTabScreen(
             ClassificationGroup.GROUP_2 to true,
             ClassificationGroup.GROUP_3 to true,
         )
+    }
+    val expandedRules = remember {
+        mutableStateMapOf<ClassificationRule, Boolean>()
     }
 
     val resolvedMetricsMap = remember(analysisResult.analyzedNumbers, metricsByNumber) {
@@ -167,22 +171,6 @@ fun RegistryTabScreen(
         }
     }
 
-    val quickFiltered = remember(filteredAccepted, quickFilter, newlyArrivedNumbers, resolvedMetricsMap) {
-        when (quickFilter) {
-            QuickFilter.ALL -> filteredAccepted
-            QuickFilter.NEW_ONLY -> filteredAccepted.filter { it.number in newlyArrivedNumbers }
-            QuickFilter.MIRROR -> filteredAccepted.filter {
-                resolvedMetricsMap[it.number]?.hasMirrorOrPalindrome == true
-            }
-            QuickFilter.DUAL -> filteredAccepted.filter { it.acceptanceStatus == AcceptanceStatus.ACCEPTED_DUAL }
-            QuickFilter.REF_ONLY -> filteredAccepted.filter { it.acceptanceStatus == AcceptanceStatus.ACCEPTED_REFERENCE_ONLY }
-            QuickFilter.PATTERN_ONLY -> filteredAccepted.filter { it.acceptanceStatus == AcceptanceStatus.ACCEPTED_PATTERN_ONLY }
-            QuickFilter.GROUP_1 -> filteredAccepted.filter { it.primaryGroup == ClassificationGroup.GROUP_1 }
-            QuickFilter.GROUP_2 -> filteredAccepted.filter { it.primaryGroup == ClassificationGroup.GROUP_2 }
-            QuickFilter.GROUP_3 -> filteredAccepted.filter { it.primaryGroup == ClassificationGroup.GROUP_3 }
-        }
-    }
-
     Box(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter,
@@ -212,7 +200,6 @@ fun RegistryTabScreen(
                     Surface(
                         onClick = {
                             viewMode = RegistryViewMode.QUICK_LIST
-                            quickFilter = QuickFilter.NEW_ONLY
                         },
                         shape = MaterialTheme.shapes.medium,
                         color = SignalEmerald.copy(alpha = 0.14f),
@@ -316,32 +303,10 @@ fun RegistryTabScreen(
 
             when (viewMode) {
                 RegistryViewMode.QUICK_LIST -> {
-                item(key = "registry_quick_filter_row") {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        QuickFilter.entries.forEach { chip ->
-                            if (chip == QuickFilter.NEW_ONLY && newlyArrivedNumbers.isEmpty()) return@forEach
-                            val chipLabel = if (chip == QuickFilter.NEW_ONLY) {
-                                "${chip.label} (${newlyArrivedNumbers.size})"
-                            } else {
-                                chip.label
-                            }
-                            FilterChip(
-                                selected = quickFilter == chip,
-                                onClick = { quickFilter = chip },
-                                label = { Text(chipLabel) },
-                                modifier = Modifier.testTag("registry_filter_${chip.name}"),
-                            )
-                        }
-                    }
-                }
-
-                if (quickFiltered.isEmpty()) {
+                if (filteredAccepted.isEmpty()) {
                     item(key = "registry_empty_quick") { EmptyRegistryNotice() }
                 } else {
-                    items(quickFiltered, key = { it.number }) { item ->
+                    items(filteredAccepted, key = { it.number }) { item ->
                         AnalyzedNumberCard(
                             item = item,
                             metrics = resolvedMetricsMap[item.number],
@@ -372,27 +337,32 @@ fun RegistryTabScreen(
                         }
                         if (isExpanded) {
                             section.ruleBuckets.forEach { bucket ->
+                                val isRuleExpanded = expandedRules[bucket.rule] ?: true
                                 item(key = "rule_${bucket.rule.name}") {
                                     RuleBucketHeader(
                                         rule = bucket.rule,
                                         count = bucket.numbers.size,
+                                        expanded = isRuleExpanded,
+                                        onToggle = { expandedRules[bucket.rule] = !isRuleExpanded },
                                     )
                                 }
-                                items(
-                                    items = bucket.numbers,
-                                    key = { "num_${bucket.rule.name}_${it.number}" },
-                                ) { item ->
-                                    AnalyzedNumberCard(
-                                        item = item,
-                                        metrics = resolvedMetricsMap[item.number],
-                                        isNewDrop = item.number in newlyArrivedNumbers,
-                                        isStarred = item.number in starredNumbers,
-                                        onToggleStar = { onToggleStar(item) },
-                                        onCopy = {
-                                            context.copyPlainTextToClipboard(item.number)
-                                            onCopied("تم نسخ ${item.number}")
-                                        },
-                                    )
+                                if (isRuleExpanded) {
+                                    items(
+                                        items = bucket.numbers,
+                                        key = { "num_${bucket.rule.name}_${it.number}" },
+                                    ) { item ->
+                                        AnalyzedNumberCard(
+                                            item = item,
+                                            metrics = resolvedMetricsMap[item.number],
+                                            isNewDrop = item.number in newlyArrivedNumbers,
+                                            isStarred = item.number in starredNumbers,
+                                            onToggleStar = { onToggleStar(item) },
+                                            onCopy = {
+                                                context.copyPlainTextToClipboard(item.number)
+                                                onCopied("تم نسخ ${item.number}")
+                                            },
+                                        )
+                                    }
                                 }
                             }
                         }

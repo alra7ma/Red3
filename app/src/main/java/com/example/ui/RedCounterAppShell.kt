@@ -78,15 +78,13 @@ import com.example.ui.screens.SettingsScreen
 import com.example.ui.theme.SignalAmber
 import com.example.ui.theme.SignalEmerald
 import com.example.ui.vip.VipNumbersOverlay
+import com.example.util.BackupStorageHelper
 import com.example.util.SystemSettingsHelper
 import com.example.vip.VipNumbersViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -234,19 +232,71 @@ fun RedCounterMonitorRoot(
         pendingOverlayEnableAfterGrant = false
     }
 
-    val exportBackupLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/json"),
-    ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
+    var backupTreeUri by remember { mutableStateOf(BackupStorageHelper.readBackupTreeUri(context)) }
+    var backupFolderStatusText by remember {
+        val lastMeta = BackupStorageHelper.readLastBackupMeta(context)
+        mutableStateOf(
+            when {
+                lastMeta != null -> "آخر نسخة: ${lastMeta.first}"
+                backupTreeUri != null -> "المجلد مرتبط وجاهز للحفظ المباشر"
+                else -> "عند أول تصدير اختر أو أنشئ مجلد «${BackupStorageHelper.BACKUP_FOLDER_NAME}» في جذر الذاكرة الداخلية"
+            },
+        )
+    }
+    var pendingExportAfterFolderPick by remember { mutableStateOf(false) }
+
+    lateinit var pickBackupFolderLauncher: androidx.activity.result.ActivityResultLauncher<Uri?>
+
+    fun saveBackupToTree(treeUri: Uri) {
         coroutineScope.launch {
-            runCatching {
-                val json = viewModel.exportLocalBackupJson()
-                withContext(Dispatchers.IO) {
-                    context.contentResolver.openOutputStream(uri)?.use { stream ->
-                        stream.write(json.toByteArray(Charsets.UTF_8))
-                    } ?: error("تعذر فتح ملف التصدير")
-                }
+            backupFolderStatusText = "جاري حفظ النسخة الاحتياطية…"
+            val json = viewModel.exportLocalBackupJson()
+            val fileName = BackupStorageHelper.buildBackupFileName()
+            val result = withContext(Dispatchers.IO) {
+                BackupStorageHelper.saveJsonBackupToTree(
+                    context = context,
+                    treeUri = treeUri,
+                    fileName = fileName,
+                    jsonContent = json,
+                )
             }
+            if (result.success) {
+                backupTreeUri = treeUri
+                backupFolderStatusText = "تم الحفظ: ${result.fileName}"
+            } else {
+                BackupStorageHelper.clearBackupTreeUri(context)
+                backupTreeUri = null
+                backupFolderStatusText = result.errorMessage ?: "أعد اختيار مجلد «${BackupStorageHelper.BACKUP_FOLDER_NAME}»"
+                pendingExportAfterFolderPick = true
+                pickBackupFolderLauncher.launch(BackupStorageHelper.buildInitialBackupFolderUri())
+            }
+        }
+    }
+
+    pickBackupFolderLauncher = rememberLauncherForActivityResult(
+        contract = BackupStorageHelper.OpenBackupFolderContract(),
+    ) { uri ->
+        if (uri == null) {
+            pendingExportAfterFolderPick = false
+            return@rememberLauncherForActivityResult
+        }
+        BackupStorageHelper.saveBackupTreeUri(context, uri)
+        backupTreeUri = uri
+        if (pendingExportAfterFolderPick) {
+            pendingExportAfterFolderPick = false
+            saveBackupToTree(uri)
+        } else {
+            backupFolderStatusText = "المجلد مرتبط وجاهز للحفظ المباشر"
+        }
+    }
+
+    fun triggerExportBackup() {
+        val currentUri = BackupStorageHelper.readBackupTreeUri(context)
+        if (currentUri != null) {
+            saveBackupToTree(currentUri)
+        } else {
+            pendingExportAfterFolderPick = true
+            pickBackupFolderLauncher.launch(BackupStorageHelper.buildInitialBackupFolderUri())
         }
     }
 
@@ -255,8 +305,7 @@ fun RedCounterMonitorRoot(
         LaunchedEffect(shouldExportBackup) {
             if (shouldExportBackup) {
                 onClearPendingExportBackup()
-                val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
-                exportBackupLauncher.launch("red_counter_backup_$stamp.json")
+                triggerExportBackup()
             }
         }
     }
@@ -282,8 +331,13 @@ fun RedCounterMonitorRoot(
         }
     }
 
+    val importBackupContract = remember(context) {
+        BackupStorageHelper.OpenBackupFilesContract {
+            BackupStorageHelper.buildImportInitialUri(context)
+        }
+    }
     val importBackupLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenMultipleDocuments(),
+        contract = importBackupContract,
     ) { uris -> handleBackupUris(uris, preferSinglePreview = true) }
 
     fun requestOverlayPermission() {
@@ -603,13 +657,18 @@ fun RedCounterMonitorRoot(
                                 onSelectCounter = viewModel::selectCounter,
                                 onUpdateCounterConfig = viewModel::updateCounterConfig,
                                 onReplayOnboarding = viewModel::replayOnboarding,
-                                onExportLocalBackup = {
-                                    val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US)
-                                        .format(Date())
-                                    exportBackupLauncher.launch("red_counter_backup_$stamp.json")
-                                },
+                                onExportLocalBackup = ::triggerExportBackup,
                                 onImportLocalBackup = {
                                     importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                                },
+                                backupFolderPath = remember(backupTreeUri) {
+                                    BackupStorageHelper.formatTreeDisplayPath(context, backupTreeUri)
+                                },
+                                backupFolderStatusText = backupFolderStatusText,
+                                isBackupFolderLinked = backupTreeUri != null,
+                                onChangeBackupFolder = {
+                                    pendingExportAfterFolderPick = false
+                                    pickBackupFolderLauncher.launch(BackupStorageHelper.buildInitialBackupFolderUri())
                                 },
                                 totalSnapshotsCount = state.allHistory.size,
                                 onToggleCounterMonitoring = viewModel::setCounterMonitoringEnabled,

@@ -100,39 +100,47 @@ internal fun EmptyRegistryNotice() {
 internal fun RuleBucketHeader(
     rule: ClassificationRule,
     count: Int,
+    expanded: Boolean = true,
+    onToggle: (() -> Unit)? = null,
 ) {
     Surface(
         shape = MaterialTheme.shapes.small,
         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (onToggle != null) {
+                    Modifier.clickable(onClick = onToggle)
+                } else {
+                    Modifier
+                },
+            ),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "بند ${rule.code} — ${rule.title}",
+                text = "بند ${rule.code} — ${rule.title} ($count)",
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                 modifier = Modifier.weight(1f),
             )
-            Surface(
-                shape = MaterialTheme.shapes.small,
-                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-            ) {
-                Text(
-                    text = "$count",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = JetBrainsMonoFamily,
-                        fontWeight = FontWeight.Bold,
-                    ),
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                )
+            if (onToggle != null) {
+                IconButton(
+                    onClick = onToggle,
+                    modifier = Modifier.testTag("registry_rule_toggle_${rule.name}"),
+                ) {
+                    Icon(
+                        imageVector = if (expanded) AppIcons.Filled.ExpandLess else AppIcons.Filled.ExpandMore,
+                        contentDescription = if (expanded) "طي أرقام بند ${rule.code}" else "فتح أرقام بند ${rule.code}",
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                }
             }
         }
     }

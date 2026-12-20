@@ -31,6 +31,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.ui.icons.AppIcons
+import com.example.util.BackupStorageHelper
 
 @Composable
 fun SettingsBatteryBackupContent(
@@ -46,6 +47,10 @@ fun SettingsBatteryBackupContent(
     onRequestDisableUnusedAppRestrictions: () -> Unit = {},
     onExportLocalBackup: () -> Unit,
     onImportLocalBackup: () -> Unit,
+    backupFolderPath: String = BackupStorageHelper.BACKUP_FOLDER_DISPLAY_PATH,
+    backupFolderStatusText: String? = null,
+    isBackupFolderLinked: Boolean = false,
+    onChangeBackupFolder: (() -> Unit)? = null,
 ) {
     // Battery & Unrestricted Data (each button on its own full-width row)
     SettingsSectionHeader(
@@ -179,12 +184,51 @@ fun SettingsBatteryBackupContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text(
                 text = "المتاح حالياً: $totalSnapshotsCount سجل قراءة",
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.primary,
+            )
+            Text(
+                text = "مجلد الحفظ: $backupFolderPath",
+                style = MaterialTheme.typography.bodySmall,
+                color = if (isBackupFolderLinked) {
+                    MaterialTheme.colorScheme.onSurface
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
+            if (!backupFolderStatusText.isNullOrBlank()) {
+                Text(
+                    text = backupFolderStatusText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+
+    if (onChangeBackupFolder != null) {
+        OutlinedButton(
+            onClick = onChangeBackupFolder,
+            shape = MaterialTheme.shapes.medium,
+            border = outlinedBorder,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .testTag("change_backup_folder_button"),
+        ) {
+            Text(
+                text = if (isBackupFolderLinked) {
+                    "تغيير مجلد الحفظ (عداد الأرقام)"
+                } else {
+                    "اختيار مجلد «عداد الأرقام» في الذاكرة الداخلية"
+                },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
