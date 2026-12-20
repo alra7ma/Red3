@@ -175,6 +175,7 @@ internal object MonitorChainAnalytics {
         var smallIncreasesCount = 0
         var hasSuddenIncrease = false
         var decreasedAfterSudden = 0L
+        var firstValidTimestampMs: Long? = null
 
         for (snap in snapshotsAsc) {
             when (snap.direction) {
@@ -191,10 +192,15 @@ internal object MonitorChainAnalytics {
             ) {
                 continue
             }
+            if (firstValidTimestampMs == null) {
+                firstValidTimestampMs = snap.timestampMs
+            }
             val isSudden = snap.direction == ChangeDirection.INCREASED &&
                 (snap.previousCount == null || snap.previousCount > 0L) &&
                 snap.delta >= safeThreshold
-            if (isSudden) {
+            val isInitialBaseline = snap.direction == ChangeDirection.BASELINE &&
+                snap.previousCount == null
+            if (isSudden || (!hasSuddenIncrease && isInitialBaseline)) {
                 hasSuddenIncrease = true
                 decreasedAfterSudden = 0L
             } else if (hasSuddenIncrease &&
@@ -210,6 +216,7 @@ internal object MonitorChainAnalytics {
             unchangedCount = unchangedCount,
             errorCount = errorCount,
             smallIncreasesCount = smallIncreasesCount,
+            firstValidTimestampMs = firstValidTimestampMs,
         )
     }
 
@@ -248,6 +255,7 @@ internal object MonitorChainAnalytics {
         snapshots: List<MonitorSnapshotEntity>,
         counterKey: String,
         ascending: Boolean,
+        projectFirstAsIncrease: Boolean = false,
     ): List<MonitorSnapshotEntity> {
         val realSnapshots = snapshots.filterNot { it.isZeroBaselineAnchor() }
         val earliestAnyTs = realSnapshots.minOfOrNull { it.timestampMs }
@@ -266,7 +274,11 @@ internal object MonitorChainAnalytics {
             baselineCount = anchorCount,
         )
 
-        val projected = if (firstValid != null && (firstValid.previousCount == null || firstValid.previousCount == 0L)) {
+        val projected = if (
+            projectFirstAsIncrease &&
+            firstValid != null &&
+            (firstValid.previousCount == null || firstValid.previousCount == 0L)
+        ) {
             val firstCount = firstValid.currentCount ?: 0L
             val firstDelta = firstCount - anchorCount
             val firstDirection = when {
@@ -299,6 +311,7 @@ internal object MonitorChainAnalytics {
     fun injectZeroBaselineAnchorsDesc(
         allSnapshots: List<MonitorSnapshotEntity>,
         counterKeys: List<String>,
+        projectFirstAsIncrease: Boolean = false,
     ): List<MonitorSnapshotEntity> {
         val realSnapshots = allSnapshots.filterNot { it.isZeroBaselineAnchor() }
         val byCounter = realSnapshots.groupBy { it.counterKey }
@@ -310,6 +323,7 @@ internal object MonitorChainAnalytics {
                         snapshots = byCounter[key].orEmpty(),
                         counterKey = key,
                         ascending = false,
+                        projectFirstAsIncrease = projectFirstAsIncrease,
                     )
                 )
             }

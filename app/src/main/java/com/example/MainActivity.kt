@@ -37,12 +37,13 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_SELECT_COUNTER_KEY = "extra_select_counter_key"
 
         const val ACTION_SHORTCUT_VIP_RED = "com.example.action.SHORTCUT_VIP_RED"
-        const val ACTION_SHORTCUT_VIP_FLEX = "com.example.action.SHORTCUT_VIP_FLEX"
+        const val ACTION_SHORTCUT_EXPORT_BACKUP = "com.example.action.SHORTCUT_EXPORT_BACKUP"
     }
 
     private val pendingVipLaunch = MutableStateFlow<VipNumbersLaunch?>(null)
     private val pendingRequestedTab = MutableStateFlow<AppTab?>(null)
     private val pendingSelectedCounterKey = MutableStateFlow<String?>(null)
+    private val pendingExportBackup = MutableStateFlow(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -83,6 +84,8 @@ class MainActivity : ComponentActivity() {
                         onClearPendingRequestedTab = { pendingRequestedTab.value = null },
                         pendingSelectedCounterKey = pendingSelectedCounterKey,
                         onClearPendingSelectedCounterKey = { pendingSelectedCounterKey.value = null },
+                        pendingExportBackup = pendingExportBackup,
+                        onClearPendingExportBackup = { pendingExportBackup.value = false },
                     )
                 }
             }
@@ -114,14 +117,9 @@ class MainActivity : ComponentActivity() {
                     autoStartOnOpen = hasToken,
                 )
             }
-            ACTION_SHORTCUT_VIP_FLEX -> {
+            ACTION_SHORTCUT_EXPORT_BACKUP -> {
                 incoming.action = null
-                pendingVipLaunch.value = VipNumbersLaunch(
-                    url = MonitorTarget.FLEX_URL,
-                    title = "فودافون فليكس",
-                    preset = MonitorPreset.VODAFONE_FLEX,
-                    autoStartOnOpen = hasToken,
-                )
+                pendingExportBackup.value = true
             }
         }
     }

@@ -89,6 +89,39 @@ object TimeFormatter {
         return "$day $month"
     }
 
+    private fun calendarDayEpoch(timestampMs: Long): Long {
+        val local = Calendar.getInstance().apply { timeInMillis = timestampMs }
+        val utc = Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).apply {
+            clear()
+            set(
+                local.get(Calendar.YEAR),
+                local.get(Calendar.MONTH),
+                local.get(Calendar.DAY_OF_MONTH),
+            )
+        }
+        return utc.timeInMillis / 86_400_000L
+    }
+
+    /**
+     * Formatted as:
+     * - "اليوم" for today
+     * - "أمس" for yesterday
+     * - "أول أمس" for two days ago
+     * - otherwise [formatArabicDayMonth] (e.g. "١٩ ديسمبر")
+     */
+    fun formatArabicDayLabelOrMonth(
+        timestampMs: Long,
+        nowMs: Long = System.currentTimeMillis(),
+    ): String {
+        val daysAgo = calendarDayEpoch(nowMs) - calendarDayEpoch(timestampMs)
+        return when (daysAgo) {
+            0L -> "اليوم"
+            1L -> "أمس"
+            2L -> "أول أمس"
+            else -> formatArabicDayMonth(timestampMs)
+        }
+    }
+
     /**
      * Strictly formatted as e.g. "٧ ديسمبر - ١٠:٤٥:١٣م"
      */
@@ -111,7 +144,7 @@ object TimeFormatter {
 
     /**
      * Relative time matching:
-     * - "منذ الآن" (< 1 min)
+     * - "الآن" (< 1 min)
      * - "منذ ١ دقيقة" .. "منذ ٥ دقائق" .. "منذ ٥٩ دقيقة"
      * - "منذ ١ ساعة" .. "منذ ٣ ساعات" .. "منذ ٢٣ ساعة"
      * - "منذ ١ يوم" .. "منذ ٣٠ يوم"
@@ -124,7 +157,7 @@ object TimeFormatter {
     ): String {
         val diffMs = (nowMs - timestampMs).coerceAtLeast(0L)
         val mins = diffMs / 60_000L
-        if (mins < 1L) return "منذ الآن"
+        if (mins < 1L) return "الآن"
 
         val hours = diffMs / 3_600_000L
         if (hours < 1L) {

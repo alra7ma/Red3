@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.SignalEmerald
 import com.example.util.TimeFormatter
@@ -54,6 +55,7 @@ import com.example.vip.VipNumberMetrics
 private enum class RegistryViewMode(val label: String) {
     GROUPED("المجموعات"),
     QUICK_LIST("القائمة"),
+    FAMILY_EXPLORER("مستكشف العائلات"),
 }
 
 private enum class QuickFilter(val label: String) {
@@ -99,6 +101,7 @@ fun RegistryTabScreen(
     val context = LocalContext.current
     var viewMode by remember { mutableStateOf(RegistryViewMode.GROUPED) }
     var quickFilter by remember { mutableStateOf(QuickFilter.ALL) }
+    var familyStepFilter by remember { mutableStateOf(FamilyStepFilter.ALL) }
     var sortMode by remember { mutableStateOf(RegistrySortMode.SPEC_ORDER) }
     val expandedGroups = remember {
         mutableStateMapOf(
@@ -181,6 +184,17 @@ fun RegistryTabScreen(
             QuickFilter.GROUP_3 -> filteredAccepted.filter { it.primaryGroup == ClassificationGroup.GROUP_3 }
         }
     }
+
+    val extendedFamilies = remember(analysisResult) {
+        val acceptedNums = analysisResult.analyzedNumbers
+            .asSequence()
+            .filter { it.isAccepted }
+            .map { it.number }
+            .toList()
+        VipMetricsCalculator.computeExtendedFamilySequences(acceptedNums)
+    }
+    val step100Seqs = remember(extendedFamilies) { extendedFamilies.filter { it.step == 100L } }
+    val step1000Seqs = remember(extendedFamilies) { extendedFamilies.filter { it.step == 1000L } }
 
     Box(
         modifier = Modifier.fillMaxSize(),
@@ -267,38 +281,75 @@ fun RegistryTabScreen(
             }
 
             item(key = "registry_view_mode_toggle") {
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                SingleChoiceSegmentedButtonRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("registry_view_mode_row"),
+                ) {
                     RegistryViewMode.entries.forEachIndexed { index, mode ->
-                        SegmentedButton(
-                            selected = viewMode == mode,
-                            onClick = { viewMode = mode },
-                            shape = SegmentedButtonDefaults.itemShape(
-                                index = index,
-                                count = RegistryViewMode.entries.size,
-                            ),
-                        ) {
-                            Text(mode.label)
+                            val weight = when (mode) {
+                                RegistryViewMode.GROUPED -> 1f
+                                RegistryViewMode.QUICK_LIST -> 0.85f
+                                RegistryViewMode.FAMILY_EXPLORER -> 1.45f
+                            }
+                            SegmentedButton(
+                                selected = viewMode == mode,
+                                onClick = { viewMode = mode },
+                                shape = SegmentedButtonDefaults.itemShape(
+                                    index = index,
+                                    count = RegistryViewMode.entries.size,
+                                ),
+                                icon = {},
+                                modifier = Modifier
+                                    .weight(weight)
+                                    .testTag("registry_view_mode_${mode.name}"),
+                            ) {
+                            Text(
+                                text = mode.label,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (viewMode == mode) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                     }
                 }
             }
 
-            item(key = "registry_sort_row") {
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    items(RegistrySortMode.entries, key = { it.name }) { mode ->
-                        FilterChip(
-                            selected = sortMode == mode,
-                            onClick = { sortMode = mode },
-                            label = { Text(mode.label) },
-                            modifier = Modifier.testTag("registry_sort_${mode.name}"),
-                        )
+            if (viewMode != RegistryViewMode.FAMILY_EXPLORER) {
+                item(key = "registry_sort_row") {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(RegistrySortMode.entries, key = { it.name }) { mode ->
+                            FilterChip(
+                                selected = sortMode == mode,
+                                onClick = { sortMode = mode },
+                                label = { Text(mode.label) },
+                                modifier = Modifier.testTag("registry_sort_${mode.name}"),
+                            )
+                        }
                     }
                 }
             }
 
-            if (viewMode == RegistryViewMode.QUICK_LIST) {
+            when (viewMode) {
+                RegistryViewMode.FAMILY_EXPLORER -> {
+                    familyExplorerItems(
+                        analysisResult = analysisResult,
+                        familyStepFilter = familyStepFilter,
+                        onSelectFilter = { familyStepFilter = it },
+                        step100Seqs = step100Seqs,
+                        step1000Seqs = step1000Seqs,
+                        onCopyNumber = { num ->
+                            context.copyPlainTextToClipboard(num)
+                            onCopied("تم نسخ $num")
+                        },
+                    )
+                }
+
+                RegistryViewMode.QUICK_LIST -> {
                 item(key = "registry_quick_filter_row") {
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -338,7 +389,9 @@ fun RegistryTabScreen(
                         )
                     }
                 }
-            } else {
+                }
+
+                RegistryViewMode.GROUPED -> {
                 if (groupedSections.isEmpty()) {
                     item(key = "registry_empty_grouped") { EmptyRegistryNotice() }
                 } else {
@@ -378,6 +431,7 @@ fun RegistryTabScreen(
                             }
                         }
                     }
+                }
                 }
             }
 

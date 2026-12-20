@@ -77,7 +77,7 @@ class SecurityHardeningJvmTest {
     @Test
     fun `arabic relative time and snapshot timestamp formatting follow exact rules`() {
         val now = 1_700_000_000_000L
-        assertEquals("منذ الآن", TimeFormatter.formatArabicRelativeTime(now - 20_000L, now))
+        assertEquals("الآن", TimeFormatter.formatArabicRelativeTime(now - 20_000L, now))
         assertEquals("منذ ٥ دقائق", TimeFormatter.formatArabicRelativeTime(now - 5 * 60_000L, now))
         assertEquals("منذ ٣ ساعات", TimeFormatter.formatArabicRelativeTime(now - 3 * 3_600_000L, now))
         assertEquals("منذ ١ يوم", TimeFormatter.formatArabicRelativeTime(now - 1 * 86_400_000L, now))
@@ -106,6 +106,27 @@ class SecurityHardeningJvmTest {
             "١٢:٥٥:٣٢ص",
             TimeFormatter.formatArabicTime12hSec(calAm.timeInMillis),
         )
+
+        val jan1 = java.util.Calendar.getInstance().apply {
+            set(2027, java.util.Calendar.JANUARY, 1, 0, 5, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        val dec31 = java.util.Calendar.getInstance().apply {
+            set(2026, java.util.Calendar.DECEMBER, 31, 23, 55, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        val dec30 = java.util.Calendar.getInstance().apply {
+            set(2026, java.util.Calendar.DECEMBER, 30, 12, 0, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        val dec29 = java.util.Calendar.getInstance().apply {
+            set(2026, java.util.Calendar.DECEMBER, 29, 12, 0, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        assertEquals("اليوم", TimeFormatter.formatArabicDayLabelOrMonth(jan1.timeInMillis, jan1.timeInMillis))
+        assertEquals("أمس", TimeFormatter.formatArabicDayLabelOrMonth(dec31.timeInMillis, jan1.timeInMillis))
+        assertEquals("أول أمس", TimeFormatter.formatArabicDayLabelOrMonth(dec30.timeInMillis, jan1.timeInMillis))
+        assertEquals("٢٩ ديسمبر", TimeFormatter.formatArabicDayLabelOrMonth(dec29.timeInMillis, jan1.timeInMillis))
     }
 
     @Test

@@ -17,6 +17,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -302,45 +303,56 @@ fun OnboardingDialog(
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = animatedAccent,
+                                maxLines = 1,
+                                softWrap = false,
                                 modifier = Modifier
                                     .padding(horizontal = 12.dp, vertical = 6.dp)
                                     .testTag("onboarding_step_counter"),
                             )
                         }
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                        TextButton(
+                            onClick = onFinish,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("onboarding_skip_button"),
                         ) {
-                            if (onImportBackupClick != null) {
-                                TextButton(
-                                    onClick = onImportBackupClick,
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .testTag("onboarding_import_backup_button"),
-                                ) {
-                                    Icon(
-                                        imageVector = AppIcons.Filled.FileDownload,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(
-                                        text = "استيراد نسخة",
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                }
-                            }
-                            TextButton(
-                                onClick = onFinish,
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .testTag("onboarding_skip_button"),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.onboarding_skip),
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                            }
+                            Text(
+                                text = stringResource(R.string.onboarding_skip),
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
+                    }
+
+                    if (onImportBackupClick != null) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        OutlinedButton(
+                            onClick = onImportBackupClick,
+                            border = BorderStroke(1.dp, animatedAccent.copy(alpha = 0.30f)),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = animatedAccent.copy(alpha = 0.08f),
+                                contentColor = animatedAccent,
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("onboarding_import_backup_button"),
+                        ) {
+                            Icon(
+                                imageVector = AppIcons.Filled.FileDownload,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "استيراد نسخة",
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
                         }
                     }
 

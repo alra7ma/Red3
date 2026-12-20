@@ -2,12 +2,12 @@
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
     <shortcut
         android:enabled="true"
-        android:icon="@drawable/ic_tile_counter"
-        android:shortcutId="shortcut_vip_red"
-        android:shortcutLongLabel="@string/shortcut_vip_red_long"
-        android:shortcutShortLabel="@string/shortcut_vip_red_short">
+        android:icon="@drawable/ic_shortcut_backup"
+        android:shortcutId="shortcut_export_backup"
+        android:shortcutLongLabel="@string/shortcut_export_backup_long"
+        android:shortcutShortLabel="@string/shortcut_export_backup_short">
         <intent
-            android:action="com.example.action.SHORTCUT_VIP_RED"
+            android:action="com.example.action.SHORTCUT_EXPORT_BACKUP"
             android:targetClass="com.example.MainActivity"
             android:targetPackage="com.aistudio.redcounter.vfnmrx" />
     </shortcut>
@@ -15,11 +15,11 @@
     <shortcut
         android:enabled="true"
         android:icon="@drawable/ic_tile_counter"
-        android:shortcutId="shortcut_vip_flex"
-        android:shortcutLongLabel="@string/shortcut_vip_flex_long"
-        android:shortcutShortLabel="@string/shortcut_vip_flex_short">
+        android:shortcutId="shortcut_vip_red"
+        android:shortcutLongLabel="@string/shortcut_vip_red_long"
+        android:shortcutShortLabel="@string/shortcut_vip_red_short">
         <intent
-            android:action="com.example.action.SHORTCUT_VIP_FLEX"
+            android:action="com.example.action.SHORTCUT_VIP_RED"
             android:targetClass="com.example.MainActivity"
             android:targetPackage="com.aistudio.redcounter.vfnmrx" />
     </shortcut>

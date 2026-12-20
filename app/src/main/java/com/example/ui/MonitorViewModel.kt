@@ -59,6 +59,7 @@ data class MonitorUiState(
     val unchangedCount: Int = 0,
     val errorCount: Int = 0,
     val smallIncreasesCount: Int = 0,
+    val firstValidTimestampMs: Long? = null,
     val pendingBackupPreview: PendingBackupPreview? = null,
     val pendingBatchBackupPreview: PendingBatchBackupPreview? = null,
 )
@@ -109,6 +110,7 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
             unchangedCount = metrics.unchangedCount,
             errorCount = metrics.errorCount,
             smallIncreasesCount = metrics.smallIncreasesCount,
+            firstValidTimestampMs = metrics.firstValidTimestampMs,
             pendingBackupPreview = base.pendingBackupPreview,
             pendingBatchBackupPreview = base.pendingBatchBackupPreview,
         )

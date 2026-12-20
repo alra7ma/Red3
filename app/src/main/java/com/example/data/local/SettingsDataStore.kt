@@ -174,7 +174,7 @@ class SettingsDataStore(private val context: Context) {
                 runCatching { AppThemeMode.valueOf(it) }.getOrNull()
             } ?: AppThemeMode.SYSTEM,
             themePalette = AppThemePalette.CARBON_DARK,
-            autoVipSnapshotOnDropEnabled = prefs[Keys.AUTO_VIP_SNAPSHOT_ON_DROP] ?: false,
+            autoVipSnapshotOnDropEnabled = prefs[Keys.AUTO_VIP_SNAPSHOT_ON_DROP] ?: true,
             showPersistentNotification = prefs[Keys.SHOW_PERSISTENT_NOTIFICATION] ?: true,
             isMonitoringEnabled = activeMonitoring,
             lastKnownCount = stats.lastKnownCount,

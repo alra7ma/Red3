@@ -53,6 +53,7 @@ data class ActiveCounterSnapshotMetrics(
     val unchangedCount: Int = 0,
     val errorCount: Int = 0,
     val smallIncreasesCount: Int = 0,
+    val firstValidTimestampMs: Long? = null,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -123,6 +124,7 @@ class MonitorRepository(
                     snapshots = list,
                     counterKey = key,
                     ascending = false,
+                    projectFirstAsIncrease = false,
                 )
             }
         }
@@ -132,7 +134,11 @@ class MonitorRepository(
         countersFlow.map { list -> list.map { it.key } }.distinctUntilChanged(),
     ) { snapshots, counterKeys ->
         val keys = counterKeys.ifEmpty { listOf(MonitorTarget.KEY_RED, MonitorTarget.KEY_FLEX) }
-        MonitorChainAnalytics.injectZeroBaselineAnchorsDesc(snapshots, keys)
+        MonitorChainAnalytics.injectZeroBaselineAnchorsDesc(
+            allSnapshots = snapshots,
+            counterKeys = keys,
+            projectFirstAsIncrease = false,
+        )
     }
 
     val chartSeriesFlow: Flow<List<MonitorSnapshotEntity>> = preferencesFlow
@@ -144,6 +150,7 @@ class MonitorRepository(
                     snapshots = list.asReversed(),
                     counterKey = key,
                     ascending = true,
+                    projectFirstAsIncrease = true,
                 )
             }
         }

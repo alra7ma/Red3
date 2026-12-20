@@ -219,9 +219,15 @@ class ChartAndLifecycleFeaturesTest {
         assertEquals(85L, zeroAnchor.currentCount)
         assertFalse(repo.deleteSnapshotById(zeroAnchor.id))
         val s1 = initial[1]
-        assertEquals(85L, s1.previousCount)
-        assertEquals(15L, s1.delta)
-        assertEquals(ChangeDirection.INCREASED, s1.direction)
+        assertNull(s1.previousCount)
+        assertEquals(0L, s1.delta)
+        assertEquals(ChangeDirection.BASELINE, s1.direction)
+        // Chart series projects the first valid reading as +15 above the permanent baseline anchor
+        val chartInitial = repo.chartSeriesFlow.first()
+        assertEquals(85L, chartInitial[0].currentCount)
+        assertEquals(85L, chartInitial[1].previousCount)
+        assertEquals(15L, chartInitial[1].delta)
+        assertEquals(ChangeDirection.INCREASED, chartInitial[1].direction)
         val s2 = initial[2]
         val s3 = initial[3]
         val s4Err = initial[4]
@@ -679,10 +685,15 @@ class ChartAndLifecycleFeaturesTest {
 
         val remaining = repo.snapshotsFlow.first().sortedWith(compareBy({ it.timestampMs }, { it.id }))
         assertEquals(listOf(85L, 100L, 111L, 106L, 140L), remaining.map { it.currentCount })
-        // First real reading rises from permanent baseline anchor (firstReading - 15) as a sudden surge
-        assertEquals(85L, remaining[1].previousCount)
-        assertEquals(15L, remaining[1].delta)
-        assertEquals(ChangeDirection.INCREASED, remaining[1].direction)
+        // History keeps the first real reading as BASELINE (synthetic +15 is chart-only)
+        assertNull(remaining[1].previousCount)
+        assertEquals(0L, remaining[1].delta)
+        assertEquals(ChangeDirection.BASELINE, remaining[1].direction)
+        // Chart series projects the first real reading as +15 from the baseline anchor
+        val chartRemaining = repo.chartSeriesFlow.first()
+        assertEquals(85L, chartRemaining[1].previousCount)
+        assertEquals(15L, chartRemaining[1].delta)
+        assertEquals(ChangeDirection.INCREASED, chartRemaining[1].direction)
         // Sudden jump boundary 100 -> 111 (+11) is preserved
         assertEquals(11L, remaining[2].delta)
         assertEquals(ChangeDirection.INCREASED, remaining[2].direction)

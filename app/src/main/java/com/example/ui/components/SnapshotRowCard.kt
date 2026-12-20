@@ -88,9 +88,9 @@ fun SnapshotRowCard(
         TimeFormatter.formatArabicRelativeTime(snapshot.timestampMs)
     }
     val arabicDateTime = if (isZeroAnchor && snapshot.timestampMs == 0L) {
-        "نقطة البداية الأساسية • غير قابلة للحذف"
+        "ثابتة"
     } else {
-        TimeFormatter.formatArabicDayMonthTime12hSec(snapshot.timestampMs)
+        TimeFormatter.formatArabicNumericMonthDayTime12hSec(snapshot.timestampMs)
     }
     val isAlertIncrease = snapshot.direction == ChangeDirection.INCREASED &&
         snapshot.delta >= minAlertDelta
@@ -118,7 +118,7 @@ fun SnapshotRowCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // Left/Start column: direction icon + delta rate / horizontal white dash underneath
@@ -195,44 +195,43 @@ fun SnapshotRowCard(
                 }
             }
 
-            Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(10.dp))
 
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
-                // Line 1: Relative Arabic time
+                // Line 1: Relative Arabic time + exact date/time to its left (RTL)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Text(
                         text = relativeTime,
-                        style = MaterialTheme.typography.titleSmall,
+                        style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
+                        softWrap = false,
+                    )
+                    Text(
+                        text = arabicDateTime,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
                     )
                     if (isAlertIncrease) {
                         Icon(
                             imageVector = AppIcons.Filled.NotificationsActive,
                             contentDescription = "ضخ مفاجئ",
                             tint = SignalEmerald,
-                            modifier = Modifier.size(16.dp),
+                            modifier = Modifier.size(15.dp),
                         )
                     }
                 }
-
-                // Line 2: Exact Arabic Date & Time ("٧ ديسمبر - ١٠:٤٥:١٣م")
-                Text(
-                    text = arabicDateTime,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
 
                 // Line 3: Previous count -> Current count (bold) or Error description
                 if (snapshot.direction == ChangeDirection.ERROR) {

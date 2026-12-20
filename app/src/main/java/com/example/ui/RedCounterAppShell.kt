@@ -98,6 +98,8 @@ fun RedCounterMonitorRoot(
     onClearPendingRequestedTab: () -> Unit = {},
     pendingSelectedCounterKey: MutableStateFlow<String?>? = null,
     onClearPendingSelectedCounterKey: () -> Unit = {},
+    pendingExportBackup: MutableStateFlow<Boolean>? = null,
+    onClearPendingExportBackup: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -244,6 +246,17 @@ fun RedCounterMonitorRoot(
                         stream.write(json.toByteArray(Charsets.UTF_8))
                     } ?: error("تعذر فتح ملف التصدير")
                 }
+            }
+        }
+    }
+
+    if (pendingExportBackup != null) {
+        val shouldExportBackup by pendingExportBackup.collectAsStateWithLifecycle()
+        LaunchedEffect(shouldExportBackup) {
+            if (shouldExportBackup) {
+                onClearPendingExportBackup()
+                val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
+                exportBackupLauncher.launch("red_counter_backup_$stamp.json")
             }
         }
     }

@@ -480,7 +480,7 @@ fun ExtractTabScreen(
                                     modifier = Modifier.weight(1f),
                                 ) {
                                     Text(
-                                        text = TimeFormatter.formatArabicDayMonth(run.timestampMs),
+                                        text = "${TimeFormatter.formatArabicDayLabelOrMonth(run.timestampMs)} • ${TimeFormatter.formatTime12h(run.timestampMs)}",
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.Bold,
                                         color = cardTitleColor,
@@ -525,7 +525,7 @@ fun ExtractTabScreen(
                                 }
                             }
                             Text(
-                                text = "${TimeFormatter.formatTime12h(run.timestampMs)} • الفريد: ${run.uniqueCount} • المقبول: ${run.acceptedCount}",
+                                text = "الفريد: ${run.uniqueCount} • المقبول: ${run.acceptedCount}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = cardMetaColor,
                             )

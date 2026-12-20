@@ -16,6 +16,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.example.data.local.MonitorSnapshotEntity
+import com.example.data.local.isZeroBaselineAnchor
+import com.example.model.ChangeDirection
 import com.example.model.CounterAccentPalette
 import com.example.model.MonitorTarget
 import com.example.ui.MonitorUiState
@@ -64,15 +67,17 @@ fun DashboardScreen(
     val activeNextCheckTimestampMs = runtime.nextCheckFor(prefs.activeCounterKey)
         ?: if (isActive) runtime.nextCheckTimestampMs else null
 
+    val effectiveLastSuddenIncreaseTimestampMs =
+        prefs.lastSuddenIncreaseTimestampMs ?: state.firstValidTimestampMs
     val needSecondTicker = isActive ||
         prefs.lastChangedTimestampMs != null ||
-        prefs.lastSuddenIncreaseTimestampMs != null
+        effectiveLastSuddenIncreaseTimestampMs != null
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(
         needSecondTicker,
         activeNextCheckTimestampMs,
         prefs.lastChangedTimestampMs,
-        prefs.lastSuddenIncreaseTimestampMs,
+        effectiveLastSuddenIncreaseTimestampMs,
     ) {
         while (needSecondTicker) {
             nowMs = System.currentTimeMillis()
@@ -107,12 +112,20 @@ fun DashboardScreen(
     }
     var hideChartDots by rememberSaveable { mutableStateOf(false) }
 
-    val activeHeatmapSnapshots = remember(state.chartPoints, state.history) {
-        if (state.chartPoints.isEmpty()) {
-            state.history
-        } else {
-            (state.chartPoints + state.history).distinctBy { it.id }
-        }
+    val activeHeatmapSnapshots = remember(state.history, state.chartPoints, state.firstValidTimestampMs) {
+        val firstChartValidId = state.chartPoints
+            .asSequence()
+            .filter { !it.isZeroBaselineAnchor() && (it.currentCount ?: 0L) > 0L }
+            .minWithOrNull(compareBy<MonitorSnapshotEntity> { it.timestampMs }.thenBy { it.id })
+            ?.id
+        (state.history + state.chartPoints)
+            .distinctBy { it.id }
+            .filter { snap ->
+                !snap.isZeroBaselineAnchor() &&
+                    !(snap.id == firstChartValidId &&
+                        snap.direction == ChangeDirection.INCREASED &&
+                        snap.timestampMs == state.firstValidTimestampMs)
+            }
     }
 
     LazyColumn(
@@ -178,11 +191,11 @@ fun DashboardScreen(
             )
         }
 
-        if (prefs.lastChangedTimestampMs != null || prefs.lastSuddenIncreaseTimestampMs != null) {
+        if (prefs.lastChangedTimestampMs != null || effectiveLastSuddenIncreaseTimestampMs != null) {
             item(key = "dashboard_cadence_stopwatch") {
                 CadenceAndStopwatchStrip(
                     lastChangedTimestampMs = prefs.lastChangedTimestampMs,
-                    lastSuddenIncreaseTimestampMs = prefs.lastSuddenIncreaseTimestampMs,
+                    lastSuddenIncreaseTimestampMs = effectiveLastSuddenIncreaseTimestampMs,
                     nowMs = nowMs,
                     accentColor = activeAccentColor,
                 )
