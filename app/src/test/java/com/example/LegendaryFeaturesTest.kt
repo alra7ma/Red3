@@ -86,6 +86,78 @@ class LegendaryFeaturesTest {
     }
 
     @Test
+    fun `family step buckets separate chains and pairs and exclude chain numbers from all pairs`() {
+        val accepted = listOf(
+            // +1 chain of 3
+            "01010001001",
+            "01010001002",
+            "01010001003",
+            // Would form a +10 pair with 01010001002 (must be excluded because 01010001002 is in a chain!)
+            "01010001012",
+            // Standalone +1 pair
+            "01020002010",
+            "01020002011",
+            // Standalone +10 pair
+            "01030003010",
+            "01030003020",
+            // +10 chain of 3
+            "01040004010",
+            "01040004020",
+            "01040004030",
+            // Would form a +100 pair with 01040004030 (must be excluded!)
+            "01040004130",
+            // Standalone +100 pair
+            "01050005100",
+            "01050005200",
+            // +100 chain of 3
+            "01060006100",
+            "01060006200",
+            "01060006300",
+            // Would form a +1000 pair with 01060006300 (must be excluded!)
+            "01060007300",
+            // Standalone +1000 pair
+            "01070000000",
+            "01070001000",
+            // +1000 chain of 3
+            "01080000000",
+            "01080001000",
+            "01080002000",
+        )
+
+        val buckets = VipMetricsCalculator.computeFamilyStepBuckets(accepted)
+        assertEquals(listOf(1L, 10L, 100L, 1000L), buckets.keys.toList())
+
+        val b1 = buckets.getValue(1L)
+        assertEquals(1, b1.chains.size)
+        assertEquals(listOf("01010001001", "01010001002", "01010001003"), b1.chains.first().numbers)
+        assertEquals(1, b1.pairs.size)
+        assertEquals(listOf("01020002010", "01020002011"), b1.pairs.first().numbers)
+
+        val b10 = buckets.getValue(10L)
+        assertEquals(1, b10.chains.size)
+        assertEquals(listOf("01040004010", "01040004020", "01040004030"), b10.chains.first().numbers)
+        assertEquals(1, b10.pairs.size)
+        assertEquals(listOf("01030003010", "01030003020"), b10.pairs.first().numbers)
+
+        val b100 = buckets.getValue(100L)
+        assertEquals(1, b100.chains.size)
+        assertEquals(listOf("01060006100", "01060006200", "01060006300"), b100.chains.first().numbers)
+        assertEquals(1, b100.pairs.size)
+        assertEquals(listOf("01050005100", "01050005200"), b100.pairs.first().numbers)
+
+        val b1000 = buckets.getValue(1000L)
+        assertEquals(1, b1000.chains.size)
+        assertEquals(listOf("01080000000", "01080001000", "01080002000"), b1000.chains.first().numbers)
+        assertEquals(1, b1000.pairs.size)
+        assertEquals(listOf("01070000000", "01070001000"), b1000.pairs.first().numbers)
+
+        // Strict disjointness: NO chain number appears in ANY pair across ALL steps
+        val allChainNums = buckets.values.flatMap { it.chains }.flatMap { it.numbers }.toSet()
+        val allPairNums = buckets.values.flatMap { it.pairs }.flatMap { it.numbers }.toSet()
+        assertTrue(allChainNums.intersect(allPairNums).isEmpty())
+    }
+
+    @Test
     fun `archive serializer round-trips runs and computes new-drop diff radar`() {
         val run1 = VipArchivedRun(
             id = "r1",

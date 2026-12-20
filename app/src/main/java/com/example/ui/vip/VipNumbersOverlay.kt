@@ -494,6 +494,16 @@ fun VipNumbersOverlay(
                                         onCopied = {},
                                     )
 
+                                    VipTab.FAMILIES -> FamiliesTabScreen(
+                                        analysisResult = uiState.analysisResult,
+                                        onCopied = {},
+                                    )
+
+                                    VipTab.STATS -> StatsTabScreen(
+                                        analysisResult = uiState.analysisResult,
+                                        onCopiedReport = {},
+                                    )
+
                                     VipTab.VAULT -> VaultTabScreen(
                                         vaultEntries = uiState.vaultEntries,
                                         analysisResult = uiState.analysisResult,
@@ -503,11 +513,6 @@ fun VipNumbersOverlay(
                                             vipViewModel.removeFromVault(number)
                                         },
                                         onCopied = {},
-                                    )
-
-                                    VipTab.STATS -> StatsTabScreen(
-                                        analysisResult = uiState.analysisResult,
-                                        onCopiedReport = {},
                                     )
                                 }
                             }
@@ -549,7 +554,7 @@ internal fun VipEmbeddedTopHeader(
                             .testTag("vip_tab_${tab.name}"),
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 12.dp),
+                            modifier = Modifier.padding(horizontal = 2.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(3.dp),
                         ) {
@@ -559,6 +564,7 @@ internal fun VipEmbeddedTopHeader(
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
                             )
                             if (badgeCount > 0) {
                                 Badge {
@@ -579,6 +585,7 @@ internal fun VipEmbeddedTopHeader(
 private fun VipTab.iconVector() = when (this) {
     VipTab.EXTRACT -> AppIcons.Filled.TravelExplore
     VipTab.REGISTRY -> AppIcons.AutoMirrored.Filled.ListAlt
-    VipTab.VAULT -> AppIcons.Filled.Bookmarks
+    VipTab.FAMILIES -> AppIcons.Filled.Layers
     VipTab.STATS -> AppIcons.Filled.Analytics
+    VipTab.VAULT -> AppIcons.Filled.Bookmarks
 }

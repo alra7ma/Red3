@@ -2,12 +2,14 @@ package com.example.ui.vip
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
@@ -19,6 +21,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -26,23 +29,24 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.JetBrainsMonoFamily
-import com.example.vip.FamilyStepSequence
-import com.example.vip.VipAnalysisResult
+import com.example.vip.FamilyStepBucket
 
-enum class FamilyStepFilter(val label: String) {
-    ALL("الكل"),
-    STEP_1("+1"),
-    STEP_10("+10"),
-    STEP_100("+100"),
-    STEP_1000("+1000"),
+enum class FamilyStepFilter(
+    val label: String,
+    val step: Long?,
+    val arabicStep: String,
+) {
+    ALL("الكل", null, ""),
+    STEP_1("+١", 1L, "١"),
+    STEP_10("+١٠", 10L, "١٠"),
+    STEP_100("+١٠٠", 100L, "١٠٠"),
+    STEP_1000("+١٠٠٠", 1000L, "١٠٠٠"),
 }
 
 fun LazyListScope.familyExplorerItems(
-    analysisResult: VipAnalysisResult,
+    familyBuckets: Map<Long, FamilyStepBucket>,
     familyStepFilter: FamilyStepFilter,
     onSelectFilter: (FamilyStepFilter) -> Unit,
-    step100Seqs: List<FamilyStepSequence>,
-    step1000Seqs: List<FamilyStepSequence>,
     onCopyNumber: (String) -> Unit,
 ) {
     item(key = "family_filter_row") {
@@ -54,168 +58,89 @@ fun LazyListScope.familyExplorerItems(
                     selected = familyStepFilter == filter,
                     onClick = { onSelectFilter(filter) },
                     label = { Text(filter.label) },
-                    modifier = Modifier.testTag("family_filter_${filter.name}"),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("family_filter_${filter.name}"),
                 )
             }
         }
     }
 
-    if (familyStepFilter == FamilyStepFilter.ALL || familyStepFilter == FamilyStepFilter.STEP_1) {
-        item(key = "g4_chains_header") {
+    val visibleFilters = if (familyStepFilter == FamilyStepFilter.ALL) {
+        listOf(
+            FamilyStepFilter.STEP_1,
+            FamilyStepFilter.STEP_10,
+            FamilyStepFilter.STEP_100,
+            FamilyStepFilter.STEP_1000,
+        )
+    } else {
+        listOf(familyStepFilter)
+    }
+
+    visibleFilters.forEachIndexed { index, stepFilter ->
+        val step = stepFilter.step ?: return@forEachIndexed
+        val arabicStep = stepFilter.arabicStep
+        val bucket = familyBuckets[step] ?: FamilyStepBucket(step, emptyList(), emptyList())
+
+        item(key = "fam_s${step}_chains_header") {
+            if (index > 0) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+                Spacer(modifier = Modifier.height(6.dp))
+            }
             Text(
-                text = "سلاسل +١ (${analysisResult.consecutiveChains.size})",
+                text = "سلسلة بفارق $arabicStep (${bucket.chains.size})",
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
             )
         }
-        if (analysisResult.consecutiveChains.isEmpty()) {
-            item(key = "g4_chains_empty") {
+
+        if (bucket.chains.isEmpty()) {
+            item(key = "fam_s${step}_chains_empty") {
                 Text(
-                    text = "لا توجد سلاسل +١ بطول ٣ فأكثر.",
+                    text = "لا توجد سلاسل بفارق $arabicStep (بطول ٣ فأكثر).",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         } else {
             items(
-                items = analysisResult.consecutiveChains,
-                key = { "chain_${it.numbers.firstOrNull().orEmpty()}_${it.length}" },
+                items = bucket.chains,
+                key = { "chain_${step}_${it.numbers.firstOrNull().orEmpty()}_${it.length}" },
             ) { chain ->
-                Group4Card(
-                    title = "سلسلة +١ (طول ${chain.length})",
+                FamilyGroupCard(
+                    title = "سلسلة بفارق $arabicStep (طول ${chain.length})",
                     numbers = chain.numbers,
                     onCopy = onCopyNumber,
                 )
             }
         }
 
-        item(key = "g4_pairs_header") {
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+        item(key = "fam_s${step}_pairs_header") {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.18f))
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "أزواج +١ (${analysisResult.consecutivePairs.size})",
+                text = "زوج بفارق $arabicStep (${bucket.pairs.size})",
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
             )
         }
-        if (analysisResult.consecutivePairs.isEmpty()) {
-            item(key = "g4_pairs_empty") {
+
+        if (bucket.pairs.isEmpty()) {
+            item(key = "fam_s${step}_pairs_empty") {
                 Text(
-                    text = "لا توجد أزواج +١.",
+                    text = "لا توجد أزواج بفارق $arabicStep.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         } else {
             items(
-                items = analysisResult.consecutivePairs,
-                key = { "pair_${it.first}_${it.second}" },
+                items = bucket.pairs,
+                key = { "pair_${step}_${it.numbers.firstOrNull().orEmpty()}_${it.numbers.lastOrNull().orEmpty()}" },
             ) { pair ->
-                Group4Card(
-                    title = "زوج +١",
-                    numbers = listOf(pair.first, pair.second),
-                    onCopy = onCopyNumber,
-                )
-            }
-        }
-    }
-
-    if (familyStepFilter == FamilyStepFilter.ALL || familyStepFilter == FamilyStepFilter.STEP_10) {
-        item(key = "g4_step10_header") {
-            if (familyStepFilter == FamilyStepFilter.ALL) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
-                Spacer(modifier = Modifier.height(4.dp))
-            }
-            Text(
-                text = "قفز +١٠ (${analysisResult.step10Sequences.size})",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-            )
-        }
-        if (analysisResult.step10Sequences.isEmpty()) {
-            item(key = "g4_step10_empty") {
-                Text(
-                    text = "لا توجد متواليات +١٠.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        } else {
-            items(
-                items = analysisResult.step10Sequences,
-                key = { "s10_${it.numbers.firstOrNull().orEmpty()}_${it.length}" },
-            ) { seq ->
-                Group4Card(
-                    title = "قفز +١٠ (طول ${seq.length})",
-                    numbers = seq.numbers,
-                    onCopy = onCopyNumber,
-                )
-            }
-        }
-    }
-
-    if (familyStepFilter == FamilyStepFilter.ALL || familyStepFilter == FamilyStepFilter.STEP_100) {
-        item(key = "g4_step100_header") {
-            if (familyStepFilter == FamilyStepFilter.ALL) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
-                Spacer(modifier = Modifier.height(4.dp))
-            }
-            Text(
-                text = "عائلات +١٠٠ (${step100Seqs.size})",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-            )
-        }
-        if (step100Seqs.isEmpty()) {
-            item(key = "g4_step100_empty") {
-                Text(
-                    text = "لا توجد متواليات +١٠٠.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        } else {
-            items(
-                items = step100Seqs,
-                key = { "s100_${it.numbers.firstOrNull().orEmpty()}_${it.length}" },
-            ) { seq ->
-                Group4Card(
-                    title = "عائلة +١٠٠ (${seq.length} أرقام)",
-                    numbers = seq.numbers,
-                    onCopy = onCopyNumber,
-                )
-            }
-        }
-    }
-
-    if (familyStepFilter == FamilyStepFilter.ALL || familyStepFilter == FamilyStepFilter.STEP_1000) {
-        item(key = "g4_step1000_header") {
-            if (familyStepFilter == FamilyStepFilter.ALL) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
-                Spacer(modifier = Modifier.height(4.dp))
-            }
-            Text(
-                text = "عائلات +١٠٠٠ (${step1000Seqs.size})",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-            )
-        }
-        if (step1000Seqs.isEmpty()) {
-            item(key = "g4_step1000_empty") {
-                Text(
-                    text = "لا توجد متواليات +١٠٠٠.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        } else {
-            items(
-                items = step1000Seqs,
-                key = { "s1000_${it.numbers.firstOrNull().orEmpty()}_${it.length}" },
-            ) { seq ->
-                Group4Card(
-                    title = "عائلة +١٠٠٠ (${seq.length} أرقام)",
-                    numbers = seq.numbers,
+                FamilyGroupCard(
+                    title = "زوج بفارق $arabicStep",
+                    numbers = pair.numbers,
                     onCopy = onCopyNumber,
                 )
             }
@@ -225,7 +150,7 @@ fun LazyListScope.familyExplorerItems(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Group4Card(
+private fun FamilyGroupCard(
     title: String,
     numbers: List<String>,
     onCopy: (String) -> Unit,
@@ -257,15 +182,20 @@ private fun Group4Card(
                             shape = MaterialTheme.shapes.small,
                             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
+                            modifier = Modifier.heightIn(min = 48.dp),
                         ) {
-                            Text(
-                                text = num,
-                                style = MaterialTheme.typography.labelLarge.copy(
-                                    fontFamily = JetBrainsMonoFamily,
-                                    fontWeight = FontWeight.Bold,
-                                ),
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                            )
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            ) {
+                                Text(
+                                    text = num,
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontFamily = JetBrainsMonoFamily,
+                                        fontWeight = FontWeight.Bold,
+                                    ),
+                                )
+                            }
                         }
                     }
                 }

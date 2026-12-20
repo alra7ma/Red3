@@ -223,8 +223,9 @@ data class VipAnalysisTelemetry(
 enum class VipTab(val arabicTitle: String) {
     EXTRACT("الاستخراج"),
     REGISTRY("السجل"),
-    VAULT("الخزنة"),
+    FAMILIES("العائلات"),
     STATS("الإحصاءات"),
+    VAULT("الخزنة"),
 }
 
 data class RegistryRuleBucket(

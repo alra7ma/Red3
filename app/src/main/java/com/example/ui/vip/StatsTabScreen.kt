@@ -23,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -31,7 +32,9 @@ import androidx.compose.ui.unit.dp
 import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.SignalAmber
 import com.example.ui.theme.SignalEmerald
+import com.example.vip.StatRow20
 import com.example.vip.VipAnalysisResult
+import com.example.vip.VipMetricsCalculator
 
 @Composable
 fun StatsTabScreen(
@@ -71,6 +74,55 @@ fun StatsTabScreen(
     }
 
     val totalBase = analysisResult.analyzedNumbers.size.coerceAtLeast(1)
+    val displayedRows = remember(analysisResult) {
+        val orderMap = mapOf(
+            2 to 0,   // الإجمالي (الفريدة)
+            3 to 1,   // المقبولون
+            4 to 2,   // المستبعدون
+            8 to 3,   // المقبولون بحسب المجموعة ١
+            9 to 4,   // المقبولون بحسب المجموعة ٢
+            10 to 5,  // المقبولون بحسب المجموعة ٣
+            5 to 6,   // مرجعي فقط
+            6 to 7,   // نمطي فقط
+            7 to 8,   // مرجعي ونمطي معا
+        )
+        val coreAndPatternRows = analysisResult.statsTable20
+            .filter { it.label != "الظهورات الخام" && it.index <= 17 }
+            .sortedBy { row -> orderMap[row.index] ?: (row.index + 100) }
+
+        val acceptedNums = analysisResult.analyzedNumbers
+            .asSequence()
+            .filter { it.isAccepted }
+            .map { it.number }
+            .toList()
+        val buckets = VipMetricsCalculator.computeFamilyStepBuckets(acceptedNums)
+
+        val familyRows = listOf(
+            1L to "١",
+            10L to "١٠",
+            100L to "١٠٠",
+            1000L to "١٠٠٠",
+        ).flatMapIndexed { pairIdx, (step, arabicStep) ->
+            val bucket = buckets[step]
+            val baseIdx = 18 + (pairIdx * 2)
+            listOf(
+                StatRow20(
+                    index = baseIdx,
+                    label = "سلسلة بفارق $arabicStep",
+                    count = bucket?.chains?.size ?: 0,
+                    note = "طول ≥ ٣",
+                ),
+                StatRow20(
+                    index = baseIdx + 1,
+                    label = "زوج بفارق $arabicStep",
+                    count = bucket?.pairs?.size ?: 0,
+                    note = "خارج السلاسل",
+                ),
+            )
+        }
+
+        coreAndPatternRows + familyRows
+    }
 
     Box(
         modifier = Modifier.fillMaxSize(),
@@ -123,10 +175,13 @@ fun StatsTabScreen(
                 }
             }
 
-            val displayedRows = analysisResult.statsTable20.filterNot { it.label == "الظهورات الخام" }
             itemsIndexed(displayedRows, key = { _, row -> row.index }) { idx, row ->
                 val displayIndex = idx + 1
-                val displayLabel = if (row.label == "الفريدة") "الإجمالي" else row.label
+                val displayLabel = when (row.label) {
+                    "الفريدة" -> "الإجمالي"
+                    "مزدوج" -> "مرجعي ونمطي معا"
+                    else -> row.label
+                }
                 val ratio = if (row.index in 2..17) {
                     (row.count.toFloat() / totalBase.toFloat()).coerceIn(0f, 1f)
                 } else {
