@@ -45,6 +45,7 @@ import com.example.R
 import com.example.model.ChangeDirection
 import com.example.ui.theme.ChartYAxisPaletteDark
 import com.example.ui.theme.ChartYAxisPaletteLight
+import com.example.ui.theme.GeminiSapphire
 import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.SignalAmber
 import com.example.ui.theme.SignalEmerald
@@ -364,7 +365,7 @@ internal fun PrecisionTelemetryCanvas(
 
         // 2. Time-proportional coordinates mapped to zoomed viewport
         val visStart = viewport.startFraction
-        val visSpan = viewport.visibleSpanFraction.coerceAtLeast(0.001f)
+        val visSpan = viewport.visibleSpanFraction.coerceAtLeast(1f / ChartZoomViewport.MAX_ZOOM)
         val coords = points.mapIndexed { idx, pt ->
             val u = if (timeSpanMs > 0L) {
                 (pt.timestampMs - minTimeMs).toFloat() / timeSpanMs.toFloat()
@@ -427,7 +428,7 @@ internal fun PrecisionTelemetryCanvas(
                     nextPt.count > points[i].count && nextPt.delta >= minAlertDelta -> accentColor
                     nextPt.count > points[i].count -> SignalEmerald
                     nextPt.count < points[i].count -> SignalAmber
-                    else -> accentColor.copy(alpha = 0.65f)
+                    else -> GeminiSapphire
                 }
                 segPath.reset()
                 segPath.moveTo(a.x, a.y)
@@ -482,6 +483,7 @@ internal fun PrecisionTelemetryCanvas(
                             item.delta >= minAlertDelta -> accentColor
                             item.direction == ChangeDirection.INCREASED -> SignalEmerald
                             item.direction == ChangeDirection.DECREASED -> SignalAmber
+                            item.direction == ChangeDirection.UNCHANGED -> GeminiSapphire
                             else -> accentColor
                         }
 

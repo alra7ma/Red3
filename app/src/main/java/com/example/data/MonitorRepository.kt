@@ -54,6 +54,7 @@ data class ActiveCounterSnapshotMetrics(
     val errorCount: Int = 0,
     val smallIncreasesCount: Int = 0,
     val firstValidTimestampMs: Long? = null,
+    val lastCompletedCheckTimestampMs: Long? = null,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -777,6 +778,21 @@ class MonitorRepository(
         val rawPrefs = settingsStore.rawDataFlow.first()
         val currentStats = settingsStore.readCounterStats(rawPrefs, counterKey)
         val deletedCount = snapshotDao.deleteSmallIncreasesByCounterKey(counterKey)
+        if (deletedCount > 0) {
+            recalculateCounterChainAndStatsLocked(
+                counterKey = counterKey,
+                currentStats = currentStats,
+                deletedTimestampMs = null,
+            )
+            onStateChanged()
+        }
+        deletedCount
+    }
+
+    suspend fun deleteAllCleanupSnapshotsByCounterKey(counterKey: String): Int = stateWriteMutex.withLock {
+        val rawPrefs = settingsStore.rawDataFlow.first()
+        val currentStats = settingsStore.readCounterStats(rawPrefs, counterKey)
+        val deletedCount = snapshotDao.deleteAllCleanupByCounterKey(counterKey)
         if (deletedCount > 0) {
             recalculateCounterChainAndStatsLocked(
                 counterKey = counterKey,

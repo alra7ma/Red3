@@ -23,7 +23,7 @@
 
     <!-- Stats -->
     <string name="stat_decreased_since_sudden">النقص منذ آخر زيادة</string>
-    <string name="stat_last_check">توقيت آخر فحص</string>
+    <string name="stat_last_check">توقيت آخر فحص مكتمل</string>
     <string name="trend_chart_title">مخطط العداد</string>
     <string name="empty_history_title">لا توجد تغيرات بعد</string>
     <string name="empty_history_tip">تُحفظ هنا كل زيادة أو تناقص تلقائياً</string>
@@ -69,11 +69,14 @@
     <string name="dashboard_delete_small_increases">حذف الزيادات</string>
     <string name="dashboard_delete_small_increases_title">حذف الزيادات البسيطة (1 إلى 9)</string>
     <string name="dashboard_delete_small_increases_body">هل تريد حذف جميع الزيادات البسيطة بمقدار 1 إلى 9 (%1$s) من سجل %2$s؟ ستظل زيادات الضخ المفاجئ (10 فأكثر) محفوظة ولن تُمس.</string>
+    <string name="dashboard_delete_all_cleanup">حذف الكل</string>
+    <string name="history_delete_all_cleanup_title">حذف الزيادات والثابت والأخطاء</string>
+    <string name="history_delete_all_cleanup_body">هل تريد حذف جميع القراءات الثابتة والأخطاء والزيادات البسيطة بمقدار 1 إلى 9 (%1$s) من سجل %2$s؟ ستظل قراءات التناقص وزيادات الضخ المفاجئ (10 فأكثر) محفوظة ولن تُمس.</string>
     <string name="history_empty_for_filter">لا توجد سجلات مطابقة</string>
     <string name="filter_all">الكل</string>
     <string name="filter_increase">الزيادات</string>
     <string name="filter_decrease">التناقص</string>
-    <string name="filter_error">الأخطاء</string>
+    <string name="filter_error">الأخطاء والثوابت</string>
     <string name="btn_clear_history">مسح</string>
     <string name="snapshot_delete_cd">حذف السجل نهائياً</string>
     <string name="snapshot_delete_confirm_title">حذف السجل نهائياً</string>

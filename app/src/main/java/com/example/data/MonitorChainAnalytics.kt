@@ -176,6 +176,7 @@ internal object MonitorChainAnalytics {
         var hasSuddenIncrease = false
         var decreasedAfterSudden = 0L
         var firstValidTimestampMs: Long? = null
+        var lastCompletedCheckTimestampMs: Long? = null
 
         for (snap in snapshotsAsc) {
             when (snap.direction) {
@@ -195,6 +196,7 @@ internal object MonitorChainAnalytics {
             if (firstValidTimestampMs == null) {
                 firstValidTimestampMs = snap.timestampMs
             }
+            lastCompletedCheckTimestampMs = snap.timestampMs
             val isSudden = snap.direction == ChangeDirection.INCREASED &&
                 (snap.previousCount == null || snap.previousCount > 0L) &&
                 snap.delta >= safeThreshold
@@ -217,6 +219,7 @@ internal object MonitorChainAnalytics {
             errorCount = errorCount,
             smallIncreasesCount = smallIncreasesCount,
             firstValidTimestampMs = firstValidTimestampMs,
+            lastCompletedCheckTimestampMs = lastCompletedCheckTimestampMs,
         )
     }
 

@@ -27,7 +27,9 @@ object TimeFormatter {
     )
 
     private fun threadLocalFormat(pattern: String) = ThreadLocal.withInitial {
-        SimpleDateFormat(pattern, arabicAmPmSymbols)
+        SimpleDateFormat(pattern, Locale.US).apply {
+            dateFormatSymbols = arabicAmPmSymbols
+        }
     }
 
     private val time12hFormat = threadLocalFormat("h:mm:ss a")
@@ -53,22 +55,22 @@ object TimeFormatter {
     fun formatArabicNumber(value: Long): String = value.toString()
 
     fun formatTime12h(timestampMs: Long): String =
-        time12hFormat.get()?.format(Date(timestampMs)).orEmpty()
+        toArabicDigits(time12hFormat.get()?.format(Date(timestampMs)).orEmpty())
 
     fun formatShortTime12h(timestampMs: Long): String =
-        shortTime12hFormat.get()?.format(Date(timestampMs)).orEmpty()
+        toArabicDigits(shortTime12hFormat.get()?.format(Date(timestampMs)).orEmpty())
 
     fun formatCompactTime12h(timestampMs: Long): String =
-        compactTime12hFormat.get()?.format(Date(timestampMs)).orEmpty()
+        toArabicDigits(compactTime12hFormat.get()?.format(Date(timestampMs)).orEmpty())
 
     fun formatShortDate(timestampMs: Long): String =
-        shortDateFormat.get()?.format(Date(timestampMs)).orEmpty()
+        toArabicDigits(shortDateFormat.get()?.format(Date(timestampMs)).orEmpty())
 
     fun formatDateTime12h(timestampMs: Long): String =
-        dateTime12hFormat.get()?.format(Date(timestampMs)).orEmpty()
+        toArabicDigits(dateTime12hFormat.get()?.format(Date(timestampMs)).orEmpty())
 
     fun formatDateShortTime12h(timestampMs: Long): String =
-        dateShortTime12hFormat.get()?.format(Date(timestampMs)).orEmpty()
+        toArabicDigits(dateShortTime12hFormat.get()?.format(Date(timestampMs)).orEmpty())
 
     /**
      * Format e.g. "12:43:23ص"

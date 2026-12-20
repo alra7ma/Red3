@@ -580,6 +580,7 @@ fun RedCounterMonitorRoot(
                                 onDeleteUnchangedSnapshots = viewModel::deleteUnchangedSnapshots,
                                 onDeleteErrorSnapshots = viewModel::deleteErrorSnapshots,
                                 onDeleteSmallIncreases = viewModel::deleteSmallIncreases,
+                                onDeleteAllCleanupSnapshots = viewModel::deleteAllCleanupSnapshots,
                             )
 
                             AppTab.LIVE_PAGE -> LiveWebViewScreen(
@@ -642,6 +643,7 @@ fun RedCounterMonitorRoot(
                                 onDeleteUnchangedSnapshots = viewModel::deleteUnchangedSnapshots,
                                 onDeleteErrorSnapshots = viewModel::deleteErrorSnapshots,
                                 onDeleteSmallIncreases = viewModel::deleteSmallIncreases,
+                                onDeleteAllCleanupSnapshots = viewModel::deleteAllCleanupSnapshots,
                             )
 
                             AppTab.SETTINGS -> SettingsScreen(

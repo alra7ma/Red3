@@ -46,12 +46,12 @@ class SecurityHardeningJvmTest {
     }
 
     @Test
-    fun `unified sudden increase threshold is 10 and max chart zoom is 1000x`() {
+    fun `unified sudden increase threshold is 10 and max chart zoom is 10000x`() {
         assertEquals(10, MonitorTarget.INCREASE_ALERT_MIN_DELTA)
-        assertEquals(1000f, ChartZoomViewport.MAX_ZOOM, 0.001f)
-        val maxZoomed = ChartZoomViewport().zoomedBy(5000f, 0.5f)
-        assertEquals(1000f, maxZoomed.safeZoom, 0.01f)
-        assertEquals("1000×", maxZoomed.formattedScale())
+        assertEquals(10000f, ChartZoomViewport.MAX_ZOOM, 0.001f)
+        val maxZoomed = ChartZoomViewport().zoomedBy(50000f, 0.5f)
+        assertEquals(10000f, maxZoomed.safeZoom, 0.01f)
+        assertEquals("10000×", maxZoomed.formattedScale())
     }
 
     @Test

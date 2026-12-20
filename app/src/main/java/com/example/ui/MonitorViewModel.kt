@@ -60,6 +60,7 @@ data class MonitorUiState(
     val errorCount: Int = 0,
     val smallIncreasesCount: Int = 0,
     val firstValidTimestampMs: Long? = null,
+    val lastCompletedCheckTimestampMs: Long? = null,
     val pendingBackupPreview: PendingBackupPreview? = null,
     val pendingBatchBackupPreview: PendingBatchBackupPreview? = null,
 )
@@ -111,6 +112,7 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
             errorCount = metrics.errorCount,
             smallIncreasesCount = metrics.smallIncreasesCount,
             firstValidTimestampMs = metrics.firstValidTimestampMs,
+            lastCompletedCheckTimestampMs = metrics.lastCompletedCheckTimestampMs,
             pendingBackupPreview = base.pendingBackupPreview,
             pendingBatchBackupPreview = base.pendingBatchBackupPreview,
         )
@@ -517,6 +519,12 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
     fun deleteSmallIncreases(counterKey: String, counterLabel: String? = null) {
         viewModelScope.launch {
             repository.deleteSmallIncreasesByCounterKey(counterKey)
+        }
+    }
+
+    fun deleteAllCleanupSnapshots(counterKey: String, counterLabel: String? = null) {
+        viewModelScope.launch {
+            repository.deleteAllCleanupSnapshotsByCounterKey(counterKey)
         }
     }
 

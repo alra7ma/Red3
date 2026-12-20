@@ -45,12 +45,15 @@ fun SnapshotCleanupCard(
     onDeleteUnchanged: (counterKey: String, label: String) -> Unit,
     onDeleteErrors: (counterKey: String, label: String) -> Unit,
     onDeleteSmallIncreases: (counterKey: String, label: String) -> Unit,
+    onDeleteAllCleanup: ((counterKey: String, label: String) -> Unit)? = null,
     testTagPrefix: String = "dashboard",
     modifier: Modifier = Modifier,
 ) {
     var showConfirmUnchanged by remember { mutableStateOf(false) }
     var showConfirmErrors by remember { mutableStateOf(false) }
     var showConfirmSmallIncreases by remember { mutableStateOf(false) }
+    var showConfirmDeleteAll by remember { mutableStateOf(false) }
+    val allCleanupCount = unchangedCount + errorCount + smallIncreasesCount
 
     if (showConfirmUnchanged) {
         AlertDialog(
@@ -157,6 +160,47 @@ fun SnapshotCleanupCard(
         )
     }
 
+    if (showConfirmDeleteAll) {
+        AlertDialog(
+            onDismissRequest = { showConfirmDeleteAll = false },
+            title = { Text(stringResource(R.string.history_delete_all_cleanup_title)) },
+            text = {
+                Text(
+                    stringResource(
+                        R.string.history_delete_all_cleanup_body,
+                        CountFormatter.formatCount(allCleanupCount),
+                        counterLabel,
+                    ),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showConfirmDeleteAll = false
+                        if (onDeleteAllCleanup != null) {
+                            onDeleteAllCleanup(counterKey, counterLabel)
+                        } else {
+                            if (unchangedCount > 0) onDeleteUnchanged(counterKey, counterLabel)
+                            if (errorCount > 0) onDeleteErrors(counterKey, counterLabel)
+                            if (smallIncreasesCount > 0) onDeleteSmallIncreases(counterKey, counterLabel)
+                        }
+                    },
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error,
+                    ),
+                    modifier = Modifier.testTag("confirm_delete_all_cleanup_button"),
+                ) {
+                    Text(stringResource(R.string.btn_delete_forever))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showConfirmDeleteAll = false }) {
+                    Text("إلغاء")
+                }
+            },
+        )
+    }
+
     Card(
         modifier = modifier
             .fillMaxWidth()
@@ -168,8 +212,8 @@ fun SnapshotCleanupCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                .padding(horizontal = 8.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             CleanupActionButton(
@@ -199,6 +243,15 @@ fun SnapshotCleanupCard(
                 onClick = { showConfirmSmallIncreases = true },
                 modifier = Modifier.weight(1f),
             )
+            CleanupActionButton(
+                label = stringResource(R.string.dashboard_delete_all_cleanup),
+                count = allCleanupCount,
+                enabled = allCleanupCount > 0,
+                tint = MaterialTheme.colorScheme.error,
+                testTag = "${testTagPrefix}_delete_all_cleanup_button",
+                onClick = { showConfirmDeleteAll = true },
+                modifier = Modifier.weight(1f),
+            )
         }
     }
 }
@@ -217,7 +270,7 @@ private fun CleanupActionButton(
         onClick = onClick,
         enabled = enabled,
         shape = MaterialTheme.shapes.medium,
-        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
+        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
         colors = ButtonDefaults.outlinedButtonColors(
             contentColor = tint,
         ),
@@ -231,9 +284,9 @@ private fun CleanupActionButton(
         ) {
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
             )

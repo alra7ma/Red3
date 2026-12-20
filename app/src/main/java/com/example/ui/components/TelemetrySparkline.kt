@@ -38,6 +38,7 @@ import com.example.data.local.isZeroBaselineAnchor
 import com.example.model.ChangeDirection
 import com.example.model.MonitorTarget
 import com.example.ui.icons.AppIcons
+import com.example.ui.theme.GeminiSapphire
 import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.SignalAmber
 import com.example.ui.theme.SignalEmerald
@@ -580,7 +581,7 @@ fun TelemetrySparklineCard(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     LegendDot(color = SignalEmerald, label = "زيادة")
@@ -589,6 +590,7 @@ fun TelemetrySparklineCard(
                         color = accentColor,
                         label = stringResource(R.string.chart_sudden_increase),
                     )
+                    LegendDot(color = GeminiSapphire, label = "ثابت")
                 }
             }
         }

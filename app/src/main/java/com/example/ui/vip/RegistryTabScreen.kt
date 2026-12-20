@@ -198,14 +198,10 @@ fun RegistryTabScreen(
                 }
             }
 
-            if (filteredAccepted.isNotEmpty()) {
+            if (filteredAccepted.any { it.number !in starredNumbers }) {
                 item(key = "registry_add_all_to_vault") {
-                    val allInVault = remember(filteredAccepted, starredNumbers) {
-                        filteredAccepted.all { it.number in starredNumbers }
-                    }
                     FilledTonalButton(
                         onClick = { onAddAllToVault(filteredAccepted) },
-                        enabled = !allInVault,
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
@@ -213,21 +209,13 @@ fun RegistryTabScreen(
                         shape = MaterialTheme.shapes.medium,
                     ) {
                         Icon(
-                            imageVector = if (allInVault) {
-                                AppIcons.Filled.BookmarkAdded
-                            } else {
-                                AppIcons.Filled.Bookmarks
-                            },
+                            imageVector = AppIcons.Filled.Bookmarks,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = if (allInVault) {
-                                "تم وضع جميع الأرقام المقبولة في الخزنة"
-                            } else {
-                                "وضع جميع الأرقام المقبولة في الخزنة"
-                            },
+                            text = "وضع جميع الأرقام المقبولة في الخزنة",
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,

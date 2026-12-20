@@ -56,6 +56,7 @@ fun DashboardScreen(
     onDeleteUnchangedSnapshots: (counterKey: String, label: String) -> Unit,
     onDeleteErrorSnapshots: (counterKey: String, label: String) -> Unit,
     onDeleteSmallIncreases: (counterKey: String, label: String) -> Unit,
+    onDeleteAllCleanupSnapshots: ((counterKey: String, label: String) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val prefs = state.prefs
@@ -205,7 +206,7 @@ fun DashboardScreen(
         item(key = "dashboard_telemetry_stats") {
             TelemetryStatsGrid(
                 decreasedSinceLastSuddenIncrease = state.decreasedSinceLastSuddenIncrease,
-                lastCheckMs = prefs.lastCheckTimestampMs,
+                lastCheckMs = state.lastCompletedCheckTimestampMs,
             )
         }
 
@@ -241,6 +242,7 @@ fun DashboardScreen(
                 onDeleteUnchanged = onDeleteUnchangedSnapshots,
                 onDeleteErrors = onDeleteErrorSnapshots,
                 onDeleteSmallIncreases = onDeleteSmallIncreases,
+                onDeleteAllCleanup = onDeleteAllCleanupSnapshots,
             )
         }
 

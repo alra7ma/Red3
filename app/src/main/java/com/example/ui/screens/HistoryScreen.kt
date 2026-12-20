@@ -54,10 +54,10 @@ import com.example.util.CountFormatter
 import com.example.util.TimeFormatter
 
 private enum class HistoryFilter(val labelRes: Int, val testTag: String, val weight: Float) {
-    ALL(R.string.filter_all, "filter_all_chip", 0.72f),
-    INCREASE(R.string.filter_increase, "filter_increase_chip", 1.0f),
-    DECREASE(R.string.filter_decrease, "filter_decrease_chip", 1.0f),
-    ERROR(R.string.filter_error, "filter_error_chip", 0.96f),
+    ALL(R.string.filter_all, "filter_all_chip", 0.62f),
+    INCREASE(R.string.filter_increase, "filter_increase_chip", 0.86f),
+    DECREASE(R.string.filter_decrease, "filter_decrease_chip", 0.86f),
+    ERROR(R.string.filter_error, "filter_error_chip", 1.66f),
 }
 
 @Composable
@@ -73,6 +73,7 @@ fun HistoryScreen(
     onDeleteUnchangedSnapshots: (counterKey: String, label: String) -> Unit = { _, _ -> },
     onDeleteErrorSnapshots: (counterKey: String, label: String) -> Unit = { _, _ -> },
     onDeleteSmallIncreases: (counterKey: String, label: String) -> Unit = { _, _ -> },
+    onDeleteAllCleanupSnapshots: ((counterKey: String, label: String) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     var selectedFilter by remember { mutableStateOf(HistoryFilter.ALL) }
@@ -100,7 +101,9 @@ fun HistoryScreen(
             HistoryFilter.ALL -> counterSnapshots
             HistoryFilter.INCREASE -> counterSnapshots.filter { it.direction == ChangeDirection.INCREASED }
             HistoryFilter.DECREASE -> counterSnapshots.filter { it.direction == ChangeDirection.DECREASED }
-            HistoryFilter.ERROR -> counterSnapshots.filter { it.direction == ChangeDirection.ERROR }
+            HistoryFilter.ERROR -> counterSnapshots.filter {
+                it.direction == ChangeDirection.ERROR || it.direction == ChangeDirection.UNCHANGED
+            }
         }
     }
 
@@ -239,6 +242,7 @@ fun HistoryScreen(
                     onDeleteUnchanged = onDeleteUnchangedSnapshots,
                     onDeleteErrors = onDeleteErrorSnapshots,
                     onDeleteSmallIncreases = onDeleteSmallIncreases,
+                    onDeleteAllCleanup = onDeleteAllCleanupSnapshots,
                     testTagPrefix = "history",
                 )
             }
