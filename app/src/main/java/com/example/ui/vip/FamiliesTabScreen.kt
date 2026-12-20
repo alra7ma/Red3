@@ -122,13 +122,13 @@ fun FamiliesTabScreen(
                         modifier = Modifier.weight(1f),
                     )
                     RegistryStatPill(
-                        label = "+١",
+                        label = "+1",
                         value = (familyBuckets[1L]?.totalCount ?: 0).toString(),
                         color = MaterialTheme.colorScheme.secondary,
                         modifier = Modifier.weight(1f),
                     )
                     RegistryStatPill(
-                        label = "+١٠",
+                        label = "+10",
                         value = (familyBuckets[10L]?.totalCount ?: 0).toString(),
                         color = MaterialTheme.colorScheme.tertiary,
                         modifier = Modifier.weight(1f),

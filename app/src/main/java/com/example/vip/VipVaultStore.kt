@@ -173,6 +173,48 @@ class VipVaultStore(context: Context) {
         }
     }
 
+    suspend fun addAll(
+        items: List<AnalyzedNumber>,
+        sourceUrl: String = MonitorTarget.RED_URL,
+    ): Int {
+        if (items.isEmpty()) return 0
+        val normalizedSource = normalizeVipSourceUrl(sourceUrl)
+        var addedCount = 0
+        dataStore.edit { prefs ->
+            val decrypted = com.example.util.SecurePrefsCrypto.decrypt(prefs[Keys.VAULT_ENTRIES_JSON].orEmpty())
+            val current = VipVaultSerializer.parse(decrypted).toMutableList()
+            val existingNumbers = current
+                .asSequence()
+                .filter { normalizeVipSourceUrl(it.sourceUrl) == normalizedSource }
+                .map { it.number }
+                .toHashSet()
+            val nowMs = System.currentTimeMillis()
+            val newEntries = ArrayList<VipVaultEntry>()
+            for (item in items) {
+                if (!item.isAccepted) continue
+                val clean = item.number.filter { it.isDigit() }
+                if (clean.length != 11 || !clean.startsWith("010")) continue
+                if (!existingNumbers.add(clean)) continue
+                newEntries.add(
+                    VipVaultEntry(
+                        number = clean,
+                        groupCode = item.primaryGroup.code,
+                        ruleCode = item.primaryRule?.code.orEmpty(),
+                        savedAtMs = nowMs,
+                        sourceUrl = normalizedSource,
+                    )
+                )
+            }
+            if (newEntries.isNotEmpty()) {
+                current.addAll(0, newEntries)
+                addedCount = newEntries.size
+                prefs[Keys.VAULT_ENTRIES_JSON] =
+                    com.example.util.SecurePrefsCrypto.encrypt(VipVaultSerializer.serialize(current))
+            }
+        }
+        return addedCount
+    }
+
     suspend fun removeNumber(
         number: String,
         sourceUrl: String = MonitorTarget.RED_URL,

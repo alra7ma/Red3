@@ -1130,7 +1130,7 @@ class ChartAndLifecycleFeaturesTest {
         composeRule.onNodeWithTag("chart_style_linear").assertDoesNotExist()
         composeRule.onNodeWithTag("chart_style_smooth").assertDoesNotExist()
 
-        listOf("الكل", "آخر ٢٤ ساعة", "مخصص", "منذ آخر زيادة", "بدون نقاط").forEach { label ->
+        listOf("الكل", "آخر 24 ساعة", "مخصص", "منذ آخر زيادة", "بدون نقاط").forEach { label ->
             composeRule.onNodeWithText(label).assertIsDisplayed()
         }
         composeRule.onNodeWithText("خط").assertDoesNotExist()

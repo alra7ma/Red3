@@ -46,7 +46,7 @@ import com.example.util.CountFormatter
 
 enum class ChartTimeWindow(val label: String) {
     ALL("الكل"),
-    LAST_24H("آخر ٢٤ ساعة"),
+    LAST_24H("آخر 24 ساعة"),
     CUSTOM("مخصص"),
     SINCE_LAST_SURGE("منذ آخر زيادة"),
 }

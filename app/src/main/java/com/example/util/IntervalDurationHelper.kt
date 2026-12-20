@@ -152,4 +152,16 @@ object IntervalDurationHelper {
             else -> "$safe ث"
         }
     }
+
+    fun formatCountdownArabic(remainingSeconds: Long): String {
+        val safe = remainingSeconds.coerceAtLeast(0L)
+        val hours = safe / 3_600L
+        val minutes = (safe % 3_600L) / 60L
+        val secs = safe % 60L
+        return when {
+            hours > 0L -> "$hours س و $minutes د و $secs ث"
+            minutes > 0L -> "$minutes د و $secs ث"
+            else -> "$secs ث"
+        }
+    }
 }

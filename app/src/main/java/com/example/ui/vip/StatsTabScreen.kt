@@ -76,9 +76,9 @@ fun StatsTabScreen(
     val totalBase = analysisResult.analyzedNumbers.size.coerceAtLeast(1)
     val displayedRows = remember(analysisResult) {
         val orderMap = mapOf(
-            8 to 0,   // المقبولون بحسب المجموعة ١
-            9 to 1,   // المقبولون بحسب المجموعة ٢
-            10 to 2,  // المقبولون بحسب المجموعة ٣
+            8 to 0,   // المقبولون بحسب المجموعة 1
+            9 to 1,   // المقبولون بحسب المجموعة 2
+            10 to 2,  // المقبولون بحسب المجموعة 3
             5 to 3,   // مرجعي فقط
             6 to 4,   // نمطي فقط
             7 to 5,   // مرجعي ونمطي معا
@@ -95,10 +95,10 @@ fun StatsTabScreen(
         val buckets = VipMetricsCalculator.computeFamilyStepBuckets(acceptedNums)
 
         val familyRows = listOf(
-            1L to "١",
-            10L to "١٠",
-            100L to "١٠٠",
-            1000L to "١٠٠٠",
+            1L to "1",
+            10L to "10",
+            100L to "100",
+            1000L to "1000",
         ).flatMapIndexed { pairIdx, (step, arabicStep) ->
             val bucket = buckets[step]
             val baseIdx = 18 + (pairIdx * 2)
@@ -107,7 +107,7 @@ fun StatsTabScreen(
                     index = baseIdx,
                     label = "سلسلة بفارق $arabicStep",
                     count = bucket?.chains?.size ?: 0,
-                    note = "طول ≥ ٣",
+                    note = "طول ≥ 3",
                 ),
                 StatRow20(
                     index = baseIdx + 1,

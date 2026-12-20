@@ -11,12 +11,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -65,6 +68,7 @@ fun RegistryTabScreen(
     baselineRunTitle: String? = null,
     starredNumbers: Set<String> = emptySet(),
     onToggleStar: (AnalyzedNumber) -> Unit = {},
+    onAddAllToVault: (List<AnalyzedNumber>) -> Unit = {},
     onCopied: (String) -> Unit = {},
 ) {
     if (analysisResult == null || analysisResult.analyzedNumbers.isEmpty()) {
@@ -191,6 +195,45 @@ fun RegistryTabScreen(
                     RegistryStatPill("مزدوج", analysisResult.dualCount.toString(), VipColors.statusPalette(AcceptanceStatus.ACCEPTED_DUAL).content, Modifier.weight(1f))
                     RegistryStatPill("مرجعي", analysisResult.referenceOnlyCount.toString(), VipColors.statusPalette(AcceptanceStatus.ACCEPTED_REFERENCE_ONLY).content, Modifier.weight(1f))
                     RegistryStatPill("نمطي", analysisResult.patternOnlyCount.toString(), VipColors.statusPalette(AcceptanceStatus.ACCEPTED_PATTERN_ONLY).content, Modifier.weight(1f))
+                }
+            }
+
+            if (filteredAccepted.isNotEmpty()) {
+                item(key = "registry_add_all_to_vault") {
+                    val allInVault = remember(filteredAccepted, starredNumbers) {
+                        filteredAccepted.all { it.number in starredNumbers }
+                    }
+                    FilledTonalButton(
+                        onClick = { onAddAllToVault(filteredAccepted) },
+                        enabled = !allInVault,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("registry_add_all_to_vault_button"),
+                        shape = MaterialTheme.shapes.medium,
+                    ) {
+                        Icon(
+                            imageVector = if (allInVault) {
+                                AppIcons.Filled.BookmarkAdded
+                            } else {
+                                AppIcons.Filled.Bookmarks
+                            },
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = if (allInVault) {
+                                "تم وضع جميع الأرقام المقبولة في الخزنة"
+                            } else {
+                                "وضع جميع الأرقام المقبولة في الخزنة"
+                            },
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
 

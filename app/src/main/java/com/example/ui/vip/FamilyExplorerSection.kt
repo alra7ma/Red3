@@ -37,10 +37,10 @@ enum class FamilyStepFilter(
     val arabicStep: String,
 ) {
     ALL("الكل", null, ""),
-    STEP_1("+١", 1L, "١"),
-    STEP_10("+١٠", 10L, "١٠"),
-    STEP_100("+١٠٠", 100L, "١٠٠"),
-    STEP_1000("+١٠٠٠", 1000L, "١٠٠٠"),
+    STEP_1("+1", 1L, "1"),
+    STEP_10("+10", 10L, "10"),
+    STEP_100("+100", 100L, "100"),
+    STEP_1000("+1000", 1000L, "1000"),
 }
 
 fun LazyListScope.familyExplorerItems(
@@ -97,7 +97,7 @@ fun LazyListScope.familyExplorerItems(
         if (bucket.chains.isEmpty()) {
             item(key = "fam_s${step}_chains_empty") {
                 Text(
-                    text = "لا توجد سلاسل بفارق $arabicStep (بطول ٣ فأكثر).",
+                    text = "لا توجد سلاسل بفارق $arabicStep (بطول 3 فأكثر).",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

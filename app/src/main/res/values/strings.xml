@@ -18,7 +18,7 @@
     <string name="btn_start_monitoring">بدء المراقبة</string>
     <string name="btn_stop_monitoring">إيقاف المراقبة</string>
     <string name="btn_check_now">فحص فوري</string>
-    <string name="hero_next_check_chip">بعد %1$sث</string>
+    <string name="hero_next_check_chip">بعد %1$s</string>
     <string name="hero_quiet_active_chip">كتم النوم</string>
 
     <!-- Stats -->
@@ -67,8 +67,8 @@
     <string name="dashboard_delete_unchanged">حذف الثابت</string>
     <string name="dashboard_delete_errors">حذف الأخطاء</string>
     <string name="dashboard_delete_small_increases">حذف الزيادات</string>
-    <string name="dashboard_delete_small_increases_title">حذف الزيادات البسيطة (١ إلى ٩)</string>
-    <string name="dashboard_delete_small_increases_body">هل تريد حذف جميع الزيادات البسيطة بمقدار ١ إلى ٩ (%1$s) من سجل %2$s؟ ستظل زيادات الضخ المفاجئ (١٠ فأكثر) محفوظة ولن تُمس.</string>
+    <string name="dashboard_delete_small_increases_title">حذف الزيادات البسيطة (1 إلى 9)</string>
+    <string name="dashboard_delete_small_increases_body">هل تريد حذف جميع الزيادات البسيطة بمقدار 1 إلى 9 (%1$s) من سجل %2$s؟ ستظل زيادات الضخ المفاجئ (10 فأكثر) محفوظة ولن تُمس.</string>
     <string name="history_empty_for_filter">لا توجد سجلات مطابقة</string>
     <string name="filter_all">الكل</string>
     <string name="filter_increase">الزيادات</string>
@@ -153,12 +153,12 @@
     <string name="onboarding_step3_tag">التحليل والسجل</string>
     <string name="onboarding_step3_title">مخطط بياني دقيق وسجل تغيرات متكامل</string>
     <string name="onboarding_step3_summary">حلّل تحركات الأرقام لحظة بلحظة عبر مخطط تفاعلي عالي الدقة وخريطة للساعات الذهبية وسجل قابل للإدارة.</string>
-    <string name="onboarding_step3_p1_title">تكبير حتى ١٠٠٠x وبداية تلقائية ذكية</string>
-    <string name="onboarding_step3_p1_desc">كبّر المخطط بإصبعين أو بأزرار التوسيع حتى ١٠٠٠x، واختر نطاقاً مخصصاً بالأيام أو الساعات أو القراءات مع إخفاء النقاط؛ وعند عدم وجود ضخ مفاجئ يُعتبر أول تسجيل بداية الضخ المفاجئ تلقائياً.</string>
+    <string name="onboarding_step3_p1_title">تكبير حتى 1000x وبداية تلقائية ذكية</string>
+    <string name="onboarding_step3_p1_desc">كبّر المخطط بإصبعين أو بأزرار التوسيع حتى 1000x، واختر نطاقاً مخصصاً بالأيام أو الساعات أو القراءات مع إخفاء النقاط؛ وعند عدم وجود ضخ مفاجئ يُعتبر أول تسجيل بداية الضخ المفاجئ تلقائياً.</string>
     <string name="onboarding_step3_p2_title">خريطة الساعات الذهبية</string>
     <string name="onboarding_step3_p2_desc">ترصد الساعات الذهبية أوقات الزيادات المفاجئة الفعلية وتستبعد التغيرات البسيطة لتكشف أوقات النزول بدقة.</string>
     <string name="onboarding_step3_p3_title">تنظيف وحذف مرن للسجل</string>
-    <string name="onboarding_step3_p3_desc">احذف القراءات الثابتة أو الأخطاء أو الزيادات البسيطة (١–٩) دفعة واحدة من الرئيسية أو السجل، أو احذف أي قراءة نهائياً لتختفي من المخطط والإحصائيات.</string>
+    <string name="onboarding_step3_p3_desc">احذف القراءات الثابتة أو الأخطاء أو الزيادات البسيطة (1–9) دفعة واحدة من الرئيسية أو السجل، أو احذف أي قراءة نهائياً لتختفي من المخطط والإحصائيات.</string>
     <string name="onboarding_step3_tip">بدّل شكل المخطط بين «منحني» و«خط» واضغط أي قراءة للمعاينة الدقيقة بالتاريخ والوقت.</string>
 
     <string name="onboarding_step4_tag">المميزة VIP المستقلة</string>

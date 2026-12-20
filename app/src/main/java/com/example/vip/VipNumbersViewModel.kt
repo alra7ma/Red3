@@ -739,6 +739,24 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
+    fun addAllAcceptedToVault(
+        items: List<AnalyzedNumber>,
+        onCompleted: (Int) -> Unit = {},
+    ) {
+        if (items.isEmpty()) {
+            onCompleted(0)
+            return
+        }
+        val activeSource = normalizeVipSourceUrl(_uiState.value.targetUrl)
+        viewModelScope.launch {
+            val addedCount = vaultStore.addAll(
+                items = items,
+                sourceUrl = activeSource,
+            )
+            onCompleted(addedCount)
+        }
+    }
+
     fun removeFromVault(number: String) {
         val activeSource = normalizeVipSourceUrl(_uiState.value.targetUrl)
         viewModelScope.launch {

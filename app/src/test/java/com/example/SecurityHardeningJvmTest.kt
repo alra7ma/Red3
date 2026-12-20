@@ -78,12 +78,12 @@ class SecurityHardeningJvmTest {
     fun `arabic relative time and snapshot timestamp formatting follow exact rules`() {
         val now = 1_700_000_000_000L
         assertEquals("الآن", TimeFormatter.formatArabicRelativeTime(now - 20_000L, now))
-        assertEquals("منذ ٥ دقائق", TimeFormatter.formatArabicRelativeTime(now - 5 * 60_000L, now))
-        assertEquals("منذ ٣ ساعات", TimeFormatter.formatArabicRelativeTime(now - 3 * 3_600_000L, now))
-        assertEquals("منذ ١ يوم", TimeFormatter.formatArabicRelativeTime(now - 1 * 86_400_000L, now))
-        assertEquals("منذ ٣٠ يوم", TimeFormatter.formatArabicRelativeTime(now - 30 * 86_400_000L, now))
+        assertEquals("منذ 5 دقائق", TimeFormatter.formatArabicRelativeTime(now - 5 * 60_000L, now))
+        assertEquals("منذ 3 ساعات", TimeFormatter.formatArabicRelativeTime(now - 3 * 3_600_000L, now))
+        assertEquals("منذ 1 يوم", TimeFormatter.formatArabicRelativeTime(now - 1 * 86_400_000L, now))
+        assertEquals("منذ 30 يوم", TimeFormatter.formatArabicRelativeTime(now - 30 * 86_400_000L, now))
         assertEquals("منذ شهر", TimeFormatter.formatArabicRelativeTime(now - 31 * 86_400_000L, now))
-        assertEquals("منذ ١١ شهر", TimeFormatter.formatArabicRelativeTime(now - 335 * 86_400_000L, now))
+        assertEquals("منذ 11 شهر", TimeFormatter.formatArabicRelativeTime(now - 335 * 86_400_000L, now))
         assertEquals("منذ سنة", TimeFormatter.formatArabicRelativeTime(now - 370 * 86_400_000L, now))
 
         val dayMonthTime = TimeFormatter.formatArabicDayMonthTime12hSec(now)
@@ -95,7 +95,7 @@ class SecurityHardeningJvmTest {
             set(java.util.Calendar.MILLISECOND, 0)
         }
         assertEquals(
-            "٥/٣١ - ١٢:٣٤:٥٦م",
+            "5/31 - 12:34:56م",
             TimeFormatter.formatArabicNumericMonthDayTime12hSec(calPm.timeInMillis),
         )
         val calAm = java.util.Calendar.getInstance().apply {
@@ -103,7 +103,7 @@ class SecurityHardeningJvmTest {
             set(java.util.Calendar.MILLISECOND, 0)
         }
         assertEquals(
-            "١٢:٥٥:٣٢ص",
+            "12:55:32ص",
             TimeFormatter.formatArabicTime12hSec(calAm.timeInMillis),
         )
 
@@ -126,7 +126,7 @@ class SecurityHardeningJvmTest {
         assertEquals("اليوم", TimeFormatter.formatArabicDayLabelOrMonth(jan1.timeInMillis, jan1.timeInMillis))
         assertEquals("أمس", TimeFormatter.formatArabicDayLabelOrMonth(dec31.timeInMillis, jan1.timeInMillis))
         assertEquals("أول أمس", TimeFormatter.formatArabicDayLabelOrMonth(dec30.timeInMillis, jan1.timeInMillis))
-        assertEquals("٢٩ ديسمبر", TimeFormatter.formatArabicDayLabelOrMonth(dec29.timeInMillis, jan1.timeInMillis))
+        assertEquals("29 ديسمبر", TimeFormatter.formatArabicDayLabelOrMonth(dec29.timeInMillis, jan1.timeInMillis))
     }
 
     @Test

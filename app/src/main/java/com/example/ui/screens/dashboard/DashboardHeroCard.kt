@@ -71,6 +71,7 @@ import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.SignalAmber
 import com.example.ui.theme.SignalEmerald
 import com.example.util.CountFormatter
+import com.example.util.IntervalDurationHelper
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -274,17 +275,23 @@ fun HeroCounterCard(
                             }
                         }
                         if (isMonitoringActive && remainingSeconds != null && !isCheckingNow) {
+                            val formattedRemaining = IntervalDurationHelper.formatCountdownArabic(remainingSeconds)
                             Surface(
                                 shape = MaterialTheme.shapes.small,
                                 color = Color.White.copy(alpha = 0.08f),
                             ) {
                                 Text(
-                                    text = stringResource(R.string.hero_next_check_chip, remainingSeconds.toString()),
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    text = stringResource(R.string.hero_next_check_chip, formattedRemaining),
+                                    modifier = Modifier
+                                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                                        .testTag("hero_next_check_chip"),
                                     style = MaterialTheme.typography.labelSmall.copy(
                                         fontFamily = JetBrainsMonoFamily,
                                     ),
                                     color = Color(0xFFD0D5E0),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
                         }

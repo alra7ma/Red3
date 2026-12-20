@@ -173,7 +173,7 @@ class SpecEngineTest {
         assertEquals("الفريدة", analysis.statsTable20[1].label)
         assertEquals("المقبولون", analysis.statsTable20[2].label)
         assertEquals("المستبعدون", analysis.statsTable20[3].label)
-        assertEquals("مجموعة بفارق ١٠", analysis.statsTable20[19].label)
+        assertEquals("مجموعة بفارق 10", analysis.statsTable20[19].label)
         assertFalse(analysis.markdownReport.contains("<p>"))
     }
 

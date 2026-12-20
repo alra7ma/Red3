@@ -531,7 +531,7 @@ fun ExtractTabScreen(
                             )
                             if (hasGroup1) {
                                 Text(
-                                    text = "هذه الجولة تحتوي على ${run.group1Count} رقم من المجموعة ١",
+                                    text = "هذه الجولة تحتوي على ${run.group1Count} رقم من المجموعة 1",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = Color(0xFF831843),

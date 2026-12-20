@@ -41,16 +41,16 @@ object TimeFormatter {
     fun toArabicDigits(input: String): String {
         val sb = StringBuilder(input.length)
         for (ch in input) {
-            if (ch in '0'..'9') {
-                sb.append(('٠'.code + (ch - '0')).toChar())
-            } else {
-                sb.append(ch)
+            when (ch) {
+                in '٠'..'٩' -> sb.append(('0'.code + (ch.code - '٠'.code)).toChar())
+                in '۰'..'۹' -> sb.append(('0'.code + (ch.code - '۰'.code)).toChar())
+                else -> sb.append(ch)
             }
         }
         return sb.toString()
     }
 
-    fun formatArabicNumber(value: Long): String = toArabicDigits(value.toString())
+    fun formatArabicNumber(value: Long): String = value.toString()
 
     fun formatTime12h(timestampMs: Long): String =
         time12hFormat.get()?.format(Date(timestampMs)).orEmpty()
@@ -71,7 +71,7 @@ object TimeFormatter {
         dateShortTime12hFormat.get()?.format(Date(timestampMs)).orEmpty()
 
     /**
-     * Format e.g. "١٢:٤٣:٢٣ص"
+     * Format e.g. "12:43:23ص"
      */
     fun formatArabicTime12hSec(timestampMs: Long): String {
         val raw = compactAttachedTime12hFormat.get()?.format(Date(timestampMs)).orEmpty()
@@ -79,7 +79,7 @@ object TimeFormatter {
     }
 
     /**
-     * Formatted as e.g. "١٩ ديسمبر"
+     * Formatted as e.g. "19 ديسمبر"
      */
     fun formatArabicDayMonth(timestampMs: Long): String {
         val cal = Calendar.getInstance().apply { timeInMillis = timestampMs }
@@ -107,7 +107,7 @@ object TimeFormatter {
      * - "اليوم" for today
      * - "أمس" for yesterday
      * - "أول أمس" for two days ago
-     * - otherwise [formatArabicDayMonth] (e.g. "١٩ ديسمبر")
+     * - otherwise [formatArabicDayMonth] (e.g. "19 ديسمبر")
      */
     fun formatArabicDayLabelOrMonth(
         timestampMs: Long,
@@ -123,7 +123,7 @@ object TimeFormatter {
     }
 
     /**
-     * Strictly formatted as e.g. "٧ ديسمبر - ١٠:٤٥:١٣م"
+     * Strictly formatted as e.g. "7 ديسمبر - 10:45:13م"
      */
     fun formatArabicDayMonthTime12hSec(timestampMs: Long): String {
         val date = formatArabicDayMonth(timestampMs)
@@ -132,7 +132,7 @@ object TimeFormatter {
     }
 
     /**
-     * Compact single-line format e.g. "٥/٣١ - ١٢:٣٤:٥٦م"
+     * Compact single-line format e.g. "5/31 - 12:34:56م"
      */
     fun formatArabicNumericMonthDayTime12hSec(timestampMs: Long): String {
         val cal = Calendar.getInstance().apply { timeInMillis = timestampMs }
@@ -145,10 +145,10 @@ object TimeFormatter {
     /**
      * Relative time matching:
      * - "الآن" (< 1 min)
-     * - "منذ ١ دقيقة" .. "منذ ٥ دقائق" .. "منذ ٥٩ دقيقة"
-     * - "منذ ١ ساعة" .. "منذ ٣ ساعات" .. "منذ ٢٣ ساعة"
-     * - "منذ ١ يوم" .. "منذ ٣٠ يوم"
-     * - "منذ شهر" .. "منذ ١١ شهر"
+     * - "منذ 1 دقيقة" .. "منذ 5 دقائق" .. "منذ 59 دقيقة"
+     * - "منذ 1 ساعة" .. "منذ 3 ساعات" .. "منذ 23 ساعة"
+     * - "منذ 1 يوم" .. "منذ 30 يوم"
+     * - "منذ شهر" .. "منذ 11 شهر"
      * - "منذ سنة" ..
      */
     fun formatArabicRelativeTime(
@@ -162,7 +162,7 @@ object TimeFormatter {
         val hours = diffMs / 3_600_000L
         if (hours < 1L) {
             return when {
-                mins == 1L -> "منذ ١ دقيقة"
+                mins == 1L -> "منذ 1 دقيقة"
                 mins in 2L..10L -> "منذ ${formatArabicNumber(mins)} دقائق"
                 else -> "منذ ${formatArabicNumber(mins)} دقيقة"
             }
@@ -171,7 +171,7 @@ object TimeFormatter {
         val days = diffMs / 86_400_000L
         if (days < 1L) {
             return when {
-                hours == 1L -> "منذ ١ ساعة"
+                hours == 1L -> "منذ 1 ساعة"
                 hours in 2L..10L -> "منذ ${formatArabicNumber(hours)} ساعات"
                 else -> "منذ ${formatArabicNumber(hours)} ساعة"
             }
@@ -179,7 +179,7 @@ object TimeFormatter {
 
         if (days <= 30L) {
             return when {
-                days == 1L -> "منذ ١ يوم"
+                days == 1L -> "منذ 1 يوم"
                 days in 2L..10L -> "منذ ${formatArabicNumber(days)} أيام"
                 else -> "منذ ${formatArabicNumber(days)} يوم"
             }
@@ -191,7 +191,7 @@ object TimeFormatter {
                 months == 1L -> "منذ شهر"
                 months == 2L -> "منذ شهرين"
                 months in 3L..10L -> "منذ ${formatArabicNumber(months)} أشهر"
-                else -> "منذ ١١ شهر"
+                else -> "منذ 11 شهر"
             }
         }
 

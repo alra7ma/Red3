@@ -157,17 +157,17 @@ object SpecAnalyzer {
 
         val group4TagMap = HashMap<String, LinkedHashSet<String>>()
         for (c in chains) {
-            val tag = "سلسلة +١ (${c.length})"
+            val tag = "سلسلة +1 (${c.length})"
             for (n in c.numbers) {
                 group4TagMap.getOrPut(n) { LinkedHashSet(2) }.add(tag)
             }
         }
         for (p in pairs) {
-            group4TagMap.getOrPut(p.first) { LinkedHashSet(2) }.add("زوج +١")
-            group4TagMap.getOrPut(p.second) { LinkedHashSet(2) }.add("زوج +١")
+            group4TagMap.getOrPut(p.first) { LinkedHashSet(2) }.add("زوج +1")
+            group4TagMap.getOrPut(p.second) { LinkedHashSet(2) }.add("زوج +1")
         }
         for (s in step10) {
-            val tag = "مجموعة +١٠ (${s.length})"
+            val tag = "مجموعة +10 (${s.length})"
             for (n in s.numbers) {
                 group4TagMap.getOrPut(n) { LinkedHashSet(2) }.add(tag)
             }
@@ -244,9 +244,9 @@ object SpecAnalyzer {
             StatRow20(5, "مرجعي فقط", refOnlyCount),
             StatRow20(6, "نمطي فقط", patOnlyCount),
             StatRow20(7, "مزدوج", dualCount),
-            StatRow20(8, "المقبولون بحسب المجموعة ١", g1Count),
-            StatRow20(9, "المقبولون بحسب المجموعة ٢", g2Count),
-            StatRow20(10, "المقبولون بحسب المجموعة ٣", g3Count),
+            StatRow20(8, "المقبولون بحسب المجموعة 1", g1Count),
+            StatRow20(9, "المقبولون بحسب المجموعة 2", g2Count),
+            StatRow20(10, "المقبولون بحسب المجموعة 3", g3Count),
             StatRow20(11, "المقبولون بحسب النمط 010AABBCCDD", p4Count),
             StatRow20(12, "المقبولون بحسب النمط 010ABCDABCD", p2Count),
             StatRow20(13, "المقبولون بحسب النمط 010ABABCDCD", p3Count),
@@ -254,15 +254,15 @@ object SpecAnalyzer {
             StatRow20(15, "المقبولون بحسب النمط 010ABCDDCBA", p5Count),
             StatRow20(16, "المقبولون بحسب النمط 010000ABCDE", p1Count),
             StatRow20(17, "المقبولون بحسب النمط نهاية تصاعدية", p7Count),
-            StatRow20(18, "سلسلة بفارق ١", chains.size, "طول ≥ ٣"),
-            StatRow20(19, "زوج بفارق ١", pairs.size, "يشمل داخل السلاسل"),
-            StatRow20(20, "مجموعة بفارق ١٠", step10.size, "طول ≥ ٢"),
+            StatRow20(18, "سلسلة بفارق 1", chains.size, "طول ≥ 3"),
+            StatRow20(19, "زوج بفارق 1", pairs.size, "يشمل داخل السلاسل"),
+            StatRow20(20, "مجموعة بفارق 10", step10.size, "طول ≥ 2"),
         )
 
         val finalSummaryLine =
             "الفريدة: ${analyzedNumbers.size} • المقبولون: $acceptedCount " +
                 "(مزدوج $dualCount | مرجعي $refOnlyCount | نمطي $patOnlyCount) • " +
-                "المستبعدون: $rejectedCount • المجموعة ٤: ${chains.size} سلسلة، ${pairs.size} زوج، ${step10.size} بفارق ١٠"
+                "المستبعدون: $rejectedCount • المجموعة 4: ${chains.size} سلسلة، ${pairs.size} زوج، ${step10.size} بفارق 10"
 
         val prelim = VipAnalysisResult(
             extraction = extraction,

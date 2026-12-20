@@ -491,6 +491,9 @@ fun VipNumbersOverlay(
                                         baselineRunTitle = uiState.baselineRunTitle,
                                         starredNumbers = starredNumbers,
                                         onToggleStar = toggleStar,
+                                        onAddAllToVault = { items ->
+                                            vipViewModel.addAllAcceptedToVault(items)
+                                        },
                                         onCopied = {},
                                     )
 

@@ -205,7 +205,7 @@ fun DropHeatmapCard(
                     )
                     Column {
                         Text(
-                            text = "خريطة الساعات الذهبية (٢٤ ساعة)",
+                            text = "خريطة الساعات الذهبية (24 ساعة)",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                         )

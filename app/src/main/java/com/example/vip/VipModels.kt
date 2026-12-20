@@ -49,39 +49,39 @@ enum class PatternId(
     val description: String,
 ) {
     PATTERN_1(
-        code = "نمط ١",
+        code = "نمط 1",
         title = "010000ABCDE",
-        description = "ست خانات بادئة ثابتة 010000 متبوعة بـ ٥ خانات (010000ABCDE).",
+        description = "ست خانات بادئة ثابتة 010000 متبوعة بـ 5 خانات (010000ABCDE).",
     ),
     PATTERN_2(
-        code = "نمط ٢",
+        code = "نمط 2",
         title = "010ABCDABCD",
         description = "تكرار مقطع رباعي متطابق بعد 010 مباشرة (010ABCDABCD).",
     ),
     PATTERN_3(
-        code = "نمط ٣",
+        code = "نمط 3",
         title = "010ABABCDCD",
         description = "زوجان متكرران متتاليان بعد 010 (010ABABCDCD).",
     ),
     PATTERN_4(
-        code = "نمط ٤",
+        code = "نمط 4",
         title = "010AABBCCDD",
         description = "أربعة أزواج متماثلة متتالية بعد 010 (010AABBCCDD).",
     ),
     PATTERN_5(
-        code = "نمط ٥",
+        code = "نمط 5",
         title = "010ABCDDCBA",
         description = "تناظر مرآتي للخانات الثماني بعد 010 (010ABCDDCBA).",
     ),
     PATTERN_6(
-        code = "نمط ٦",
+        code = "نمط 6",
         title = "010ABCBA010",
         description = "إحاطة 010 بالطرفين مع تناظر خماسي بالمنتصف (010ABCBA010).",
     ),
     PATTERN_7(
-        code = "نمط ٧",
+        code = "نمط 7",
         title = "نهاية تصاعدية",
-        description = "آخر ٤ خانات تصاعدية (0123..6789) أو آخر ٥ خانات تصاعدية (01234..56789).",
+        description = "آخر 4 خانات تصاعدية (0123..6789) أو آخر 5 خانات تصاعدية (01234..56789).",
     ),
 }
 
@@ -93,10 +93,10 @@ enum class AcceptanceStatus(val arabicLabel: String) {
 }
 
 enum class ClassificationGroup(val code: String, val arabicName: String) {
-    GROUP_1("المجموعة ١", "الأولوية العليا"),
-    GROUP_2("المجموعة ٢", "الأولوية الوسطى"),
-    GROUP_3("المجموعة ٣", "الأنماط الهيكلية"),
-    GROUP_4("المجموعة ٤", "العلاقات (+١ / +١٠)"),
+    GROUP_1("المجموعة 1", "الأولوية العليا"),
+    GROUP_2("المجموعة 2", "الأولوية الوسطى"),
+    GROUP_3("المجموعة 3", "الأنماط الهيكلية"),
+    GROUP_4("المجموعة 4", "العلاقات (+1 / +10)"),
     NONE("مستبعد", "خارج المواصفة"),
 }
 
