@@ -31,43 +31,6 @@ import java.util.Calendar
 class LegendaryFeaturesTest {
 
     @Test
-    fun `rarity score ranks elite group 1 dual above plain pattern only`() {
-        val elite = SpecAnalyzer.analyzeSingleNumber("01000007777")
-        val plain = SpecAnalyzer.analyzeSingleNumber("01012345678")
-        assertNotNull(elite)
-        assertNotNull(plain)
-        val eliteScore = VipMetricsCalculator.computeRarityScore(elite!!)
-        val plainScore = VipMetricsCalculator.computeRarityScore(plain!!)
-        assertTrue("Elite $eliteScore must exceed plain $plainScore", eliteScore > plainScore)
-        assertTrue(eliteScore in 1..100)
-    }
-
-    @Test
-    fun `phonetic score rewards smooth repeats over scattered digits`() {
-        val smooth = VipMetricsCalculator.computePhoneticScore("01055551111")
-        val jagged = VipMetricsCalculator.computePhoneticScore("01092748153")
-        assertTrue("Smooth $smooth should beat jagged $jagged", smooth > jagged)
-        assertTrue(smooth in 70..100)
-    }
-
-    @Test
-    fun `mirror lens detects pattern 5 and pattern 6 pairs accurately`() {
-        val p5 = SpecAnalyzer.analyzeSingleNumber("01012344321")!!
-        val m5 = VipMetricsCalculator.computeMetrics(p5)
-        assertTrue(m5.hasMirrorOrPalindrome)
-        assertTrue(PatternId.PATTERN_5 in p5.matchedPatterns)
-        assertTrue(m5.mirrorPairs.contains(3 to 10))
-        assertTrue(m5.mirrorPairs.contains(6 to 7))
-
-        val p6 = SpecAnalyzer.analyzeSingleNumber("01012521010")!!
-        val m6 = VipMetricsCalculator.computeMetrics(p6)
-        assertTrue(m6.hasMirrorOrPalindrome)
-        assertTrue(PatternId.PATTERN_6 in p6.matchedPatterns)
-        assertTrue(m6.mirrorPairs.contains(0 to 8))
-        assertTrue(m6.mirrorPairs.contains(3 to 7))
-    }
-
-    @Test
     fun `extended family sequences detect +100 and +1000 chains`() {
         val accepted = listOf(
             "01010001000",

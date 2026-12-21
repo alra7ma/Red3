@@ -51,14 +51,12 @@ import com.example.ui.theme.SignalAmber
 import com.example.ui.theme.SignalEmerald
 import com.example.vip.SpecAnalyzer
 import com.example.vip.VipAnalysisResult
-import com.example.vip.VipNumberMetrics
 import com.example.vip.VipVaultEntry
 
 @Composable
 fun VaultTabScreen(
     vaultEntries: List<VipVaultEntry>,
     analysisResult: VipAnalysisResult?,
-    metricsByNumber: Map<String, VipNumberMetrics> = emptyMap(),
     onUpdateNote: (number: String, note: String) -> Unit,
     onRemoveEntry: (String) -> Unit,
     onCopied: (String) -> Unit,

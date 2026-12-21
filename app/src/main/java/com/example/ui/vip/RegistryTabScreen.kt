@@ -17,23 +17,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -44,25 +36,15 @@ import androidx.compose.ui.unit.dp
 import com.example.ui.theme.SignalEmerald
 import com.example.util.TimeFormatter
 import com.example.util.copyPlainTextToClipboard
-import com.example.vip.AcceptanceStatus
 import com.example.vip.AnalyzedNumber
 import com.example.vip.ClassificationGroup
 import com.example.vip.ClassificationRule
-import com.example.vip.RegistrySortMode
 import com.example.vip.SpecAnalyzer
 import com.example.vip.VipAnalysisResult
-import com.example.vip.VipMetricsCalculator
-import com.example.vip.VipNumberMetrics
-
-private enum class RegistryViewMode(val label: String) {
-    GROUPED("المجموعات"),
-    QUICK_LIST("القائمة"),
-}
 
 @Composable
 fun RegistryTabScreen(
     analysisResult: VipAnalysisResult?,
-    metricsByNumber: Map<String, VipNumberMetrics> = emptyMap(),
     newlyArrivedNumbers: Set<String> = emptySet(),
     baselineRunTimestampMs: Long? = null,
     baselineRunTitle: String? = null,
@@ -104,8 +86,6 @@ fun RegistryTabScreen(
     }
 
     val context = LocalContext.current
-    var viewMode by remember { mutableStateOf(RegistryViewMode.GROUPED) }
-    var sortMode by remember { mutableStateOf(RegistrySortMode.SPEC_ORDER) }
     val expandedGroups = remember {
         mutableStateMapOf(
             ClassificationGroup.GROUP_1 to true,
@@ -117,62 +97,16 @@ fun RegistryTabScreen(
         mutableStateMapOf<ClassificationRule, Boolean>()
     }
 
-    val resolvedMetricsMap = remember(analysisResult.analyzedNumbers, metricsByNumber) {
-        if (metricsByNumber.isNotEmpty()) {
-            metricsByNumber
-        } else {
-            analysisResult.analyzedNumbers
-                .asSequence()
-                .filter { it.isAccepted }
-                .associate { it.number to VipMetricsCalculator.computeMetrics(it) }
-        }
-    }
-
-    val filteredAccepted = remember(analysisResult.analyzedNumbers, sortMode, resolvedMetricsMap) {
-        val base = analysisResult.analyzedNumbers
+    val filteredAccepted = remember(analysisResult.analyzedNumbers) {
+        analysisResult.analyzedNumbers
             .asSequence()
             .filter { it.isAccepted && it.primaryRule != null }
-        when (sortMode) {
-            RegistrySortMode.SPEC_ORDER -> base.sortedBy { it.number }.toList()
-            RegistrySortMode.RAREST_FIRST -> base.sortedWith(
-                compareByDescending<AnalyzedNumber> {
-                    resolvedMetricsMap[it.number]?.rarityScore ?: 0
-                }.thenBy { it.number }
-            ).toList()
-            RegistrySortMode.MOST_PHONETIC -> base.sortedWith(
-                compareByDescending<AnalyzedNumber> {
-                    resolvedMetricsMap[it.number]?.phoneticScore ?: 0
-                }.thenBy { it.number }
-            ).toList()
-        }
+            .sortedBy { it.number }
+            .toList()
     }
 
-    val groupedSections = remember(filteredAccepted, sortMode, resolvedMetricsMap) {
-        val rawSections = SpecAnalyzer.groupAcceptedIntoFirstThreeGroups(filteredAccepted)
-        if (sortMode == RegistrySortMode.SPEC_ORDER) {
-            rawSections
-        } else {
-            rawSections.map { section ->
-                section.copy(
-                    ruleBuckets = section.ruleBuckets.map { bucket ->
-                        val sortedNums = when (sortMode) {
-                            RegistrySortMode.RAREST_FIRST -> bucket.numbers.sortedWith(
-                                compareByDescending<AnalyzedNumber> {
-                                    resolvedMetricsMap[it.number]?.rarityScore ?: 0
-                                }.thenBy { it.number }
-                            )
-                            RegistrySortMode.MOST_PHONETIC -> bucket.numbers.sortedWith(
-                                compareByDescending<AnalyzedNumber> {
-                                    resolvedMetricsMap[it.number]?.phoneticScore ?: 0
-                                }.thenBy { it.number }
-                            )
-                            RegistrySortMode.SPEC_ORDER -> bucket.numbers
-                        }
-                        bucket.copy(numbers = sortedNums)
-                    }
-                )
-            }
-        }
+    val groupedSections = remember(filteredAccepted) {
+        SpecAnalyzer.groupAcceptedIntoFirstThreeGroups(filteredAccepted)
     }
 
     Box(
@@ -186,17 +120,6 @@ fun RegistryTabScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item(key = "registry_stats_pills") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    RegistryStatPill("المقبول", analysisResult.acceptedCount.toString(), MaterialTheme.colorScheme.primary, Modifier.weight(1f))
-                    RegistryStatPill("مزدوج", analysisResult.dualCount.toString(), VipColors.statusPalette(AcceptanceStatus.ACCEPTED_DUAL).content, Modifier.weight(1f))
-                    RegistryStatPill("مرجعي", analysisResult.referenceOnlyCount.toString(), VipColors.statusPalette(AcceptanceStatus.ACCEPTED_REFERENCE_ONLY).content, Modifier.weight(1f))
-                    RegistryStatPill("نمطي", analysisResult.patternOnlyCount.toString(), VipColors.statusPalette(AcceptanceStatus.ACCEPTED_PATTERN_ONLY).content, Modifier.weight(1f))
-                }
-            }
 
             if (filteredAccepted.any { it.number !in starredNumbers }) {
                 item(key = "registry_add_all_to_vault") {
@@ -230,7 +153,14 @@ fun RegistryTabScreen(
                 item(key = "registry_new_drop_banner") {
                     Surface(
                         onClick = {
-                            viewMode = RegistryViewMode.QUICK_LIST
+                            ClassificationGroup.entries.forEach { group ->
+                                expandedGroups[group] = true
+                            }
+                            groupedSections.forEach { section ->
+                                section.ruleBuckets.forEach { bucket ->
+                                    expandedRules[bucket.rule] = true
+                                }
+                            }
                         },
                         shape = MaterialTheme.shapes.medium,
                         color = SignalEmerald.copy(alpha = 0.14f),
@@ -285,120 +215,48 @@ fun RegistryTabScreen(
                 }
             }
 
-            item(key = "registry_view_mode_toggle") {
-                SingleChoiceSegmentedButtonRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("registry_view_mode_row"),
-                ) {
-                    RegistryViewMode.entries.forEachIndexed { index, mode ->
-                        SegmentedButton(
-                            selected = viewMode == mode,
-                            onClick = { viewMode = mode },
-                            shape = SegmentedButtonDefaults.itemShape(
-                                index = index,
-                                count = RegistryViewMode.entries.size,
-                            ),
-                            icon = {},
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("registry_view_mode_${mode.name}"),
-                        ) {
-                            Text(
-                                text = mode.label,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = if (viewMode == mode) FontWeight.Bold else FontWeight.Medium,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                }
-            }
-
-            item(key = "registry_sort_row") {
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    items(RegistrySortMode.entries, key = { it.name }) { mode ->
-                        FilterChip(
-                            selected = sortMode == mode,
-                            onClick = { sortMode = mode },
-                            label = { Text(mode.label) },
-                            modifier = Modifier.testTag("registry_sort_${mode.name}"),
+            if (groupedSections.isEmpty()) {
+                item(key = "registry_empty_grouped") { EmptyRegistryNotice() }
+            } else {
+                groupedSections.forEach { section ->
+                    val isExpanded = expandedGroups[section.group] ?: true
+                    item(key = "group_${section.group.name}") {
+                        CollapsibleGroupHeader(
+                            title = "${section.group.code} • ${section.group.arabicName} (${section.totalCount})",
+                            expanded = isExpanded,
+                            onToggle = { expandedGroups[section.group] = !isExpanded },
                         )
                     }
-                }
-            }
-
-            when (viewMode) {
-                RegistryViewMode.QUICK_LIST -> {
-                if (filteredAccepted.isEmpty()) {
-                    item(key = "registry_empty_quick") { EmptyRegistryNotice() }
-                } else {
-                    items(filteredAccepted, key = { it.number }) { item ->
-                        AnalyzedNumberCard(
-                            item = item,
-                            metrics = resolvedMetricsMap[item.number],
-                            isNewDrop = item.number in newlyArrivedNumbers,
-                            isStarred = item.number in starredNumbers,
-                            onToggleStar = { onToggleStar(item) },
-                            onCopy = {
-                                context.copyPlainTextToClipboard(item.number)
-                                onCopied("تم نسخ ${item.number}")
-                            },
-                        )
-                    }
-                }
-                }
-
-                RegistryViewMode.GROUPED -> {
-                if (groupedSections.isEmpty()) {
-                    item(key = "registry_empty_grouped") { EmptyRegistryNotice() }
-                } else {
-                    groupedSections.forEach { section ->
-                        val isExpanded = expandedGroups[section.group] ?: true
-                        item(key = "group_${section.group.name}") {
-                            CollapsibleGroupHeader(
-                                title = "${section.group.code} • ${section.group.arabicName} (${section.totalCount})",
-                                expanded = isExpanded,
-                                onToggle = { expandedGroups[section.group] = !isExpanded },
-                            )
-                        }
-                        if (isExpanded) {
-                            section.ruleBuckets.forEach { bucket ->
-                                val isRuleExpanded = expandedRules[bucket.rule] ?: true
-                                item(key = "rule_${bucket.rule.name}") {
-                                    RuleBucketHeader(
-                                        rule = bucket.rule,
-                                        count = bucket.numbers.size,
-                                        expanded = isRuleExpanded,
-                                        onToggle = { expandedRules[bucket.rule] = !isRuleExpanded },
+                    if (isExpanded) {
+                        section.ruleBuckets.forEach { bucket ->
+                            val isRuleExpanded = expandedRules[bucket.rule] ?: true
+                            item(key = "rule_${bucket.rule.name}") {
+                                RuleBucketHeader(
+                                    rule = bucket.rule,
+                                    count = bucket.numbers.size,
+                                    expanded = isRuleExpanded,
+                                    onToggle = { expandedRules[bucket.rule] = !isRuleExpanded },
+                                )
+                            }
+                            if (isRuleExpanded) {
+                                items(
+                                    items = bucket.numbers,
+                                    key = { "num_${bucket.rule.name}_${it.number}" },
+                                ) { item ->
+                                    AnalyzedNumberCard(
+                                        item = item,
+                                        isNewDrop = item.number in newlyArrivedNumbers,
+                                        isStarred = item.number in starredNumbers,
+                                        onToggleStar = { onToggleStar(item) },
+                                        onCopy = {
+                                            context.copyPlainTextToClipboard(item.number)
+                                            onCopied("تم نسخ ${item.number}")
+                                        },
                                     )
-                                }
-                                if (isRuleExpanded) {
-                                    items(
-                                        items = bucket.numbers,
-                                        key = { "num_${bucket.rule.name}_${it.number}" },
-                                    ) { item ->
-                                        AnalyzedNumberCard(
-                                            item = item,
-                                            metrics = resolvedMetricsMap[item.number],
-                                            isNewDrop = item.number in newlyArrivedNumbers,
-                                            isStarred = item.number in starredNumbers,
-                                            onToggleStar = { onToggleStar(item) },
-                                            onCopy = {
-                                                context.copyPlainTextToClipboard(item.number)
-                                                onCopied("تم نسخ ${item.number}")
-                                            },
-                                        )
-                                    }
                                 }
                             }
                         }
                     }
-                }
                 }
             }
 

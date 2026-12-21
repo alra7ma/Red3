@@ -485,7 +485,6 @@ fun VipNumbersOverlay(
 
                                     VipTab.REGISTRY -> RegistryTabScreen(
                                         analysisResult = uiState.analysisResult,
-                                        metricsByNumber = uiState.metricsByNumber,
                                         newlyArrivedNumbers = uiState.newlyArrivedNumbers,
                                         baselineRunTimestampMs = uiState.baselineRunTimestampMs,
                                         baselineRunTitle = uiState.baselineRunTitle,
@@ -504,7 +503,6 @@ fun VipNumbersOverlay(
 
                                     VipTab.STATS -> StatsTabScreen(
                                         analysisResult = uiState.analysisResult,
-                                        metricsByNumber = uiState.metricsByNumber,
                                         newlyArrivedNumbers = uiState.newlyArrivedNumbers,
                                         starredNumbers = starredNumbers,
                                         onToggleStar = toggleStar,
@@ -514,7 +512,6 @@ fun VipNumbersOverlay(
                                     VipTab.VAULT -> VaultTabScreen(
                                         vaultEntries = uiState.vaultEntries,
                                         analysisResult = uiState.analysisResult,
-                                        metricsByNumber = uiState.metricsByNumber,
                                         onUpdateNote = vipViewModel::updateVaultNote,
                                         onRemoveEntry = { number ->
                                             vipViewModel.removeFromVault(number)

@@ -1,14 +1,11 @@
 package com.example.ui.vip
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -16,7 +13,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -30,7 +26,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.ui.icons.AppIcons
-import com.example.ui.theme.SignalEmerald
 import com.example.util.copyPlainTextToClipboard
 import com.example.vip.VipAnalysisResult
 import com.example.vip.VipMetricsCalculator
@@ -84,13 +79,6 @@ fun FamiliesTabScreen(
         VipMetricsCalculator.computeFamilyStepBuckets(acceptedNums)
     }
 
-    val totalChains = remember(familyBuckets) {
-        familyBuckets.values.sumOf { it.chains.size }
-    }
-    val totalPairs = remember(familyBuckets) {
-        familyBuckets.values.sumOf { it.pairs.size }
-    }
-
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -104,54 +92,6 @@ fun FamiliesTabScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item(key = "families_summary_pills") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    RegistryStatPill(
-                        label = "السلاسل",
-                        value = totalChains.toString(),
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.weight(1f),
-                    )
-                    RegistryStatPill(
-                        label = "الأزواج",
-                        value = totalPairs.toString(),
-                        color = SignalEmerald,
-                        modifier = Modifier.weight(1f),
-                    )
-                    RegistryStatPill(
-                        label = "+1",
-                        value = (familyBuckets[1L]?.totalCount ?: 0).toString(),
-                        color = MaterialTheme.colorScheme.secondary,
-                        modifier = Modifier.weight(1f),
-                    )
-                    RegistryStatPill(
-                        label = "+10",
-                        value = (familyBuckets[10L]?.totalCount ?: 0).toString(),
-                        color = MaterialTheme.colorScheme.tertiary,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
-
-            item(key = "families_rule_note") {
-                Surface(
-                    shape = MaterialTheme.shapes.medium,
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        text = "الأرقام الموجودة داخل أي سلسلة لا تظهر في أي زوج.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                    )
-                }
-            }
-
             familyExplorerItems(
                 familyBuckets = familyBuckets,
                 familyStepFilter = familyStepFilter,

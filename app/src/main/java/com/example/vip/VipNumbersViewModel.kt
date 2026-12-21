@@ -30,7 +30,6 @@ data class VipNumbersUiState(
     val pageParagraphCount: Int = 0,
     val pageDetectedNumbersCount: Int = 0,
     val analysisResult: VipAnalysisResult? = null,
-    val metricsByNumber: Map<String, VipNumberMetrics> = emptyMap(),
     val newlyArrivedNumbers: Set<String> = emptySet(),
     val baselineRunTimestampMs: Long? = null,
     val baselineRunTitle: String? = null,
@@ -49,7 +48,6 @@ private data class VipSourceSession(
     val pageParagraphCount: Int = 0,
     val pageDetectedNumbersCount: Int = 0,
     val analysisResult: VipAnalysisResult? = null,
-    val metricsByNumber: Map<String, VipNumberMetrics> = emptyMap(),
     val newlyArrivedNumbers: Set<String> = emptySet(),
     val baselineRunTimestampMs: Long? = null,
     val baselineRunTitle: String? = null,
@@ -127,7 +125,6 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
             pageParagraphCount = state.pageParagraphCount,
             pageDetectedNumbersCount = state.pageDetectedNumbersCount,
             analysisResult = state.analysisResult,
-            metricsByNumber = state.metricsByNumber,
             newlyArrivedNumbers = state.newlyArrivedNumbers,
             baselineRunTimestampMs = state.baselineRunTimestampMs,
             baselineRunTitle = state.baselineRunTitle,
@@ -306,7 +303,6 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
                 pageDetectedNumbersCount = destinationSession.pageDetectedNumbersCount,
                 analysisTelemetry = destinationSession.analysisTelemetry,
                 analysisResult = destinationSession.analysisResult,
-                metricsByNumber = destinationSession.metricsByNumber,
                 newlyArrivedNumbers = newDrops,
                 baselineRunTimestampMs = baseMs,
                 baselineRunTitle = baseTitle,
@@ -398,11 +394,6 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
             val result = withContext(Dispatchers.Default) {
                 archiveStore.loadArchivedResult(run)
             }
-            val metrics = withContext(Dispatchers.Default) {
-                result.analyzedNumbers
-                    .filter { it.isAccepted }
-                    .associate { it.number to VipMetricsCalculator.computeMetrics(it) }
-            }
             val (newDrops, baseMs, baseTitle) = computeSourceBaseline(
                 sourceUrl = runSource,
                 activeRunId = run.id,
@@ -413,7 +404,6 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
                 activeTab = VipTab.REGISTRY,
                 activeRunId = run.id,
                 analysisResult = result,
-                metricsByNumber = metrics,
                 newlyArrivedNumbers = newDrops,
                 baselineRunTimestampMs = baseMs,
                 baselineRunTitle = baseTitle,
@@ -431,7 +421,6 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
                         activeTab = VipTab.REGISTRY,
                         activeRunId = run.id,
                         analysisResult = result,
-                        metricsByNumber = metrics,
                         newlyArrivedNumbers = newDrops,
                         baselineRunTimestampMs = baseMs,
                         baselineRunTitle = baseTitle,
@@ -792,16 +781,6 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
                 }
             }
             val hasSortedNumbers = result.analyzedNumbers.isNotEmpty()
-            val metrics = if (hasSortedNumbers) {
-                withContext(Dispatchers.Default) {
-                    result.analyzedNumbers
-                        .asSequence()
-                        .filter { it.isAccepted }
-                        .associate { it.number to VipMetricsCalculator.computeMetrics(it) }
-                }
-            } else {
-                emptyMap()
-            }
 
             val savedRun = if (hasSortedNumbers && result.acceptedCount > 0) {
                 val sourceTitle = vipSourceDisplayTitle(normalizedSource)
@@ -830,11 +809,6 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
                     result
                 } else {
                     prevSession.analysisResult
-                },
-                metricsByNumber = if (hasSortedNumbers || prevSession.metricsByNumber.isEmpty()) {
-                    metrics
-                } else {
-                    prevSession.metricsByNumber
                 },
                 newlyArrivedNumbers = if (hasSortedNumbers) newDrops else prevSession.newlyArrivedNumbers,
                 baselineRunTimestampMs = if (hasSortedNumbers) baseMs else prevSession.baselineRunTimestampMs,
@@ -865,11 +839,6 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
                             result
                         } else {
                             state.analysisResult
-                        },
-                        metricsByNumber = if (hasSortedNumbers || state.metricsByNumber.isEmpty()) {
-                            metrics
-                        } else {
-                            state.metricsByNumber
                         },
                         newlyArrivedNumbers = if (hasSortedNumbers) newDrops else state.newlyArrivedNumbers,
                         baselineRunTimestampMs = if (hasSortedNumbers) baseMs else state.baselineRunTimestampMs,

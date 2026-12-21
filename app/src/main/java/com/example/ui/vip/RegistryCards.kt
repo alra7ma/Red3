@@ -28,7 +28,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -38,12 +37,11 @@ import androidx.compose.ui.unit.dp
 import com.example.ui.icons.AppIcons
 import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.LocalOledProMode
-import com.example.ui.theme.SignalAmber
 import com.example.ui.theme.SignalEmerald
+import com.example.vip.AcceptanceStatus
 import com.example.vip.AnalyzedNumber
 import com.example.vip.ClassificationGroup
 import com.example.vip.ClassificationRule
-import com.example.vip.VipNumberMetrics
 
 @Composable
 internal fun RegistryStatPill(
@@ -184,7 +182,6 @@ internal fun CollapsibleGroupHeader(
 @Composable
 internal fun AnalyzedNumberCard(
     item: AnalyzedNumber,
-    metrics: VipNumberMetrics?,
     isNewDrop: Boolean,
     isStarred: Boolean,
     onToggleStar: () -> Unit,
@@ -193,6 +190,7 @@ internal fun AnalyzedNumberCard(
     val palette = VipColors.statusPalette(item.acceptanceStatus)
     val isOled = LocalOledProMode.current
     val isElite = item.primaryGroup == ClassificationGroup.GROUP_1
+    val isDual = item.acceptanceStatus == AcceptanceStatus.ACCEPTED_DUAL
     val cardBorder = when {
         isNewDrop -> BorderStroke(1.3.dp, SignalEmerald.copy(alpha = 0.72f))
         isOled && isElite -> BorderStroke(1.2.dp, palette.content.copy(alpha = 0.6f))
@@ -223,8 +221,8 @@ internal fun AnalyzedNumberCard(
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(start = 12.dp, end = 6.dp, top = 11.dp, bottom = 11.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                    .padding(start = 12.dp, end = 2.dp, top = 6.dp, bottom = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -235,111 +233,7 @@ internal fun AnalyzedNumberCard(
                         item = item,
                         modifier = Modifier.weight(1f, fill = false),
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (isNewDrop) {
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = SignalEmerald.copy(alpha = 0.16f),
-                            ) {
-                                Text(
-                                    text = "جديد الآن",
-                                    color = SignalEmerald,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
-                                )
-                            }
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = palette.container,
-                        ) {
-                            Text(
-                                text = item.acceptanceStatus.arabicLabel,
-                                color = palette.content,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-                            )
-                        }
-                    }
-                }
-
-                if (item.primaryRule != null || item.matchedPatterns.isNotEmpty() || item.group4Tags.isNotEmpty()) {
-                    val summary = remember(item) {
-                        buildList {
-                            item.primaryRule?.let { add("${it.code}: ${it.title}") }
-                            if (item.matchedPatterns.isNotEmpty()) {
-                                add(item.matchedPatterns.joinToString(" + ") { it.code })
-                            }
-                            if (item.group4Tags.isNotEmpty()) {
-                                add(item.group4Tags.first())
-                            }
-                        }.joinToString(" • ")
-                    }
-                    Text(
-                        text = summary,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        if (metrics != null) {
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = SignalAmber.copy(alpha = 0.12f),
-                            ) {
-                                Text(
-                                    text = "ندرة ${metrics.rarityScore}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = SignalAmber,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                )
-                            }
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = VipColors.GeminiSapphire.copy(alpha = 0.12f),
-                            ) {
-                                Text(
-                                    text = "نطق ${metrics.phoneticScore}%",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = VipColors.GeminiSapphire,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                )
-                            }
-                            if (metrics.hasMirrorOrPalindrome) {
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = VipColors.GeminiViolet.copy(alpha = 0.14f),
-                                ) {
-                                    Text(
-                                        text = "مرآة",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = VipColors.GeminiViolet,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                    )
-                                }
-                            }
-                        }
-                    }
-
+                    Spacer(modifier = Modifier.width(4.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(
                             onClick = onToggleStar,
@@ -362,6 +256,43 @@ internal fun AnalyzedNumberCard(
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(17.dp),
                             )
+                        }
+                    }
+                }
+
+                if (isDual || isNewDrop) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.padding(bottom = 4.dp),
+                    ) {
+                        if (isDual) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = palette.container,
+                            ) {
+                                Text(
+                                    text = "مرجعي ونمطي معاً",
+                                    color = palette.content,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                )
+                            }
+                        }
+                        if (isNewDrop) {
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = SignalEmerald.copy(alpha = 0.16f),
+                            ) {
+                                Text(
+                                    text = "جديد الآن",
+                                    color = SignalEmerald,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                                )
+                            }
                         }
                     }
                 }

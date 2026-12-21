@@ -20,8 +20,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -35,7 +33,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -43,8 +40,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.ui.icons.AppIcons
 import com.example.ui.theme.JetBrainsMonoFamily
-import com.example.ui.theme.SignalAmber
-import com.example.ui.theme.SignalEmerald
 import com.example.util.copyPlainTextToClipboard
 import com.example.vip.AcceptanceStatus
 import com.example.vip.AnalyzedNumber
@@ -53,7 +48,6 @@ import com.example.vip.PatternId
 import com.example.vip.StatRow20
 import com.example.vip.VipAnalysisResult
 import com.example.vip.VipMetricsCalculator
-import com.example.vip.VipNumberMetrics
 
 private data class SelectedStatNumbers(
     val title: String,
@@ -63,7 +57,6 @@ private data class SelectedStatNumbers(
 @Composable
 fun StatsTabScreen(
     analysisResult: VipAnalysisResult?,
-    metricsByNumber: Map<String, VipNumberMetrics> = emptyMap(),
     newlyArrivedNumbers: Set<String> = emptySet(),
     starredNumbers: Set<String> = emptySet(),
     onToggleStar: (AnalyzedNumber) -> Unit = {},
@@ -104,25 +97,10 @@ fun StatsTabScreen(
     val context = LocalContext.current
     var selectedStat by remember(analysisResult) { mutableStateOf<SelectedStatNumbers?>(null) }
 
-    val resolvedMetricsMap = remember(analysisResult.analyzedNumbers, metricsByNumber) {
-        if (metricsByNumber.isNotEmpty()) {
-            metricsByNumber
-        } else {
-            analysisResult.analyzedNumbers
-                .asSequence()
-                .filter { it.isAccepted }
-                .associate { it.number to VipMetricsCalculator.computeMetrics(it) }
-        }
-    }
-
-    val uniqueSorted = remember(analysisResult.analyzedNumbers) {
-        analysisResult.analyzedNumbers.sortedBy { it.number }
-    }
-    val acceptedSorted = remember(uniqueSorted) {
-        uniqueSorted.filter { it.isAccepted }
-    }
-    val rejectedSorted = remember(uniqueSorted) {
-        uniqueSorted.filter { !it.isAccepted }
+    val acceptedSorted = remember(analysisResult.analyzedNumbers) {
+        analysisResult.analyzedNumbers
+            .filter { it.isAccepted }
+            .sortedBy { it.number }
     }
 
     val totalBase = analysisResult.analyzedNumbers.size.coerceAtLeast(1)
@@ -204,7 +182,6 @@ fun StatsTabScreen(
         BackHandler { selectedStat = null }
         StatsNumbersDetailView(
             detail = activeDetail,
-            metricsByNumber = resolvedMetricsMap,
             newlyArrivedNumbers = newlyArrivedNumbers,
             starredNumbers = starredNumbers,
             onBack = { selectedStat = null },
@@ -228,64 +205,6 @@ fun StatsTabScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item(key = "stats_kpi_card") {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.large,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                    ),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            StatsKpiPill(
-                                label = "الفريد",
-                                value = uniqueSorted.size.toString(),
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("stats_kpi_unique"),
-                                enabled = uniqueSorted.isNotEmpty(),
-                                onClick = {
-                                    selectedStat = SelectedStatNumbers("الفريد", uniqueSorted)
-                                },
-                            )
-                            StatsKpiPill(
-                                label = "المقبول",
-                                value = acceptedSorted.size.toString(),
-                                color = SignalEmerald,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("stats_kpi_accepted"),
-                                enabled = acceptedSorted.isNotEmpty(),
-                                onClick = {
-                                    selectedStat = SelectedStatNumbers("المقبول", acceptedSorted)
-                                },
-                            )
-                            StatsKpiPill(
-                                label = "المستبعد",
-                                value = rejectedSorted.size.toString(),
-                                color = SignalAmber,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("stats_kpi_rejected"),
-                                enabled = rejectedSorted.isNotEmpty(),
-                                onClick = {
-                                    selectedStat = SelectedStatNumbers("المستبعد", rejectedSorted)
-                                },
-                            )
-                        }
-                    }
-                }
-            }
-
             itemsIndexed(displayedRows, key = { _, row -> row.index }) { idx, row ->
                 val displayIndex = idx + 1
                 val displayLabel = when (row.label) {
@@ -394,7 +313,6 @@ fun StatsTabScreen(
 @Composable
 private fun StatsNumbersDetailView(
     detail: SelectedStatNumbers,
-    metricsByNumber: Map<String, VipNumberMetrics>,
     newlyArrivedNumbers: Set<String>,
     starredNumbers: Set<String>,
     onBack: () -> Unit,
@@ -467,7 +385,6 @@ private fun StatsNumbersDetailView(
             items(detail.numbers, key = { it.number }) { item ->
                 AnalyzedNumberCard(
                     item = item,
-                    metrics = metricsByNumber[item.number],
                     isNewDrop = item.number in newlyArrivedNumbers,
                     isStarred = item.number in starredNumbers,
                     onToggleStar = { onToggleStar(item) },
@@ -476,46 +393,6 @@ private fun StatsNumbersDetailView(
             }
 
             item(key = "stats_detail_bottom_spacer") { Spacer(modifier = Modifier.height(16.dp)) }
-        }
-    }
-}
-
-@Composable
-private fun StatsKpiPill(
-    label: String,
-    value: String,
-    color: Color,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = false,
-    onClick: () -> Unit = {},
-) {
-    Surface(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = modifier.heightIn(min = 48.dp),
-        shape = MaterialTheme.shapes.medium,
-        color = color.copy(alpha = 0.12f),
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Text(
-                text = value,
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontFamily = JetBrainsMonoFamily,
-                    fontWeight = FontWeight.Bold,
-                ),
-                color = color,
-                maxLines = 1,
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-            )
         }
     }
 }
