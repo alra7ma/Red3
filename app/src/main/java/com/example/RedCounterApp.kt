@@ -152,15 +152,20 @@ class RedCounterApp : Application() {
             if (prefs.anyMonitoringEnabled) {
                 val monitoredCounters = container.repository.getCountersSnapshot()
                     .filter { it.isMonitoringEnabled }
-                val started = if (prefs.showPersistentNotification) {
+                val hasRedMonitored = monitoredCounters.any {
+                    it.key == com.example.model.MonitorTarget.KEY_RED
+                }
+                val usePersistent = prefs.showPersistentNotification && hasRedMonitored
+                val started = if (usePersistent) {
                     RedMonitorService.start(
                         this@RedCounterApp,
                         showPersistentNotification = true,
                     )
                 } else {
+                    container.notificationHelper.cancelServiceStatusNotification()
                     false
                 }
-                if (!started || !prefs.showPersistentNotification) {
+                if (!started || !usePersistent) {
                     val minIntervalSec = monitoredCounters
                         .minOfOrNull { it.effectiveIntervalSeconds(prefs.intervalSeconds) }
                         ?: prefs.intervalSeconds

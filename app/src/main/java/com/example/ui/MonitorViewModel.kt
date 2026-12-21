@@ -173,8 +173,11 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
     fun ensureServiceRunningIfEnabled() {
         val state = uiState.value
         val anyEnabled = state.prefs.anyMonitoringEnabled || state.counters.any { it.isMonitoringEnabled }
+        val redEnabled = state.counters.any {
+            it.isMonitoringEnabled && it.key == com.example.model.MonitorTarget.KEY_RED
+        }
         if (anyEnabled && !state.runtime.isServiceRunning) {
-            RedMonitorService.start(app, state.prefs.showPersistentNotification)
+            RedMonitorService.start(app, state.prefs.showPersistentNotification && redEnabled)
         }
     }
 
@@ -388,10 +391,14 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
             FloatingCounterOverlayService.stop(app)
         }
         if (prefs.anyMonitoringEnabled) {
+            val hasRedMonitored = repository.getCountersSnapshot().any {
+                it.isMonitoringEnabled && it.key == com.example.model.MonitorTarget.KEY_RED
+            }
+            val usePersistent = prefs.showPersistentNotification && hasRedMonitored
             if (!repository.runtimeState.value.isServiceRunning) {
-                RedMonitorService.start(app, prefs.showPersistentNotification)
+                RedMonitorService.start(app, usePersistent)
             } else {
-                RedMonitorService.syncNotificationMode(app, prefs.showPersistentNotification)
+                RedMonitorService.syncNotificationMode(app, usePersistent)
             }
         } else if (repository.runtimeState.value.isServiceRunning) {
             repository.setServiceRunning(false)
@@ -482,12 +489,16 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
     fun setShowPersistentNotification(enabled: Boolean) {
         viewModelScope.launch {
             repository.setShowPersistentNotification(enabled)
-            if (!enabled) {
+            val hasRedMonitored = repository.getCountersSnapshot().any {
+                it.isMonitoringEnabled && it.key == com.example.model.MonitorTarget.KEY_RED
+            }
+            val usePersistent = enabled && hasRedMonitored
+            if (!usePersistent) {
                 app.container.notificationHelper.cancelServiceStatusNotification()
             }
             val state = uiState.value
             if (state.prefs.anyMonitoringEnabled || state.runtime.isServiceRunning) {
-                RedMonitorService.syncNotificationMode(app, enabled)
+                RedMonitorService.syncNotificationMode(app, usePersistent)
             }
         }
     }

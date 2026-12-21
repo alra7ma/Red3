@@ -153,7 +153,7 @@ data class ChartZoomViewport(
 
     companion object {
         const val MIN_ZOOM = 1f
-        const val MAX_ZOOM = 10000f
+        const val MAX_ZOOM = 100000f
     }
 }
 

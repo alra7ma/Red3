@@ -101,7 +101,11 @@ class WidgetActionReceiver : BroadcastReceiver() {
                                     prefs.showPersistentNotification,
                                     counterKey = activeKey,
                                 )
-                                if (!started || !prefs.showPersistentNotification) {
+                                if (
+                                    !started ||
+                                    !prefs.showPersistentNotification ||
+                                    activeKey == com.example.model.MonitorTarget.KEY_FLEX
+                                ) {
                                     val intervalSec = activeProfile?.effectiveIntervalSeconds(prefs.intervalSeconds)
                                         ?: prefs.intervalSeconds
                                     val delayMs = intervalSec.coerceAtLeast(1) * 1000L

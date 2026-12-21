@@ -17,6 +17,7 @@ import android.os.SystemClock
 import com.example.RedCounterApp
 import com.example.data.MonitorRepository
 import com.example.model.CounterProfile
+import com.example.model.MonitorTarget
 import com.example.notifications.NotificationHelper
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -65,15 +66,16 @@ class RedMonitorService : Service() {
             counterKey: String? = null,
         ): Boolean {
             intentionalStopRequested = false
+            val useForeground = showPersistentNotification && counterKey != MonitorTarget.KEY_FLEX
             val intent = Intent(context, RedMonitorService::class.java).apply {
                 action = ACTION_START
-                putExtra(EXTRA_USE_FOREGROUND, showPersistentNotification)
+                putExtra(EXTRA_USE_FOREGROUND, useForeground)
                 if (!counterKey.isNullOrBlank()) {
                     putExtra(EXTRA_COUNTER_KEY, counterKey)
                 }
             }
             return runCatching {
-                if (showPersistentNotification && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                if (useForeground && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     context.startForegroundService(intent)
                 } else {
                     context.startService(intent)
@@ -128,15 +130,16 @@ class RedMonitorService : Service() {
             counterKey: String? = null,
         ): Boolean {
             intentionalStopRequested = false
+            val useForeground = showPersistentNotification && counterKey != MonitorTarget.KEY_FLEX
             val intent = Intent(context, RedMonitorService::class.java).apply {
                 action = ACTION_CHECK_NOW
-                putExtra(EXTRA_USE_FOREGROUND, showPersistentNotification)
+                putExtra(EXTRA_USE_FOREGROUND, useForeground)
                 if (!counterKey.isNullOrBlank()) {
                     putExtra(EXTRA_COUNTER_KEY, counterKey)
                 }
             }
             return runCatching {
-                if (showPersistentNotification && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                if (useForeground && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     context.startForegroundService(intent)
                 } else {
                     context.startService(intent)
@@ -470,11 +473,7 @@ class RedMonitorService : Service() {
         isPausedNoInternet: Boolean = false,
         preferredCounterKey: String? = null,
     ) {
-        val targetId = when {
-            preferredCounterKey != null -> NotificationHelper.statusNotificationIdFor(preferredCounterKey)
-            currentForegroundNotifId != 0 -> currentForegroundNotifId
-            else -> NotificationHelper.STATUS_COUNTER_BASE_ID
-        }
+        val targetId = NotificationHelper.statusNotificationIdFor(MonitorTarget.KEY_RED)
         val notification = notificationHelper.buildCounterStatusNotification(
             counter = null,
             globalIntervalSeconds = 60,
@@ -509,11 +508,10 @@ class RedMonitorService : Service() {
             notificationHelper.cancelServiceStatusNotification()
             return
         }
-        if (showPersistent && keepRunning) {
-            val preferredFg = monitored.firstOrNull {
-                NotificationHelper.statusNotificationIdFor(it.key) == currentForegroundNotifId
-            } ?: monitored.first()
-            val fgId = NotificationHelper.statusNotificationIdFor(preferredFg.key)
+        val redMonitored = monitored.filter { it.key == MonitorTarget.KEY_RED }
+        if (showPersistent && keepRunning && redMonitored.isNotEmpty()) {
+            val preferredFg = redMonitored.first()
+            val fgId = NotificationHelper.statusNotificationIdFor(MonitorTarget.KEY_RED)
             val fgNotif = notificationHelper.buildCounterStatusNotification(
                 counter = preferredFg,
                 globalIntervalSeconds = globalIntervalSeconds,
@@ -522,7 +520,7 @@ class RedMonitorService : Service() {
             startForegroundCompat(fgId, fgNotif)
             currentForegroundNotifId = fgId
             notificationHelper.updatePerCounterStatusNotifications(
-                counters = monitored,
+                counters = redMonitored,
                 globalIntervalSeconds = globalIntervalSeconds,
                 isPausedNoInternet = pausedNoInternet,
             )

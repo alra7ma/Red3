@@ -506,13 +506,6 @@ fun ExtractTabScreen(
                                         color = Color(0xFF1E293B),
                                     )
                                 }
-                                if (!mergedSummary.hasCompleteUniqueLists) {
-                                    Text(
-                                        text = "دمج المقبول دقيق لكل الجولات • دمج الفريد يكتمل تلقائياً للجولات الجديدة",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = Color(0xFF475569),
-                                    )
-                                }
                             }
                         }
                     }

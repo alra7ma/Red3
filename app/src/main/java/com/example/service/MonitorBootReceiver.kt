@@ -37,9 +37,13 @@ class MonitorBootReceiver : BroadcastReceiver() {
                         if (prefs.anyMonitoringEnabled) {
                             val monitoredCounters = app.container.repository.getCountersSnapshot()
                                 .filter { it.isMonitoringEnabled }
-                            val started = if (prefs.showPersistentNotification) {
+                            val hasRedMonitored = monitoredCounters.any {
+                                it.key == com.example.model.MonitorTarget.KEY_RED
+                            }
+                            val started = if (prefs.showPersistentNotification && hasRedMonitored) {
                                 RedMonitorService.start(app, showPersistentNotification = true)
                             } else {
+                                app.container.notificationHelper.cancelServiceStatusNotification()
                                 false
                             }
                             if (!started) {

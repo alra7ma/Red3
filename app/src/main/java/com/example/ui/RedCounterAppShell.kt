@@ -177,6 +177,9 @@ fun RedCounterMonitorRoot(
     var isBackgroundDataUnrestricted by remember {
         mutableStateOf(SystemSettingsHelper.isBackgroundDataUnrestricted(context))
     }
+    var isBackgroundDataRestricted by remember {
+        mutableStateOf(SystemSettingsHelper.isBackgroundDataRestricted(context))
+    }
     var hasOverlayPermission by remember {
         mutableStateOf(FloatingCounterOverlayService.canDrawOverlays(context))
     }
@@ -200,6 +203,8 @@ fun RedCounterMonitorRoot(
                         SystemSettingsHelper.isIgnoringBatteryOptimizations(context)
                     isBackgroundDataUnrestricted =
                         SystemSettingsHelper.isBackgroundDataUnrestricted(context)
+                    isBackgroundDataRestricted =
+                        SystemSettingsHelper.isBackgroundDataRestricted(context)
                     hasOverlayPermission = FloatingCounterOverlayService.canDrawOverlays(context)
                     hasNotificationPermission = SystemSettingsHelper.hasNotificationPermission(context)
                     refreshUnusedAppRestrictionsStatus()
@@ -578,7 +583,7 @@ fun RedCounterMonitorRoot(
                                 state = state,
                                 hasNotificationPermission = hasNotificationPermission,
                                 isIgnoringBatteryOptimizations = isIgnoringBatteryOptimizations,
-                                isBackgroundDataUnrestricted = isBackgroundDataUnrestricted,
+                                isBackgroundDataUnrestricted = !isBackgroundDataRestricted,
                                 onRequestNotificationPermission = {
                                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                                         notificationPermissionLauncher.launch(

@@ -244,8 +244,9 @@ class NotificationHelper(private val context: Context) {
         if (!hasNotificationPermission()) return
         val nm = NotificationManagerCompat.from(context)
         nm.cancel(STATUS_NOTIFICATION_ID)
-        val activeIds = HashSet<Int>(counters.size)
-        counters.forEach { counter ->
+        val redCounters = counters.filter { it.key == MonitorTarget.KEY_RED }
+        val activeIds = HashSet<Int>(redCounters.size)
+        redCounters.forEach { counter ->
             val notifId = statusNotificationIdFor(counter.key)
             activeIds += notifId
             val notif = buildCounterStatusNotification(
