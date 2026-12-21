@@ -106,23 +106,23 @@ enum class ClassificationRule(
     val priority: Int,
     val title: String,
 ) {
-    RULE_1_1("1.1", ClassificationGroup.GROUP_1, 1, "P₃(S) ≠ ∅"),
-    RULE_1_2("1.2", ClassificationGroup.GROUP_1, 2, "P₄(S) ≠ ∅"),
-    RULE_1_3("1.3", ClassificationGroup.GROUP_1, 3, "النمط 4: 010AABBCCDD"),
-    RULE_1_4("1.4", ClassificationGroup.GROUP_1, 4, "تقسيم من 5 وحدات فيه وحدة خماسية"),
-    RULE_1_5("1.5", ClassificationGroup.GROUP_1, 5, "تقسيم من 5 وحدات فيه وحدتان ثلاثيتان متجاورتان"),
-    RULE_1_6("1.6", ClassificationGroup.GROUP_1, 6, "تقسيم من 5 وحدات وحدته الأخيرة رباعية"),
+    RULE_1_1("1.1", ClassificationGroup.GROUP_1, 1, "تقسيم ثلاثي فائق"),
+    RULE_1_2("1.2", ClassificationGroup.GROUP_1, 2, "تقسيم رباعي مميز"),
+    RULE_1_3("1.3", ClassificationGroup.GROUP_1, 3, "أربعة أزواج متتالية 010AABBCCDD"),
+    RULE_1_4("1.4", ClassificationGroup.GROUP_1, 4, "يتضمن خماسية"),
+    RULE_1_5("1.5", ClassificationGroup.GROUP_1, 5, "ثلاثيتان متجاورتان"),
+    RULE_1_6("1.6", ClassificationGroup.GROUP_1, 6, "نهاية رباعية"),
 
-    RULE_2_1("2.1", ClassificationGroup.GROUP_2, 7, "تقسيم من 5 وحدات فيه وحدة رباعية"),
-    RULE_2_2("2.2", ClassificationGroup.GROUP_2, 8, "تقسيم من 5 وحدات فيه وحدتان ثلاثيتان غير متجاورتين"),
-    RULE_2_3("2.3", ClassificationGroup.GROUP_2, 9, "بقية من لهم P₅(S) ≠ ∅"),
-    RULE_2_4("2.4", ClassificationGroup.GROUP_2, 10, "النمط 7 (نهاية تصاعدية)"),
-    RULE_2_5("2.5", ClassificationGroup.GROUP_2, 11, "النمط 1: 010000ABCDE"),
+    RULE_2_1("2.1", ClassificationGroup.GROUP_2, 7, "يتضمن رباعية"),
+    RULE_2_2("2.2", ClassificationGroup.GROUP_2, 8, "ثلاثيتان متباعدتان"),
+    RULE_2_3("2.3", ClassificationGroup.GROUP_2, 9, "تقسيم خماسي عام"),
+    RULE_2_4("2.4", ClassificationGroup.GROUP_2, 10, "نهاية تصاعدية"),
+    RULE_2_5("2.5", ClassificationGroup.GROUP_2, 11, "بداية 010000"),
 
-    RULE_3_1("3.1", ClassificationGroup.GROUP_3, 12, "النمط 3: 010ABABCDCD"),
-    RULE_3_2("3.2", ClassificationGroup.GROUP_3, 13, "النمط 2: 010ABCDABCD"),
-    RULE_3_3("3.3", ClassificationGroup.GROUP_3, 14, "النمط 6: 010ABCBA010"),
-    RULE_3_4("3.4", ClassificationGroup.GROUP_3, 15, "النمط 5: 010ABCDDCBA"),
+    RULE_3_1("3.1", ClassificationGroup.GROUP_3, 12, "تكرار مزدوج (ABABCDCD)"),
+    RULE_3_2("3.2", ClassificationGroup.GROUP_3, 13, "تكرار رباعي متطابق (ABCDABCD)"),
+    RULE_3_3("3.3", ClassificationGroup.GROUP_3, 14, "مرآة بكامل الرقم 010ABCBA010"),
+    RULE_3_4("3.4", ClassificationGroup.GROUP_3, 15, "مرآة ثمانية (ABCDDCBA)"),
 }
 
 data class AnalyzedNumber(

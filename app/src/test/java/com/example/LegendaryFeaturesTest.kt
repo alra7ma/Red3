@@ -152,6 +152,58 @@ class LegendaryFeaturesTest {
     }
 
     @Test
+    fun `merged archive summary deduplicates accepted and unique numbers and handles legacy runs`() {
+        val runA = VipArchivedRun(
+            id = "a",
+            timestampMs = 1_700_000_000_000L,
+            sourceTitle = "فودافون ريد",
+            sourceUrl = "https://eshop.vodafone.com.eg/en/lines/red/numbers",
+            rawOccurrencesCount = 50,
+            uniqueCount = 3,
+            acceptedCount = 2,
+            group1Count = 1,
+            group2Count = 1,
+            group3Count = 0,
+            acceptedNumbers = listOf("01000007777", "01011223344"),
+            topGroup1Numbers = listOf("01000007777"),
+            uniqueNumbers = listOf("01000007777", "01011223344", "01012345678"),
+        )
+        val runB = VipArchivedRun(
+            id = "b",
+            timestampMs = 1_700_000_060_000L,
+            sourceTitle = "فودافون ريد",
+            sourceUrl = "https://eshop.vodafone.com.eg/en/lines/red/numbers",
+            rawOccurrencesCount = 60,
+            uniqueCount = 3,
+            acceptedCount = 2,
+            group1Count = 0,
+            group2Count = 2,
+            group3Count = 0,
+            acceptedNumbers = listOf("01011223344", "01099990000"),
+            topGroup1Numbers = emptyList(),
+            uniqueNumbers = listOf("01011223344", "01099990000", "01087654321"),
+        )
+
+        val encoded = VipRunArchiveSerializer.encodeList(listOf(runA, runB))
+        val decoded = VipRunArchiveSerializer.decodeList(encoded)
+        val completeSummary = VipRunArchiveSerializer.buildMergedRunSummary(decoded)!!
+        assertTrue(completeSummary.hasCompleteUniqueLists)
+        assertEquals(VipRunArchiveSerializer.ALL_RUNS_MERGED_ID, completeSummary.mergedRun.id)
+        assertEquals(3, completeSummary.mergedRun.acceptedCount)
+        assertEquals(5, completeSummary.mergedRun.uniqueCount)
+        assertEquals(
+            setOf("01000007777", "01011223344", "01099990000"),
+            completeSummary.mergedRun.acceptedNumbers.toSet(),
+        )
+
+        val legacyRun = runA.copy(id = "legacy", uniqueCount = 993, uniqueNumbers = emptyList())
+        val mixedSummary = VipRunArchiveSerializer.buildMergedRunSummary(listOf(legacyRun, runB))!!
+        assertEquals(false, mixedSummary.hasCompleteUniqueLists)
+        assertEquals(3, mixedSummary.mergedRun.acceptedCount)
+        assertEquals(993, mixedSummary.mergedRun.uniqueCount)
+    }
+
+    @Test
     fun `drop cadence analyzer predicts median next drop and detects recurring minutes`() {
         val baseCal = Calendar.getInstance().apply {
             set(Calendar.MINUTE, 15)

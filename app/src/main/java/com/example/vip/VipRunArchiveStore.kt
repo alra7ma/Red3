@@ -31,10 +31,17 @@ data class VipArchivedRun(
     val topGroup1Numbers: List<String>,
     val isAutoSnapshot: Boolean = false,
     val isFirstAfterIncrease: Boolean = false,
+    val uniqueNumbers: List<String> = emptyList(),
+)
+
+data class MergedRunsSummary(
+    val mergedRun: VipArchivedRun,
+    val hasCompleteUniqueLists: Boolean,
 )
 
 object VipRunArchiveSerializer {
     const val MAX_ARCHIVED_RUNS = 20
+    const val ALL_RUNS_MERGED_ID = "__ALL_ARCHIVED_RUNS_MERGED__"
 
     fun decodeList(rawJson: String?): List<VipArchivedRun> {
         if (rawJson.isNullOrBlank()) return emptyList()
@@ -58,6 +65,13 @@ object VipRunArchiveSerializer {
                     } else {
                         emptyList()
                     }
+                    val uniqueArr = obj.optJSONArray("uniqueNumbers")
+                    val uniqueList = if (uniqueArr != null) {
+                        List(uniqueArr.length()) { idx -> uniqueArr.optString(idx) }
+                            .filter { it.length == 11 && it.startsWith("010") }
+                    } else {
+                        emptyList()
+                    }
                     add(
                         VipArchivedRun(
                             id = id,
@@ -74,6 +88,7 @@ object VipRunArchiveSerializer {
                             topGroup1Numbers = g1List,
                             isAutoSnapshot = obj.optBoolean("isAutoSnapshot", false),
                             isFirstAfterIncrease = obj.optBoolean("isFirstAfterIncrease", false),
+                            uniqueNumbers = uniqueList,
                         )
                     )
                 }
@@ -117,6 +132,12 @@ object VipRunArchiveSerializer {
             for (n in run.topGroup1Numbers) g1Json.put(n)
             obj.put("topGroup1Numbers", g1Json)
 
+            if (run.uniqueNumbers.isNotEmpty()) {
+                val uniqueJson = JSONArray()
+                for (n in run.uniqueNumbers) uniqueJson.put(n)
+                obj.put("uniqueNumbers", uniqueJson)
+            }
+
             array.put(obj)
         }
         return array.toString()
@@ -148,6 +169,66 @@ object VipRunArchiveSerializer {
             topGroup1Numbers = g1.take(10).map { it.number },
             isAutoSnapshot = isAutoSnapshot,
             isFirstAfterIncrease = isFirstAfterIncrease,
+            uniqueNumbers = result.analyzedNumbers.map { it.number }.distinct(),
+        )
+    }
+
+    fun buildMergedRunSummary(
+        runs: List<VipArchivedRun>,
+        sourceTitle: String = "مجموع كل الجولات",
+        sourceUrl: String = runs.firstOrNull()?.sourceUrl.orEmpty(),
+    ): MergedRunsSummary? {
+        if (runs.isEmpty()) return null
+        val mergedAccepted = LinkedHashSet<String>()
+        val mergedUnique = LinkedHashSet<String>()
+        val mergedTopG1 = LinkedHashSet<String>()
+        var latestTimestampMs = 0L
+        var maxUniqueCount = 0
+        var totalRawOccurrences = 0
+        var maxGroup1Count = 0
+        var maxGroup2Count = 0
+        var maxGroup3Count = 0
+
+        for (run in runs) {
+            if (run.timestampMs > latestTimestampMs) latestTimestampMs = run.timestampMs
+            if (run.uniqueCount > maxUniqueCount) maxUniqueCount = run.uniqueCount
+            totalRawOccurrences += run.rawOccurrencesCount
+            if (run.group1Count > maxGroup1Count) maxGroup1Count = run.group1Count
+            if (run.group2Count > maxGroup2Count) maxGroup2Count = run.group2Count
+            if (run.group3Count > maxGroup3Count) maxGroup3Count = run.group3Count
+            mergedAccepted.addAll(run.acceptedNumbers)
+            mergedUnique.addAll(run.uniqueNumbers)
+            mergedUnique.addAll(run.acceptedNumbers)
+            mergedTopG1.addAll(run.topGroup1Numbers)
+        }
+
+        val allHaveUniqueNumbers = runs.all { it.uniqueNumbers.isNotEmpty() }
+        val effectiveUniqueCount = if (allHaveUniqueNumbers) {
+            mergedUnique.size
+        } else {
+            maxOf(mergedUnique.size, maxUniqueCount)
+        }
+
+        val mergedRun = VipArchivedRun(
+            id = ALL_RUNS_MERGED_ID,
+            timestampMs = latestTimestampMs,
+            sourceTitle = sourceTitle,
+            sourceUrl = sourceUrl,
+            rawOccurrencesCount = totalRawOccurrences,
+            uniqueCount = effectiveUniqueCount,
+            acceptedCount = mergedAccepted.size,
+            group1Count = maxGroup1Count,
+            group2Count = maxGroup2Count,
+            group3Count = maxGroup3Count,
+            acceptedNumbers = mergedAccepted.toList(),
+            topGroup1Numbers = mergedTopG1.take(10),
+            isAutoSnapshot = false,
+            isFirstAfterIncrease = false,
+            uniqueNumbers = mergedUnique.toList(),
+        )
+        return MergedRunsSummary(
+            mergedRun = mergedRun,
+            hasCompleteUniqueLists = allHaveUniqueNumbers,
         )
     }
 
@@ -303,9 +384,17 @@ class VipRunArchiveStore(context: Context) {
     }
 
     suspend fun loadArchivedResult(run: VipArchivedRun): VipAnalysisResult {
-        // Reconstruct full spec-accurate result offline from archived accepted numbers
+        // Reconstruct full spec-accurate result offline from archived numbers
+        val numbersToAnalyze = if (
+            run.id == VipRunArchiveSerializer.ALL_RUNS_MERGED_ID &&
+            run.uniqueNumbers.isNotEmpty()
+        ) {
+            (run.uniqueNumbers + run.acceptedNumbers).distinct()
+        } else {
+            run.acceptedNumbers
+        }
         val html = buildString {
-            for (n in run.acceptedNumbers) {
+            for (n in numbersToAnalyze) {
                 append("<p>").append(n).append("</p>\n")
             }
         }

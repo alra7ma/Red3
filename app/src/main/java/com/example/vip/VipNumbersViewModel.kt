@@ -451,6 +451,7 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
 
     fun loadArchivedRun(run: VipArchivedRun) {
         val runSource = normalizeVipSourceUrl(run.sourceUrl)
+        val isMergedAllRuns = run.id == VipRunArchiveSerializer.ALL_RUNS_MERGED_ID
         viewModelScope.launch {
             if (normalizeVipSourceUrl(_uiState.value.targetUrl) == runSource) {
                 _uiState.update { it.copy(isAnalyzing = true) }
@@ -458,11 +459,20 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
             val result = withContext(Dispatchers.Default) {
                 archiveStore.loadArchivedResult(run)
             }
-            val (newDrops, baseMs, baseTitle) = computeSourceBaseline(
-                sourceUrl = runSource,
-                activeRunId = run.id,
-                analysisResult = result,
-            )
+            val (newDrops, baseMs, baseTitle) = if (isMergedAllRuns) {
+                Triple<Set<String>, Long?, String?>(emptySet(), null, null)
+            } else {
+                computeSourceBaseline(
+                    sourceUrl = runSource,
+                    activeRunId = run.id,
+                    analysisResult = result,
+                )
+            }
+            val notice = if (isMergedAllRuns) {
+                "تم عرض مجموع كل الجولات (${result.acceptedCount} رقم مقبول بدون تكرار)"
+            } else {
+                "تم استعادة جولة الأرشيف (${run.acceptedCount} رقم مقبول)"
+            }
             val prevSession = sessions[runSource] ?: VipSourceSession()
             val updatedSession = prevSession.copy(
                 activeTab = VipTab.REGISTRY,
@@ -473,7 +483,7 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
                 baselineRunTitle = baseTitle,
                 isAnalyzing = false,
                 progress = prevSession.progress.copy(
-                    completionNotice = "تم استعادة جولة الأرشيف (${run.acceptedCount} رقم مقبول)",
+                    completionNotice = notice,
                     errorText = null,
                 ),
             )
@@ -489,7 +499,7 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
                         baselineRunTimestampMs = baseMs,
                         baselineRunTitle = baseTitle,
                         progress = state.progress.copy(
-                            completionNotice = "تم استعادة جولة الأرشيف (${run.acceptedCount} رقم مقبول)",
+                            completionNotice = notice,
                             errorText = null,
                         ),
                     )

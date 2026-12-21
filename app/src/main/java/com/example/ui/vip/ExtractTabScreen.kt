@@ -61,6 +61,7 @@ import com.example.util.TimeFormatter
 import com.example.vip.VipArchivedRun
 import com.example.vip.VipNumbersUiState
 import com.example.vip.VipNumbersViewModel
+import com.example.vip.VipRunArchiveSerializer
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -423,6 +424,96 @@ fun ExtractTabScreen(
                             modifier = Modifier.testTag("vip_clear_archive_button"),
                         ) {
                             Text("مسح الأرشيف")
+                        }
+                    }
+                }
+
+                item(key = "extract_archive_totals") {
+                    val mergedSummary = remember(uiState.archivedRuns, uiState.targetUrl) {
+                        VipRunArchiveSerializer.buildMergedRunSummary(
+                            runs = uiState.archivedRuns,
+                            sourceUrl = uiState.targetUrl,
+                        )
+                    }
+                    if (mergedSummary != null) {
+                        val mergedRun = mergedSummary.mergedRun
+                        val isMergedCurrent = uiState.activeRunId == VipRunArchiveSerializer.ALL_RUNS_MERGED_ID
+                        val totalsGradientBrush = remember {
+                            Brush.horizontalGradient(
+                                colors = listOf(Color(0xFFDBEAFE), Color(0xFFEDE9FE)),
+                            )
+                        }
+                        Card(
+                            onClick = { viewModel.loadArchivedRun(mergedRun) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("vip_archive_totals_card"),
+                            shape = MaterialTheme.shapes.medium,
+                            colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+                            border = BorderStroke(
+                                width = if (isMergedCurrent) 2.dp else 1.dp,
+                                color = if (isMergedCurrent) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    VipColors.GeminiSapphire.copy(alpha = 0.45f)
+                                },
+                            ),
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(brush = totalsGradientBrush)
+                                    .padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text(
+                                        text = "مجموع كل الجولات",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF0F172A),
+                                    )
+                                    if (isMergedCurrent) {
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = Color(0xFF065F46).copy(alpha = 0.14f),
+                                        ) {
+                                            Text(
+                                                text = "معروض الآن",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = Color(0xFF065F46),
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(20.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = "الفريد: ${mergedRun.uniqueCount}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color(0xFF1E293B),
+                                    )
+                                    Text(
+                                        text = "المقبول: ${mergedRun.acceptedCount}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color(0xFF1E293B),
+                                    )
+                                }
+                                if (!mergedSummary.hasCompleteUniqueLists) {
+                                    Text(
+                                        text = "دمج المقبول دقيق لكل الجولات • دمج الفريد يكتمل تلقائياً للجولات الجديدة",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color(0xFF475569),
+                                    )
+                                }
+                            }
                         }
                     }
                 }

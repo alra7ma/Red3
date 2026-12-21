@@ -125,7 +125,7 @@ internal fun RuleBucketHeader(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "بند ${rule.code} — ${rule.title} ($count)",
+                text = "${rule.title} ($count)",
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
