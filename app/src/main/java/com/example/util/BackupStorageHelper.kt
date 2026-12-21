@@ -31,8 +31,56 @@ object BackupStorageHelper {
     private const val KEY_LAST_BACKUP_TIME_MS = "last_backup_time_ms"
 
     fun buildBackupFileName(date: Date = Date()): String {
-        val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(date)
-        return "red_counter_backup_$stamp.json"
+        val stamp = SimpleDateFormat("yyyy-MM-dd_HH-mm", Locale.US).format(date)
+        return "$stamp.json"
+    }
+
+    fun resolveBackupFolderDocUri(context: Context): Uri {
+        val persisted = readBackupTreeUri(context)
+        if (persisted != null) {
+            ensureBackupFolderDocUri(context, persisted)?.let { return it }
+            runCatching {
+                return DocumentsContract.buildDocumentUriUsingTree(
+                    persisted,
+                    DocumentsContract.getTreeDocumentId(persisted),
+                )
+            }
+        }
+        return buildInitialBackupFolderUri()
+    }
+
+    fun openBackupFolder(context: Context, folderDocUri: Uri? = null): Boolean {
+        val candidateUris = buildList {
+            if (folderDocUri != null) add(folderDocUri)
+            val fallbackUri = buildInitialBackupFolderUri()
+            if (fallbackUri != folderDocUri) add(fallbackUri)
+            val primaryFolderUri = DocumentsContract.buildDocumentUri(
+                EXTERNAL_STORAGE_AUTHORITY,
+                "primary:$BACKUP_FOLDER_NAME",
+            )
+            if (primaryFolderUri !in this) add(primaryFolderUri)
+        }
+        val mimeTypes = listOf(
+            DocumentsContract.Document.MIME_TYPE_DIR,
+            "resource/folder",
+        )
+        for (uri in candidateUris) {
+            for (mime in mimeTypes) {
+                val intent = Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(uri, mime)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    if (context !is android.app.Activity) {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                }
+                val launched = runCatching {
+                    context.startActivity(intent)
+                    true
+                }.getOrDefault(false)
+                if (launched) return true
+            }
+        }
+        return false
     }
 
     fun buildInitialBackupFolderUri(): Uri {

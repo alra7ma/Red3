@@ -18,7 +18,7 @@
     <string name="btn_start_monitoring">بدء المراقبة</string>
     <string name="btn_stop_monitoring">إيقاف المراقبة</string>
     <string name="btn_check_now">فحص فوري</string>
-    <string name="hero_next_check_chip">بعد %1$s</string>
+    <string name="hero_next_check_chip">%1$s</string>
     <string name="hero_quiet_active_chip">كتم النوم</string>
 
     <!-- Stats -->
@@ -96,6 +96,8 @@
     <string name="settings_section_floating_title">الزر العائم</string>
     <string name="dashboard_notifications_overlay_permissions_title">صلاحيات مطلوبة لتشغيل الإشعارات والزر العائم</string>
     <string name="dashboard_overlay_permission_chip">الزر العائم</string>
+    <string name="dashboard_unrestricted_data_chip">الاستخدام غير المقيد للبيانات</string>
+    <string name="settings_open_backup_folder">فتح مجلد النسخ الاحتياطية</string>
     <string name="settings_section_floating_sub">عرض عداد ريد فوق التطبيقات</string>
     <string name="settings_section_system_title">المظهر والواجهة</string>
     <string name="settings_section_system_sub">الثيم، الألوان، وجولة التعريف</string>

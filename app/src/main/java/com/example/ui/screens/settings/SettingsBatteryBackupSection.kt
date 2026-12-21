@@ -223,7 +223,7 @@ fun SettingsBatteryBackupContent(
         ) {
             Text(
                 text = if (isBackupFolderLinked) {
-                    "إعادة ربط مجلد «عداد الأرقام»"
+                    stringResource(R.string.settings_open_backup_folder)
                 } else {
                     "ربط مجلد «عداد الأرقام» التلقائي"
                 },

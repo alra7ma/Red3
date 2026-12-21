@@ -120,7 +120,10 @@ fun SystemPermissionsStrip(
                             modifier = Modifier.size(16.dp),
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(text = "البيانات في الخلفية", style = MaterialTheme.typography.labelMedium)
+                        Text(
+                            text = stringResource(R.string.dashboard_unrestricted_data_chip),
+                            style = MaterialTheme.typography.labelMedium,
+                        )
                     }
                 }
                 if (isUnusedAppRestrictionsSupported && !isUnusedAppRestrictionsDisabled) {

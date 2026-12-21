@@ -177,9 +177,6 @@ fun RedCounterMonitorRoot(
     var isBackgroundDataUnrestricted by remember {
         mutableStateOf(SystemSettingsHelper.isBackgroundDataUnrestricted(context))
     }
-    var isBackgroundDataRestricted by remember {
-        mutableStateOf(SystemSettingsHelper.isBackgroundDataRestricted(context))
-    }
     var hasOverlayPermission by remember {
         mutableStateOf(FloatingCounterOverlayService.canDrawOverlays(context))
     }
@@ -203,8 +200,6 @@ fun RedCounterMonitorRoot(
                         SystemSettingsHelper.isIgnoringBatteryOptimizations(context)
                     isBackgroundDataUnrestricted =
                         SystemSettingsHelper.isBackgroundDataUnrestricted(context)
-                    isBackgroundDataRestricted =
-                        SystemSettingsHelper.isBackgroundDataRestricted(context)
                     hasOverlayPermission = FloatingCounterOverlayService.canDrawOverlays(context)
                     hasNotificationPermission = SystemSettingsHelper.hasNotificationPermission(context)
                     refreshUnusedAppRestrictionsStatus()
@@ -554,7 +549,7 @@ fun RedCounterMonitorRoot(
                                 state = state,
                                 hasNotificationPermission = hasNotificationPermission,
                                 isIgnoringBatteryOptimizations = isIgnoringBatteryOptimizations,
-                                isBackgroundDataUnrestricted = !isBackgroundDataRestricted,
+                                isBackgroundDataUnrestricted = isBackgroundDataUnrestricted,
                                 onRequestNotificationPermission = {
                                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                                         notificationPermissionLauncher.launch(
@@ -697,10 +692,25 @@ fun RedCounterMonitorRoot(
                                 },
                                 backupFolderStatusText = backupFolderStatusText,
                                 isBackupFolderLinked = backupTreeUri != null || canWriteBackupDirectly,
-                                onChangeBackupFolder = if (canWriteBackupDirectly && backupTreeUri == null) {
-                                    null
-                                } else {
-                                    {
+                                onChangeBackupFolder = {
+                                    if (backupTreeUri != null || canWriteBackupDirectly) {
+                                        coroutineScope.launch {
+                                            val folderUri = withContext(Dispatchers.IO) {
+                                                BackupStorageHelper.resolveBackupFolderDocUri(context)
+                                            }
+                                            val opened = BackupStorageHelper.openBackupFolder(
+                                                context = context,
+                                                folderDocUri = folderUri,
+                                            )
+                                            if (!opened) {
+                                                android.widget.Toast.makeText(
+                                                    context,
+                                                    "تعذر فتح مجلد النسخ الاحتياطية مباشرة على هذا الجهاز",
+                                                    android.widget.Toast.LENGTH_SHORT,
+                                                ).show()
+                                            }
+                                        }
+                                    } else {
                                         triggerExportOnBackupDialogConfirm = false
                                         showBackupFolderSetupDialog = true
                                     }
