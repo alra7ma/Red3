@@ -227,6 +227,88 @@ fun NotificationsAndOverlayPermissionsStrip(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun BackupFolderPermissionStrip(
+    onRequestBackupFolderAccess: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("backup_folder_permissions_strip"),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.dashboard_backup_folder_permissions_title),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                FilledTonalButton(
+                    onClick = onRequestBackupFolderAccess,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("grant_backup_folder_button"),
+                ) {
+                    Icon(
+                        imageVector = AppIcons.Filled.Backup,
+                        contentDescription = null,
+                        tint = SignalEmerald,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.dashboard_backup_folder_permission_chip),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun AlertTonePromptButton(
+    onPickAlertTone: () -> Unit,
+) {
+    FilledTonalButton(
+        onClick = onPickAlertTone,
+        shape = MaterialTheme.shapes.medium,
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .testTag("dashboard_pick_alert_tone_button"),
+    ) {
+        Icon(
+            imageVector = AppIcons.Filled.MusicNote,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            text = stringResource(R.string.dashboard_pick_alert_tone_button),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
 @Composable
 fun CounterSwitcherBar(
     counters: List<CounterProfile>,

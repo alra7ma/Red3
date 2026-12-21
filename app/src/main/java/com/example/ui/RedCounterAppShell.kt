@@ -228,6 +228,35 @@ fun RedCounterMonitorRoot(
         pendingOverlayEnableAfterGrant = false
     }
 
+    val alertTonePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri: Uri? ->
+        if (uri != null) {
+            val previousUriString = state.prefs.alertToneUri
+            if (previousUriString.isNotBlank() && previousUriString != uri.toString()) {
+                runCatching {
+                    val prevUri = Uri.parse(previousUriString)
+                    if (prevUri.scheme == "content") {
+                        context.contentResolver.releasePersistableUriPermission(
+                            prevUri,
+                            android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                        )
+                    }
+                }
+            }
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                )
+            }
+            val displayName = SystemSettingsHelper.readUriDisplayName(context, uri)
+                ?: uri.lastPathSegment
+                ?: "ملف صوتي مخصص"
+            viewModel.setAlertTone(uri.toString(), displayName)
+        }
+    }
+
     var backupTreeUri by remember { mutableStateOf(BackupStorageHelper.readBackupTreeUri(context)) }
     var canWriteBackupDirectly by remember { mutableStateOf(false) }
     var showBackupFolderSetupDialog by remember { mutableStateOf(false) }
@@ -570,6 +599,16 @@ fun RedCounterMonitorRoot(
                                 },
                                 hasOverlayPermission = hasOverlayPermission,
                                 onRequestOverlayPermission = ::requestOverlayPermission,
+                                isBackupFolderLinked = backupTreeUri != null || canWriteBackupDirectly,
+                                onRequestBackupFolderAccess = {
+                                    triggerExportOnBackupDialogConfirm = false
+                                    showBackupFolderSetupDialog = true
+                                },
+                                onPickAlertTone = {
+                                    runCatching {
+                                        alertTonePickerLauncher.launch(arrayOf("audio/*"))
+                                    }
+                                },
                                 onStartMonitoring = { viewModel.startMonitoring() },
                                 onStopMonitoring = { viewModel.stopMonitoring() },
                                 onCheckNow = viewModel::checkNow,

@@ -31,7 +31,7 @@ object BackupStorageHelper {
     private const val KEY_LAST_BACKUP_TIME_MS = "last_backup_time_ms"
 
     fun buildBackupFileName(date: Date = Date()): String {
-        val stamp = SimpleDateFormat("yyyy-MM-dd_HH-mm", Locale.US).format(date)
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(date)
         return "$stamp.json"
     }
 

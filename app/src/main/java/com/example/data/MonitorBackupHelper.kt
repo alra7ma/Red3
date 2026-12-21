@@ -219,6 +219,7 @@ internal class MonitorBackupHelper(
             }
         }
 
+        settingsStore.setNeedsAlertToneSelection(true)
         if (selection.includeSettings) {
             notificationHelper.createChannels(payload.alertToneUri)
         }
@@ -389,6 +390,7 @@ internal class MonitorBackupHelper(
             }
         }
 
+        settingsStore.setNeedsAlertToneSelection(true)
         if (selection.includeSettings) {
             notificationHelper.createChannels(latest.alertToneUri)
         }

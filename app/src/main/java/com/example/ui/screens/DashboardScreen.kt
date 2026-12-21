@@ -28,6 +28,8 @@ import com.example.ui.components.CustomChartFilterUnit
 import com.example.ui.components.DropHeatmapCard
 import com.example.ui.components.SnapshotCleanupCard
 import com.example.ui.components.TelemetrySparklineCard
+import com.example.ui.screens.dashboard.AlertTonePromptButton
+import com.example.ui.screens.dashboard.BackupFolderPermissionStrip
 import com.example.ui.screens.dashboard.CadenceAndStopwatchStrip
 import com.example.ui.screens.dashboard.CounterSwitcherBar
 import com.example.ui.screens.dashboard.HeroCounterCard
@@ -52,6 +54,9 @@ fun DashboardScreen(
     onRequestDisableUnusedAppRestrictions: () -> Unit = {},
     hasOverlayPermission: Boolean = true,
     onRequestOverlayPermission: () -> Unit = {},
+    isBackupFolderLinked: Boolean = true,
+    onRequestBackupFolderAccess: () -> Unit = {},
+    onPickAlertTone: () -> Unit = {},
     onStartMonitoring: () -> Unit,
     onStopMonitoring: () -> Unit,
     onCheckNow: () -> Unit,
@@ -161,6 +166,22 @@ fun DashboardScreen(
                     hasOverlayPermission = hasOverlayPermission,
                     onRequestNotificationPermission = onRequestNotificationPermission,
                     onRequestOverlayPermission = onRequestOverlayPermission,
+                )
+            }
+        }
+
+        if (!isBackupFolderLinked) {
+            item(key = "dashboard_backup_folder_permissions") {
+                BackupFolderPermissionStrip(
+                    onRequestBackupFolderAccess = onRequestBackupFolderAccess,
+                )
+            }
+        }
+
+        if (prefs.needsAlertToneSelection) {
+            item(key = "dashboard_alert_tone_prompt") {
+                AlertTonePromptButton(
+                    onPickAlertTone = onPickAlertTone,
                 )
             }
         }

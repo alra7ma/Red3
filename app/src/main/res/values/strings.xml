@@ -98,6 +98,9 @@
     <string name="dashboard_overlay_permission_chip">الزر العائم</string>
     <string name="dashboard_unrestricted_data_chip">الاستخدام غير المقيد للبيانات</string>
     <string name="settings_open_backup_folder">فتح مجلد النسخ الاحتياطية</string>
+    <string name="dashboard_backup_folder_permissions_title">صلاحيات الوصول إلى مجلد النسخ الاحتياطي</string>
+    <string name="dashboard_backup_folder_permission_chip">ربط مجلد «عداد الأرقام»</string>
+    <string name="dashboard_pick_alert_tone_button">اختيار نغمة تنبيه الزيادة</string>
     <string name="settings_section_floating_sub">عرض عداد ريد فوق التطبيقات</string>
     <string name="settings_section_system_title">المظهر والواجهة</string>
     <string name="settings_section_system_sub">الثيم، الألوان، وجولة التعريف</string>

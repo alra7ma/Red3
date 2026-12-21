@@ -51,6 +51,7 @@ class SettingsDataStore(private val context: Context) {
         val VIBRATION_ENABLED = booleanPreferencesKey("vibration_enabled")
         val ALERT_TONE_URI = stringPreferencesKey("alert_tone_uri")
         val ALERT_TONE_TITLE = stringPreferencesKey("alert_tone_title")
+        val NEEDS_ALERT_TONE_SELECTION = booleanPreferencesKey("needs_alert_tone_selection")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val THEME_PALETTE = stringPreferencesKey("theme_palette")
         val AUTO_VIP_SNAPSHOT_ON_DROP = booleanPreferencesKey("auto_vip_snapshot_on_drop")
@@ -170,6 +171,8 @@ class SettingsDataStore(private val context: Context) {
             vibrationEnabled = prefs[Keys.VIBRATION_ENABLED] ?: true,
             alertToneUri = prefs[Keys.ALERT_TONE_URI] ?: "",
             alertToneTitle = prefs[Keys.ALERT_TONE_TITLE] ?: "النغمة الافتراضية",
+            needsAlertToneSelection = prefs[Keys.NEEDS_ALERT_TONE_SELECTION]
+                ?: (prefs[Keys.ALERT_TONE_URI].isNullOrBlank() && !(prefs[Keys.HAS_COMPLETED_ONBOARDING] ?: false)),
             themeMode = prefs[Keys.THEME_MODE]?.let {
                 runCatching { AppThemeMode.valueOf(it) }.getOrNull()
             } ?: AppThemeMode.SYSTEM,
@@ -311,7 +314,18 @@ class SettingsDataStore(private val context: Context) {
         SettingsJsonCodec.encodeFloatingOverlayConfig(config)
 
     suspend fun setHasCompletedOnboarding(completed: Boolean) {
-        context.monitorDataStore.edit { it[Keys.HAS_COMPLETED_ONBOARDING] = completed }
+        context.monitorDataStore.edit { prefs ->
+            if (completed && prefs[Keys.NEEDS_ALERT_TONE_SELECTION] == null && prefs[Keys.ALERT_TONE_URI].isNullOrBlank()) {
+                prefs[Keys.NEEDS_ALERT_TONE_SELECTION] = true
+            }
+            prefs[Keys.HAS_COMPLETED_ONBOARDING] = completed
+        }
+    }
+
+    suspend fun setNeedsAlertToneSelection(needed: Boolean) {
+        context.monitorDataStore.edit { prefs ->
+            prefs[Keys.NEEDS_ALERT_TONE_SELECTION] = needed
+        }
     }
 
     fun readCounterConfigs(prefs: Preferences): Map<String, CounterConfig> =
@@ -497,6 +511,7 @@ class SettingsDataStore(private val context: Context) {
         context.monitorDataStore.edit { prefs ->
             prefs[Keys.ALERT_TONE_URI] = uri.trim()
             prefs[Keys.ALERT_TONE_TITLE] = title.trim().ifEmpty { "النغمة الافتراضية" }
+            prefs[Keys.NEEDS_ALERT_TONE_SELECTION] = false
         }
     }
 

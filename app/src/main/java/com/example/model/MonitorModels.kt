@@ -206,6 +206,7 @@ data class MonitorPreferences(
     val vibrationEnabled: Boolean = true,
     val alertToneUri: String = "",
     val alertToneTitle: String = "النغمة الافتراضية",
+    val needsAlertToneSelection: Boolean = false,
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
     val themePalette: AppThemePalette = AppThemePalette.CARBON_DARK,
     val autoVipSnapshotOnDropEnabled: Boolean = true,
