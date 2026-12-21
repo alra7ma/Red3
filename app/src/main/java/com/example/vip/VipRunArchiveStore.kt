@@ -30,6 +30,7 @@ data class VipArchivedRun(
     val acceptedNumbers: List<String>,
     val topGroup1Numbers: List<String>,
     val isAutoSnapshot: Boolean = false,
+    val isFirstAfterIncrease: Boolean = false,
 )
 
 object VipRunArchiveSerializer {
@@ -72,6 +73,7 @@ object VipRunArchiveSerializer {
                             acceptedNumbers = acceptedList,
                             topGroup1Numbers = g1List,
                             isAutoSnapshot = obj.optBoolean("isAutoSnapshot", false),
+                            isFirstAfterIncrease = obj.optBoolean("isFirstAfterIncrease", false),
                         )
                     )
                 }
@@ -105,6 +107,7 @@ object VipRunArchiveSerializer {
                 .put("group2Count", run.group2Count)
                 .put("group3Count", run.group3Count)
                 .put("isAutoSnapshot", run.isAutoSnapshot)
+                .put("isFirstAfterIncrease", run.isFirstAfterIncrease)
 
             val acceptedJson = JSONArray()
             for (n in run.acceptedNumbers) acceptedJson.put(n)
@@ -124,6 +127,7 @@ object VipRunArchiveSerializer {
         sourceTitle: String,
         sourceUrl: String,
         isAutoSnapshot: Boolean,
+        isFirstAfterIncrease: Boolean = false,
     ): VipArchivedRun {
         val accepted = result.analyzedNumbers.filter { it.isAccepted }
         val g1 = accepted.filter { it.primaryGroup == ClassificationGroup.GROUP_1 }
@@ -143,6 +147,7 @@ object VipRunArchiveSerializer {
             acceptedNumbers = accepted.map { it.number },
             topGroup1Numbers = g1.take(10).map { it.number },
             isAutoSnapshot = isAutoSnapshot,
+            isFirstAfterIncrease = isFirstAfterIncrease,
         )
     }
 
@@ -172,6 +177,46 @@ object VipRunArchiveSerializer {
             runs.filter { it.id != currentRunId }
         }
         return candidates.firstOrNull { it.acceptedNumbers.isNotEmpty() }
+    }
+
+    fun findFirstRunIdsAfterIncrease(
+        runs: List<VipArchivedRun>,
+        surgeTimestampsMs: List<Long>,
+    ): Set<String> {
+        if (runs.isEmpty()) return emptySet()
+        val result = LinkedHashSet<String>()
+        for (run in runs) {
+            if (run.isFirstAfterIncrease) {
+                result.add(run.id)
+            }
+        }
+        if (surgeTimestampsMs.isEmpty()) return result
+        val sortedSurges = surgeTimestampsMs.distinct().sorted()
+        val sortedRunsAsc = runs.sortedBy { it.timestampMs }
+        for (i in sortedSurges.indices) {
+            val surgeTs = sortedSurges[i]
+            val nextSurgeTs = if (i + 1 < sortedSurges.size) sortedSurges[i + 1] else Long.MAX_VALUE
+            val runsInWindow = sortedRunsAsc.filter {
+                it.timestampMs >= surgeTs && it.timestampMs < nextSurgeTs
+            }
+            if (runsInWindow.isEmpty()) continue
+            if (runsInWindow.none { it.isFirstAfterIncrease }) {
+                result.add(runsInWindow.first().id)
+            }
+        }
+        return result
+    }
+
+    fun shouldMarkNewRunAsFirstAfterIncrease(
+        existingRunsForSource: List<VipArchivedRun>,
+        surgeTimestampsMs: List<Long>,
+        newRunTimestampMs: Long,
+    ): Boolean {
+        val latestSurge = surgeTimestampsMs.filter { it <= newRunTimestampMs }.maxOrNull()
+            ?: return false
+        return existingRunsForSource.none {
+            it.timestampMs >= latestSurge && it.timestampMs <= newRunTimestampMs
+        }
     }
 }
 
@@ -205,12 +250,14 @@ class VipRunArchiveStore(context: Context) {
         sourceTitle: String,
         sourceUrl: String,
         isAutoSnapshot: Boolean = false,
+        isFirstAfterIncrease: Boolean = false,
     ): VipArchivedRun {
         val newRun = VipRunArchiveSerializer.buildRunFromResult(
             result = result,
             sourceTitle = sourceTitle,
             sourceUrl = sourceUrl,
             isAutoSnapshot = isAutoSnapshot,
+            isFirstAfterIncrease = isFirstAfterIncrease,
         )
         dataStore.edit { prefs ->
             val decrypted = com.example.util.SecurePrefsCrypto.decrypt(prefs[Keys.RUNS_JSON].orEmpty())

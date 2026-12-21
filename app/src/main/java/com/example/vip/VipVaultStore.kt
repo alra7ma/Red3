@@ -231,4 +231,19 @@ class VipVaultStore(context: Context) {
                 com.example.util.SecurePrefsCrypto.encrypt(VipVaultSerializer.serialize(next))
         }
     }
+
+    suspend fun clearAllForSource(sourceUrl: String) {
+        val normalizedSource = normalizeVipSourceUrl(sourceUrl)
+        dataStore.edit { prefs ->
+            val decrypted = com.example.util.SecurePrefsCrypto.decrypt(prefs[Keys.VAULT_ENTRIES_JSON].orEmpty())
+            val remaining = VipVaultSerializer.parse(decrypted)
+                .filterNot { normalizeVipSourceUrl(it.sourceUrl) == normalizedSource }
+            if (remaining.isEmpty()) {
+                prefs.remove(Keys.VAULT_ENTRIES_JSON)
+            } else {
+                prefs[Keys.VAULT_ENTRIES_JSON] =
+                    com.example.util.SecurePrefsCrypto.encrypt(VipVaultSerializer.serialize(remaining))
+            }
+        }
+    }
 }

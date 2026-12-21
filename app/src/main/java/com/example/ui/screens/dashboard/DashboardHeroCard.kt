@@ -63,6 +63,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.model.ChangeDirection
 import com.example.ui.icons.AppIcons
 import com.example.ui.theme.GeminiCosmicDark
 import com.example.ui.theme.GeminiSapphire
@@ -70,6 +71,7 @@ import com.example.ui.theme.GeminiViolet
 import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.SignalAmber
 import com.example.ui.theme.SignalEmerald
+import com.example.ui.theme.SignalSteady
 import com.example.util.CountFormatter
 import com.example.util.IntervalDurationHelper
 
@@ -79,6 +81,7 @@ fun HeroCounterCard(
     accentColor: Color,
     totalCount: Long?,
     lastDelta: Long,
+    lastDirection: ChangeDirection = ChangeDirection.UNCHANGED,
     lastError: String?,
     isMonitoringActive: Boolean,
     monitoringIntervalLabel: String,
@@ -340,13 +343,15 @@ fun HeroCounterCard(
                         )
                     }
 
-                    if (lastDelta != 0L && totalCount != null) {
+                    if (totalCount != null && lastDelta != 0L) {
                         val isUp = lastDelta > 0L
                         val badgeColor = if (isUp) SignalEmerald else SignalAmber
                         Surface(
                             shape = MaterialTheme.shapes.small,
                             color = badgeColor.copy(alpha = 0.20f),
-                            modifier = Modifier.align(Alignment.CenterVertically),
+                            modifier = Modifier
+                                .align(Alignment.CenterVertically)
+                                .testTag("hero_delta_badge"),
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -367,6 +372,34 @@ fun HeroCounterCard(
                                         fontWeight = FontWeight.Bold,
                                     ),
                                     color = badgeColor,
+                                )
+                            }
+                        }
+                    } else if (totalCount != null && lastDirection == ChangeDirection.UNCHANGED) {
+                        Surface(
+                            shape = MaterialTheme.shapes.small,
+                            color = SignalSteady.copy(alpha = 0.20f),
+                            modifier = Modifier
+                                .align(Alignment.CenterVertically)
+                                .testTag("hero_unchanged_badge"),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Icon(
+                                    imageVector = AppIcons.AutoMirrored.Filled.TrendingFlat,
+                                    contentDescription = null,
+                                    tint = SignalSteady,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Text(
+                                    text = stringResource(R.string.dir_unchanged),
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontWeight = FontWeight.Bold,
+                                    ),
+                                    color = SignalSteady,
                                 )
                             }
                         }

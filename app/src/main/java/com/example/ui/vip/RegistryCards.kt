@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
@@ -30,8 +31,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.ui.icons.AppIcons
@@ -221,7 +224,7 @@ internal fun AnalyzedNumberCard(
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(start = 12.dp, end = 2.dp, top = 6.dp, bottom = 6.dp),
+                    .padding(start = 8.dp, end = 2.dp, top = 6.dp, bottom = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Row(
@@ -231,13 +234,19 @@ internal fun AnalyzedNumberCard(
                 ) {
                     VisualNumberAnatomyRow(
                         item = item,
+                        compact = true,
                         modifier = Modifier.weight(1f, fill = false),
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(
-                            onClick = onToggleStar,
-                            modifier = Modifier.testTag("registry_star_${item.number}"),
+                        Box(
+                            modifier = Modifier
+                                .width(32.dp)
+                                .height(48.dp)
+                                .clip(CircleShape)
+                                .clickable(role = Role.Button, onClick = onToggleStar)
+                                .testTag("registry_star_${item.number}"),
+                            contentAlignment = Alignment.Center,
                         ) {
                             Icon(
                                 imageVector = if (isStarred) Icons.Filled.Star else AppIcons.Filled.StarBorder,
@@ -246,9 +255,14 @@ internal fun AnalyzedNumberCard(
                                 modifier = Modifier.size(19.dp),
                             )
                         }
-                        IconButton(
-                            onClick = onCopy,
-                            modifier = Modifier.testTag("registry_copy_${item.number}"),
+                        Box(
+                            modifier = Modifier
+                                .width(32.dp)
+                                .height(48.dp)
+                                .clip(CircleShape)
+                                .clickable(role = Role.Button, onClick = onCopy)
+                                .testTag("registry_copy_${item.number}"),
+                            contentAlignment = Alignment.Center,
                         ) {
                             Icon(
                                 imageVector = AppIcons.Filled.ContentCopy,

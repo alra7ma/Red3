@@ -59,7 +59,7 @@
 
     <!-- History -->
     <string name="history_clear_confirm_title">مسح السجل</string>
-    <string name="history_clear_confirm_body">حذف جميع قراءات %1$s نهائياً؟</string>
+    <string name="history_clear_confirm_body">حذف جميع قراءات %1$s السابقة نهائياً مع الإبقاء على القراءة الأخيرة؟</string>
     <string name="history_delete_unchanged_title">حذف القراءات الثابتة</string>
     <string name="history_delete_unchanged_body">هل تريد حذف جميع القراءات الثابتة (%1$s) من سجل %2$s نهائياً؟</string>
     <string name="history_delete_errors_title">حذف قراءات الأخطاء</string>
@@ -94,6 +94,8 @@
     <string name="settings_section_alerts_title">التنبيهات والنوم</string>
     <string name="settings_section_alerts_sub">الإشعارات، النغمة، وكتم النوم</string>
     <string name="settings_section_floating_title">الزر العائم</string>
+    <string name="dashboard_notifications_overlay_permissions_title">صلاحيات مطلوبة لتشغيل الإشعارات والزر العائم</string>
+    <string name="dashboard_overlay_permission_chip">الزر العائم</string>
     <string name="settings_section_floating_sub">عرض عداد ريد فوق التطبيقات</string>
     <string name="settings_section_system_title">المظهر والواجهة</string>
     <string name="settings_section_system_sub">الثيم، الألوان، وجولة التعريف</string>

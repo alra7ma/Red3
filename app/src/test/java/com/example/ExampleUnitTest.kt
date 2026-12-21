@@ -361,7 +361,7 @@ class ExampleUnitTest {
 
     assertEquals(9L, metrics.decreasedSinceLastSuddenIncrease)
     assertEquals(1, metrics.unchangedCount)
-    assertEquals(1, metrics.errorCount)
+    assertEquals(0, metrics.errorCount)
     assertEquals(1, metrics.smallIncreasesCount)
   }
 }

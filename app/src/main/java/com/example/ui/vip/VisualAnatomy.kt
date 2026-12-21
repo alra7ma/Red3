@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -19,6 +20,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.JetBrainsMonoFamily
@@ -171,39 +173,82 @@ private fun anatomyColors(tone: AnatomyTone): Pair<Color, Color> {
 fun VisualNumberAnatomyRow(
     item: AnalyzedNumber,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
 ) {
     val segments = remember(item) { VisualAnatomyBuilder.buildSegments(item) }
+    val chipHorizontalPadding = if (compact) 4.dp else 6.dp
+    val chipVerticalPadding = if (compact) 3.dp else 3.dp
+    val chipSpacing = if (compact) 2.dp else 3.dp
+    val fontSize: TextUnit = if (compact) 13.5.sp else 15.sp
+    val letterSpacing: TextUnit = if (compact) 0.2.sp else 0.6.sp
+
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        FlowRow(
-            modifier = modifier,
-            horizontalArrangement = Arrangement.spacedBy(3.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            segments.forEach { seg ->
-                val (fg, bg) = anatomyColors(seg.tone)
-                Surface(
-                    shape = RoundedCornerShape(7.dp),
-                    color = bg,
-                    border = BorderStroke(0.75.dp, fg.copy(alpha = 0.35f)),
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
-                    ) {
-                        Text(
-                            text = seg.text,
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontFamily = JetBrainsMonoFamily,
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = 15.sp,
-                                letterSpacing = 0.6.sp,
-                            ),
-                            color = fg,
-                            maxLines = 1,
-                        )
-                    }
+        if (compact) {
+            Row(
+                modifier = modifier,
+                horizontalArrangement = Arrangement.spacedBy(chipSpacing),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                segments.forEach { seg ->
+                    AnatomySegmentChip(
+                        seg = seg,
+                        horizontalPadding = chipHorizontalPadding,
+                        verticalPadding = chipVerticalPadding,
+                        fontSize = fontSize,
+                        letterSpacing = letterSpacing,
+                    )
                 }
             }
+        } else {
+            FlowRow(
+                modifier = modifier,
+                horizontalArrangement = Arrangement.spacedBy(chipSpacing),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                segments.forEach { seg ->
+                    AnatomySegmentChip(
+                        seg = seg,
+                        horizontalPadding = chipHorizontalPadding,
+                        verticalPadding = chipVerticalPadding,
+                        fontSize = fontSize,
+                        letterSpacing = letterSpacing,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AnatomySegmentChip(
+    seg: AnatomySegment,
+    horizontalPadding: androidx.compose.ui.unit.Dp,
+    verticalPadding: androidx.compose.ui.unit.Dp,
+    fontSize: TextUnit,
+    letterSpacing: TextUnit,
+) {
+    val (fg, bg) = anatomyColors(seg.tone)
+    Surface(
+        shape = RoundedCornerShape(7.dp),
+        color = bg,
+        border = BorderStroke(0.75.dp, fg.copy(alpha = 0.35f)),
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.padding(horizontal = horizontalPadding, vertical = verticalPadding),
+        ) {
+            Text(
+                text = seg.text,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontFamily = JetBrainsMonoFamily,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = fontSize,
+                    letterSpacing = letterSpacing,
+                ),
+                color = fg,
+                maxLines = 1,
+                softWrap = false,
+            )
         }
     }
 }

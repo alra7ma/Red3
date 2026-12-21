@@ -178,14 +178,22 @@ internal object MonitorChainAnalytics {
         var firstValidTimestampMs: Long? = null
         var lastCompletedCheckTimestampMs: Long? = null
 
+        val latestRealId = snapshotsAsc
+            .asSequence()
+            .filterNot { it.isZeroBaselineAnchor() }
+            .maxWithOrNull(compareBy<MonitorSnapshotEntity> { it.timestampMs }.thenBy { it.id })
+            ?.id
+
         for (snap in snapshotsAsc) {
-            when (snap.direction) {
-                ChangeDirection.UNCHANGED -> unchangedCount++
-                ChangeDirection.ERROR -> errorCount++
-                ChangeDirection.INCREASED -> if (snap.delta in 1L..9L) {
-                    smallIncreasesCount++
+            if (snap.id != latestRealId && !snap.isZeroBaselineAnchor()) {
+                when (snap.direction) {
+                    ChangeDirection.UNCHANGED -> unchangedCount++
+                    ChangeDirection.ERROR -> errorCount++
+                    ChangeDirection.INCREASED -> if (snap.delta in 1L..9L) {
+                        smallIncreasesCount++
+                    }
+                    else -> Unit
                 }
-                else -> Unit
             }
             if (snap.direction == ChangeDirection.ERROR ||
                 snap.currentCount == null ||

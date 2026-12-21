@@ -429,6 +429,7 @@ fun ExtractTabScreen(
 
                 items(uiState.archivedRuns, key = { it.id }) { run ->
                     val isCurrent = uiState.activeRunId == run.id
+                    val isFirstAfterIncrease = run.isFirstAfterIncrease || run.id in uiState.firstRunIdsAfterIncrease
                     val hasGroup1 = run.group1Count > 0
                     val group1GradientBrush = remember {
                         Brush.horizontalGradient(
@@ -439,6 +440,8 @@ fun ExtractTabScreen(
                     val cardMetaColor = if (hasGroup1) Color(0xFF1E293B) else MaterialTheme.colorScheme.onSurfaceVariant
                     val autoBadgeBg = if (hasGroup1) Color(0xFF92400E).copy(alpha = 0.14f) else SignalAmber.copy(alpha = 0.16f)
                     val autoBadgeFg = if (hasGroup1) Color(0xFF92400E) else SignalAmber
+                    val firstAfterIncreaseBadgeBg = if (hasGroup1) Color(0xFF1E3A8A).copy(alpha = 0.14f) else VipColors.GeminiSapphire.copy(alpha = 0.16f)
+                    val firstAfterIncreaseBadgeFg = if (hasGroup1) Color(0xFF1E3A8A) else VipColors.GeminiSapphire
                     val currentBadgeBg = if (hasGroup1) Color(0xFF065F46).copy(alpha = 0.14f) else SignalEmerald.copy(alpha = 0.16f)
                     val currentBadgeFg = if (hasGroup1) Color(0xFF065F46) else SignalEmerald
                     val deleteTint = if (hasGroup1) Color(0xFFB91C1C) else MaterialTheme.colorScheme.error
@@ -485,6 +488,21 @@ fun ExtractTabScreen(
                                         fontWeight = FontWeight.Bold,
                                         color = cardTitleColor,
                                     )
+                                    if (isFirstAfterIncrease) {
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = firstAfterIncreaseBadgeBg,
+                                            modifier = Modifier.testTag("vip_archive_first_after_increase_${run.id}"),
+                                        ) {
+                                            Text(
+                                                text = "أول فرز بعد الزيادة",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = firstAfterIncreaseBadgeFg,
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                            )
+                                        }
+                                    }
                                     if (run.isAutoSnapshot) {
                                         Surface(
                                             shape = RoundedCornerShape(6.dp),

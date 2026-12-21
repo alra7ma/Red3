@@ -573,6 +573,8 @@ fun RedCounterMonitorRoot(
                                 onRequestDisableUnusedAppRestrictions = {
                                     showUnusedAppRestrictionsDialog = true
                                 },
+                                hasOverlayPermission = hasOverlayPermission,
+                                onRequestOverlayPermission = ::requestOverlayPermission,
                                 onStartMonitoring = { viewModel.startMonitoring() },
                                 onStopMonitoring = { viewModel.stopMonitoring() },
                                 onCheckNow = viewModel::checkNow,

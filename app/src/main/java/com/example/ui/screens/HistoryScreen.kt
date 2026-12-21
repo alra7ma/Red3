@@ -91,6 +91,14 @@ fun HistoryScreen(
     val counterSnapshots = remember(allSnapshots, activeCounterKey) {
         allSnapshots.filter { it.counterKey == activeCounterKey }
     }
+    val realSnapshots = remember(counterSnapshots) {
+        counterSnapshots.filterNot { it.isZeroBaselineAnchor() }
+    }
+    val latestRealSnapshotId = remember(realSnapshots) {
+        realSnapshots.maxWithOrNull(
+            compareBy<MonitorSnapshotEntity> { it.timestampMs }.thenBy { it.id }
+        )?.id
+    }
 
     val unchangedCount = activeUnchangedCount
     val errorCount = activeErrorCount
@@ -211,7 +219,7 @@ fun HistoryScreen(
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.weight(1f),
                         )
-                        if (counterSnapshots.any { !it.isZeroBaselineAnchor() }) {
+                        if (realSnapshots.size > 1) {
                             TextButton(
                                 onClick = { showConfirmClear = true },
                                 modifier = Modifier.testTag("clear_history_button"),
@@ -299,10 +307,11 @@ fun HistoryScreen(
             } else {
                 items(filtered, key = { it.id }) { snapshot ->
                     val isZeroAnchor = snapshot.isZeroBaselineAnchor()
+                    val isLatestReal = snapshot.id == latestRealSnapshotId
                     SnapshotRowCard(
                         snapshot = snapshot,
                         minAlertDelta = minAlertDelta,
-                        onDeleteClick = if (isZeroAnchor) null else ({ pendingDeleteSnapshot = snapshot }),
+                        onDeleteClick = if (isZeroAnchor || isLatestReal) null else ({ pendingDeleteSnapshot = snapshot }),
                     )
                 }
             }

@@ -224,7 +224,7 @@ fun TelemetrySparklineCard(
     val activeWindow = selectedWindow ?: internalSelectedWindow
     var internalCustomFilter by remember { mutableStateOf(CustomChartFilter()) }
     val activeCustomFilter = (customFilter ?: internalCustomFilter).clamped()
-    var internalHideDots by remember { mutableStateOf(false) }
+    var internalHideDots by remember { mutableStateOf(true) }
     val activeHideDots = hideDots ?: internalHideDots
     var showCustomFilterDialog by remember { mutableStateOf(false) }
 

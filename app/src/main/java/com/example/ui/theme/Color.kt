@@ -28,6 +28,8 @@ val SignalAmber = Color(0xFFFF7A00)
 val SignalAmberDark = Color(0xFF4A2100)
 val SignalAmberContainer = Color(0xFFFFE6D1)
 
+val SignalSteady = Color(0xFF60A5FA)
+
 val GeminiSapphire = Color(0xFF1A73E8)
 val GeminiViolet = Color(0xFF7C4DFF)
 val GeminiCosmicDark = Color(0xFF0A0D16)

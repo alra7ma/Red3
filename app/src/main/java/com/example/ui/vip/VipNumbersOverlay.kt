@@ -516,6 +516,7 @@ fun VipNumbersOverlay(
                                         onRemoveEntry = { number ->
                                             vipViewModel.removeFromVault(number)
                                         },
+                                        onClearVault = vipViewModel::clearVault,
                                         onCopied = {},
                                     )
                                 }

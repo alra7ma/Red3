@@ -367,6 +367,7 @@ class MonitorRepository(
                                     sourceTitle = "${freshTarget.title} (لقطة تلقائية)",
                                     sourceUrl = freshTarget.url,
                                     isAutoSnapshot = true,
+                                    isFirstAfterIncrease = true,
                                 )
                             }
                         }
@@ -738,16 +739,26 @@ class MonitorRepository(
         onStateChanged()
     }
 
-    suspend fun clearHistoryByCounterKey(counterKey: String) {
-        snapshotDao.clearByCounterKey(counterKey)
-        settingsStore.resetStats(counterKey)
-        onStateChanged()
+    suspend fun clearHistoryByCounterKey(counterKey: String) = stateWriteMutex.withLock {
+        val latestId = snapshotDao.getLatestSnapshotIdByCounterKey(counterKey) ?: return@withLock
+        val rawPrefs = settingsStore.rawDataFlow.first()
+        val currentStats = settingsStore.readCounterStats(rawPrefs, counterKey)
+        val deletedCount = snapshotDao.clearByCounterKey(counterKey, latestId)
+        if (deletedCount > 0) {
+            recalculateCounterChainAndStatsLocked(
+                counterKey = counterKey,
+                currentStats = currentStats,
+                deletedTimestampMs = null,
+            )
+            onStateChanged()
+        }
     }
 
     suspend fun deleteUnchangedSnapshotsByCounterKey(counterKey: String): Int = stateWriteMutex.withLock {
+        val latestId = snapshotDao.getLatestSnapshotIdByCounterKey(counterKey) ?: return@withLock 0
         val rawPrefs = settingsStore.rawDataFlow.first()
         val currentStats = settingsStore.readCounterStats(rawPrefs, counterKey)
-        val deletedCount = snapshotDao.deleteUnchangedByCounterKey(counterKey)
+        val deletedCount = snapshotDao.deleteUnchangedByCounterKey(counterKey, latestId)
         if (deletedCount > 0) {
             recalculateCounterChainAndStatsLocked(
                 counterKey = counterKey,
@@ -760,9 +771,10 @@ class MonitorRepository(
     }
 
     suspend fun deleteErrorSnapshotsByCounterKey(counterKey: String): Int = stateWriteMutex.withLock {
+        val latestId = snapshotDao.getLatestSnapshotIdByCounterKey(counterKey) ?: return@withLock 0
         val rawPrefs = settingsStore.rawDataFlow.first()
         val currentStats = settingsStore.readCounterStats(rawPrefs, counterKey)
-        val deletedCount = snapshotDao.deleteErrorsByCounterKey(counterKey)
+        val deletedCount = snapshotDao.deleteErrorsByCounterKey(counterKey, latestId)
         if (deletedCount > 0) {
             recalculateCounterChainAndStatsLocked(
                 counterKey = counterKey,
@@ -775,9 +787,10 @@ class MonitorRepository(
     }
 
     suspend fun deleteSmallIncreasesByCounterKey(counterKey: String): Int = stateWriteMutex.withLock {
+        val latestId = snapshotDao.getLatestSnapshotIdByCounterKey(counterKey) ?: return@withLock 0
         val rawPrefs = settingsStore.rawDataFlow.first()
         val currentStats = settingsStore.readCounterStats(rawPrefs, counterKey)
-        val deletedCount = snapshotDao.deleteSmallIncreasesByCounterKey(counterKey)
+        val deletedCount = snapshotDao.deleteSmallIncreasesByCounterKey(counterKey, latestId)
         if (deletedCount > 0) {
             recalculateCounterChainAndStatsLocked(
                 counterKey = counterKey,
@@ -790,9 +803,10 @@ class MonitorRepository(
     }
 
     suspend fun deleteAllCleanupSnapshotsByCounterKey(counterKey: String): Int = stateWriteMutex.withLock {
+        val latestId = snapshotDao.getLatestSnapshotIdByCounterKey(counterKey) ?: return@withLock 0
         val rawPrefs = settingsStore.rawDataFlow.first()
         val currentStats = settingsStore.readCounterStats(rawPrefs, counterKey)
-        val deletedCount = snapshotDao.deleteAllCleanupByCounterKey(counterKey)
+        val deletedCount = snapshotDao.deleteAllCleanupByCounterKey(counterKey, latestId)
         if (deletedCount > 0) {
             recalculateCounterChainAndStatsLocked(
                 counterKey = counterKey,
@@ -809,6 +823,8 @@ class MonitorRepository(
         val target = snapshotDao.getSnapshotById(snapshotId) ?: return@withLock false
         if (target.isZeroBaselineAnchor()) return@withLock false
         val counterKey = target.counterKey
+        val latestId = snapshotDao.getLatestSnapshotIdByCounterKey(counterKey)
+        if (target.id == latestId) return@withLock false
         val rawPrefs = settingsStore.rawDataFlow.first()
         val currentStats = settingsStore.readCounterStats(rawPrefs, counterKey)
 

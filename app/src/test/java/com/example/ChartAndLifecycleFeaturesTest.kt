@@ -241,29 +241,25 @@ class ChartAndLifecycleFeaturesTest {
         assertEquals(35L, updatedS3.delta)
         assertEquals(ChangeDirection.INCREASED, updatedS3.direction)
 
-        // 2. Delete the error snapshot (s4Err) -> lastErrorMessage must clear completely
-        assertTrue(repo.deleteSnapshotById(s4Err.id))
-        val prefsNoErr = repo.preferencesFlow.first()
-        assertNull(prefsNoErr.lastErrorMessage)
-        assertEquals(135L, prefsNoErr.lastKnownCount)
+        // 2. Latest snapshot (s4Err) is protected and cannot be deleted
+        assertFalse(repo.deleteSnapshotById(s4Err.id))
+        assertTrue(repo.snapshotsFlow.first().any { it.id == s4Err.id })
 
-        // 3. Delete latest valid snapshot (s3) -> stats revert to s1 (100) cleanly
+        // 3. Delete earlier valid snapshot (s3) -> allowed, s4Err still protected and links to s1 (100)
         assertTrue(repo.deleteSnapshotById(s3.id))
-        val prefsAfterLatest = repo.preferencesFlow.first()
-        assertEquals(100L, prefsAfterLatest.lastKnownCount)
-        assertNull(prefsAfterLatest.previousCount)
-        assertEquals(100L, prefsAfterLatest.minObservedCount)
-        assertEquals(100L, prefsAfterLatest.maxObservedCount)
-        assertEquals(0, prefsAfterLatest.increaseAlertsCount)
+        val afterS3Delete = repo.snapshotsFlow.first().sortedWith(compareBy({ it.timestampMs }, { it.id }))
+        assertEquals(3, afterS3Delete.size)
+        val prefsAfterS3 = repo.preferencesFlow.first()
+        assertEquals(100L, prefsAfterS3.lastKnownCount)
+        assertNull(prefsAfterS3.previousCount)
+        assertEquals(100L, prefsAfterS3.minObservedCount)
+        assertEquals(100L, prefsAfterS3.maxObservedCount)
+        assertEquals(0, prefsAfterS3.increaseAlertsCount)
 
-        // 4. Delete sole remaining real snapshot (s1) -> stats wiped, permanent zero anchor remains
-        assertTrue(repo.deleteSnapshotById(s1.id))
-        val finalHistory = repo.snapshotsFlow.first()
-        val finalPrefs = repo.preferencesFlow.first()
-        assertEquals(1, finalHistory.size)
-        assertEquals(0L, finalHistory[0].currentCount)
-        assertNull(finalPrefs.lastKnownCount)
-        assertEquals(0, finalPrefs.totalChecksCount)
+        // 4. Clear history keeps the latest real snapshot (s4Err) and the baseline anchor
+        repo.clearHistoryByCounterKey(MonitorTarget.KEY_RED)
+        val finalHistory = repo.snapshotsFlow.first().filterNot { it.currentCount == 0L }
+        assertEquals(listOf(s4Err.id), finalHistory.map { it.id })
         db.close()
     }
 
@@ -741,7 +737,7 @@ class ChartAndLifecycleFeaturesTest {
         )
         assertEquals(9L, metrics.decreasedSinceLastSuddenIncrease)
         assertEquals(1, metrics.unchangedCount)
-        assertEquals(1, metrics.errorCount)
+        assertEquals(0, metrics.errorCount) // latest reading (id=8, ERROR) is protected from cleanup
         assertEquals(1, metrics.smallIncreasesCount)
     }
 

@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -57,10 +56,8 @@ import com.example.util.TimeFormatter
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SystemPermissionsStrip(
-    hasNotificationPermission: Boolean,
     isIgnoringBatteryOptimizations: Boolean,
     isBackgroundDataUnrestricted: Boolean,
-    onRequestNotificationPermission: () -> Unit,
     onRequestIgnoreBatteryOptimizations: () -> Unit,
     onRequestUnrestrictedData: () -> Unit,
     isUnusedAppRestrictionsDisabled: Boolean = true,
@@ -68,7 +65,9 @@ fun SystemPermissionsStrip(
     onRequestDisableUnusedAppRestrictions: () -> Unit = {},
 ) {
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("background_permissions_strip"),
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)),
@@ -88,23 +87,6 @@ fun SystemPermissionsStrip(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                if (!hasNotificationPermission) {
-                    Button(
-                        onClick = onRequestNotificationPermission,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("grant_notifications_button"),
-                    ) {
-                        Icon(
-                            imageVector = AppIcons.Filled.NotificationsActive,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(text = "الإشعارات", style = MaterialTheme.typography.labelMedium)
-                    }
-                }
                 if (!isIgnoringBatteryOptimizations) {
                     FilledTonalButton(
                         onClick = onRequestIgnoreBatteryOptimizations,
@@ -158,6 +140,81 @@ fun SystemPermissionsStrip(
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = stringResource(R.string.dashboard_unused_app_restrictions_chip),
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun NotificationsAndOverlayPermissionsStrip(
+    hasNotificationPermission: Boolean,
+    hasOverlayPermission: Boolean,
+    onRequestNotificationPermission: () -> Unit,
+    onRequestOverlayPermission: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("notifications_overlay_permissions_strip"),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.dashboard_notifications_overlay_permissions_title),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (!hasNotificationPermission) {
+                    FilledTonalButton(
+                        onClick = onRequestNotificationPermission,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("grant_notifications_button"),
+                    ) {
+                        Icon(
+                            imageVector = AppIcons.Filled.NotificationsActive,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(text = "الإشعارات", style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+                if (!hasOverlayPermission) {
+                    FilledTonalButton(
+                        onClick = onRequestOverlayPermission,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("grant_overlay_permission_button"),
+                    ) {
+                        Icon(
+                            imageVector = AppIcons.Filled.PictureInPictureAlt,
+                            contentDescription = null,
+                            tint = SignalAmber,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.dashboard_overlay_permission_chip),
                             style = MaterialTheme.typography.labelMedium,
                         )
                     }

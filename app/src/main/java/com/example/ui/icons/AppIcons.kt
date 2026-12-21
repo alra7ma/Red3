@@ -1828,6 +1828,21 @@ object AppIcons {
                     }
                 }.also { _trendingDown = it }
 
+            private var _trendingFlat: ImageVector? = null
+            val TrendingFlat: ImageVector
+                get() = _trendingFlat ?: icon("TrendingFlat", autoMirror = true) {
+                    fillPath() {
+                        moveTo(22.0f, 12.0f)
+                        lineToRelative(-4.0f, -4.0f)
+                        verticalLineToRelative(3.0f)
+                        horizontalLineTo(3.0f)
+                        verticalLineToRelative(2.0f)
+                        horizontalLineToRelative(15.0f)
+                        verticalLineToRelative(3.0f)
+                        close()
+                    }
+                }.also { _trendingFlat = it }
+
             private var _trendingUp: ImageVector? = null
             val TrendingUp: ImageVector
                 get() = _trendingUp ?: icon("TrendingUp", autoMirror = true) {

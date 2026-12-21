@@ -109,25 +109,6 @@ fun SettingsScreen(
             }
         }
 
-        item(key = "settings_alerts") {
-            SettingsSectionCard(sectionTag = "settings_section_alerts") {
-                SettingsAlertsContent(
-                    prefs = prefs,
-                    onFlashDropAlertChange = onFlashDropAlertChange,
-                    onAutoVipSnapshotChange = onAutoVipSnapshotChange,
-                    onPersistentNotificationChange = onPersistentNotificationChange,
-                    onQuietHoursEnabledChange = onQuietHoursEnabledChange,
-                    onQuietStartMinutesChange = onQuietStartMinutesChange,
-                    onQuietEndMinutesChange = onQuietEndMinutesChange,
-                    onMorningSummaryEnabledChange = onMorningSummaryEnabledChange,
-                    onTestMorningSummary = onTestMorningSummary,
-                    onVibrationChange = onVibrationChange,
-                    onSelectAlertTone = onSelectAlertTone,
-                    onTestAlert = onTestAlert,
-                )
-            }
-        }
-
         item(key = "settings_system") {
             SettingsSectionCard(sectionTag = "settings_section_system") {
                 SettingsAppearanceSystemContent(
@@ -147,6 +128,25 @@ fun SettingsScreen(
                     onFloatingOverlayChange = onFloatingOverlayChange,
                     onFloatingOverlayConfigChange = onFloatingOverlayConfigChange,
                     onRequestOverlayPermission = onRequestOverlayPermission,
+                )
+            }
+        }
+
+        item(key = "settings_alerts") {
+            SettingsSectionCard(sectionTag = "settings_section_alerts") {
+                SettingsAlertsContent(
+                    prefs = prefs,
+                    onFlashDropAlertChange = onFlashDropAlertChange,
+                    onAutoVipSnapshotChange = onAutoVipSnapshotChange,
+                    onPersistentNotificationChange = onPersistentNotificationChange,
+                    onQuietHoursEnabledChange = onQuietHoursEnabledChange,
+                    onQuietStartMinutesChange = onQuietStartMinutesChange,
+                    onQuietEndMinutesChange = onQuietEndMinutesChange,
+                    onMorningSummaryEnabledChange = onMorningSummaryEnabledChange,
+                    onTestMorningSummary = onTestMorningSummary,
+                    onVibrationChange = onVibrationChange,
+                    onSelectAlertTone = onSelectAlertTone,
+                    onTestAlert = onTestAlert,
                 )
             }
         }

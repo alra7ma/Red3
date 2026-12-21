@@ -6,6 +6,8 @@ import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.local.isZeroBaselineAnchor
+import com.example.model.ChangeDirection
 import com.example.model.MonitorTarget
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -13,6 +15,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -34,6 +37,7 @@ data class VipNumbersUiState(
     val baselineRunTimestampMs: Long? = null,
     val baselineRunTitle: String? = null,
     val archivedRuns: List<VipArchivedRun> = emptyList(),
+    val firstRunIdsAfterIncrease: Set<String> = emptySet(),
     val activeRunId: String? = null,
     val isAnalyzing: Boolean = false,
     val vaultEntries: List<VipVaultEntry> = emptyList(),
@@ -68,6 +72,7 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
     private val specPrefsStore: VipSpecPreferencesStore =
         (application as? com.example.RedCounterApp)?.container?.vipSpecPrefsStore
             ?: VipSpecPreferencesStore(appContext)
+    private val monitorRepository = (application as? com.example.RedCounterApp)?.container?.repository
 
     private val _uiState = MutableStateFlow(VipNumbersUiState())
     val uiState: StateFlow<VipNumbersUiState> = _uiState.asStateFlow()
@@ -75,6 +80,7 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
     private val sessions = mutableMapOf<String, VipSourceSession>()
     private var allVaultEntries: List<VipVaultEntry> = emptyList()
     private var allArchivedRuns: List<VipArchivedRun> = emptyList()
+    private var surgeTimestampsByCounterKey: Map<String, List<Long>> = emptyMap()
 
     private var activeWebViewRef: WeakReference<WebView>? = null
     private val activeWebView: WebView?
@@ -111,6 +117,26 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
         val normalized = normalizeVipSourceUrl(sourceUrl)
         return allArchivedRuns.filter { normalizeVipSourceUrl(it.sourceUrl) == normalized }
     }
+
+    private fun counterKeyForSource(sourceUrl: String): String {
+        val normalized = normalizeVipSourceUrl(sourceUrl)
+        return if (normalized == normalizeVipSourceUrl(MonitorTarget.FLEX_URL)) {
+            MonitorTarget.KEY_FLEX
+        } else {
+            MonitorTarget.KEY_RED
+        }
+    }
+
+    private fun surgeTimestampsForSource(sourceUrl: String): List<Long> =
+        surgeTimestampsByCounterKey[counterKeyForSource(sourceUrl)].orEmpty()
+
+    private fun computeFirstRunIdsAfterIncrease(
+        sourceUrl: String,
+        sourceRuns: List<VipArchivedRun> = runsForSource(sourceUrl),
+    ): Set<String> = VipRunArchiveSerializer.findFirstRunIdsAfterIncrease(
+        runs = sourceRuns,
+        surgeTimestampsMs = surgeTimestampsForSource(sourceUrl),
+    )
 
     private fun snapshotSession(state: VipNumbersUiState, stopRunning: Boolean = false): VipSourceSession =
         VipSourceSession(
@@ -186,12 +212,14 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
                     activeRunId = state.activeRunId,
                     analysisResult = state.analysisResult,
                 )
+                val resolvedRuns = runsForSource(resolvedUrl)
                 state.copy(
                     targetUrl = resolvedUrl,
                     extractionMode = saved.extractionMode,
                     liteExtractionMode = true,
                     vaultEntries = vaultForSource(resolvedUrl),
-                    archivedRuns = runsForSource(resolvedUrl),
+                    archivedRuns = resolvedRuns,
+                    firstRunIdsAfterIncrease = computeFirstRunIdsAfterIncrease(resolvedUrl, resolvedRuns),
                     newlyArrivedNumbers = newDrops,
                     baselineRunTimestampMs = baseMs,
                     baselineRunTitle = baseTitle,
@@ -211,6 +239,7 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
                 allArchivedRuns = runs
                 _uiState.update { state ->
                     val activeSource = normalizeVipSourceUrl(state.targetUrl)
+                    val sourceRuns = runsForSource(activeSource)
                     val (newDrops, baseMs, baseTitle) = computeSourceBaseline(
                         sourceUrl = activeSource,
                         activeRunId = state.activeRunId,
@@ -220,11 +249,45 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
                         fallbackBaselineTitle = state.baselineRunTitle,
                     )
                     state.copy(
-                        archivedRuns = runsForSource(activeSource),
+                        archivedRuns = sourceRuns,
+                        firstRunIdsAfterIncrease = computeFirstRunIdsAfterIncrease(activeSource, sourceRuns),
                         newlyArrivedNumbers = newDrops,
                         baselineRunTimestampMs = baseMs,
                         baselineRunTitle = baseTitle,
                     )
+                }
+            }
+        }
+        monitorRepository?.let { repo ->
+            viewModelScope.launch {
+                combine(repo.allSnapshotsFlow, repo.countersFlow) { snapshots, counters ->
+                    val map = HashMap<String, MutableSet<Long>>()
+                    for (snap in snapshots) {
+                        if (snap.isZeroBaselineAnchor()) continue
+                        if (snap.direction == ChangeDirection.INCREASED &&
+                            snap.delta >= MonitorTarget.INCREASE_ALERT_MIN_DELTA.toLong() &&
+                            (snap.previousCount == null || snap.previousCount > 0L)
+                        ) {
+                            map.getOrPut(snap.counterKey) { LinkedHashSet() }.add(snap.timestampMs)
+                        }
+                    }
+                    for (counter in counters) {
+                        counter.stats.lastSuddenIncreaseTimestampMs?.let { ts ->
+                            map.getOrPut(counter.key) { LinkedHashSet() }.add(ts)
+                        }
+                    }
+                    map.mapValues { (_, set) -> set.sorted() }
+                }.collect { groupedSurges ->
+                    surgeTimestampsByCounterKey = groupedSurges
+                    _uiState.update { state ->
+                        val activeSource = normalizeVipSourceUrl(state.targetUrl)
+                        state.copy(
+                            firstRunIdsAfterIncrease = computeFirstRunIdsAfterIncrease(
+                                sourceUrl = activeSource,
+                                sourceRuns = state.archivedRuns,
+                            )
+                        )
+                    }
                 }
             }
         }
@@ -309,6 +372,7 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
                 activeRunId = destinationSession.activeRunId,
                 isAnalyzing = destinationSession.isAnalyzing,
                 archivedRuns = runsForSource(resolvedUrl),
+                firstRunIdsAfterIncrease = computeFirstRunIdsAfterIncrease(resolvedUrl),
                 vaultEntries = vaultForSource(resolvedUrl),
                 progress = if (autoStartOnOpen) {
                     VipExtractionProgress(
@@ -753,6 +817,13 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
+    fun clearVault() {
+        val activeSource = normalizeVipSourceUrl(_uiState.value.targetUrl)
+        viewModelScope.launch {
+            vaultStore.clearAllForSource(activeSource)
+        }
+    }
+
     private fun runHtmlAnalysis(
         sourceUrl: String,
         html: String,
@@ -784,12 +855,18 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
 
             val savedRun = if (hasSortedNumbers && result.acceptedCount > 0) {
                 val sourceTitle = vipSourceDisplayTitle(normalizedSource)
+                val isFirstAfterIncrease = VipRunArchiveSerializer.shouldMarkNewRunAsFirstAfterIncrease(
+                    existingRunsForSource = runsForSource(normalizedSource),
+                    surgeTimestampsMs = surgeTimestampsForSource(normalizedSource),
+                    newRunTimestampMs = result.analyzedAtMs,
+                )
                 runCatching {
                     archiveStore.saveRun(
                         result = result,
                         sourceTitle = sourceTitle,
                         sourceUrl = normalizedSource,
                         isAutoSnapshot = false,
+                        isFirstAfterIncrease = isFirstAfterIncrease,
                     )
                 }.getOrNull()
             } else null

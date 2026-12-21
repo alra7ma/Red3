@@ -64,27 +64,32 @@ interface MonitorSnapshotDao {
     @Update
     suspend fun updateSnapshots(snapshots: List<MonitorSnapshotEntity>)
 
+    @Query(
+        "SELECT id FROM monitor_snapshots WHERE counterKey = :counterKey ORDER BY timestampMs DESC, id DESC LIMIT 1"
+    )
+    suspend fun getLatestSnapshotIdByCounterKey(counterKey: String): Long?
+
     @Query("DELETE FROM monitor_snapshots WHERE id = :snapshotId")
     suspend fun deleteSnapshotById(snapshotId: Long)
 
-    @Query("DELETE FROM monitor_snapshots WHERE counterKey = :counterKey AND direction = 'UNCHANGED'")
-    suspend fun deleteUnchangedByCounterKey(counterKey: String): Int
+    @Query("DELETE FROM monitor_snapshots WHERE counterKey = :counterKey AND direction = 'UNCHANGED' AND id != :excludeId")
+    suspend fun deleteUnchangedByCounterKey(counterKey: String, excludeId: Long): Int
 
-    @Query("DELETE FROM monitor_snapshots WHERE counterKey = :counterKey AND direction = 'ERROR'")
-    suspend fun deleteErrorsByCounterKey(counterKey: String): Int
-
-    @Query(
-        "DELETE FROM monitor_snapshots WHERE counterKey = :counterKey AND direction = 'INCREASED' AND delta >= 1 AND delta <= 9 AND (previousCount IS NULL OR currentCount IS NULL OR (currentCount - previousCount) <= 9)"
-    )
-    suspend fun deleteSmallIncreasesByCounterKey(counterKey: String): Int
+    @Query("DELETE FROM monitor_snapshots WHERE counterKey = :counterKey AND direction = 'ERROR' AND id != :excludeId")
+    suspend fun deleteErrorsByCounterKey(counterKey: String, excludeId: Long): Int
 
     @Query(
-        "DELETE FROM monitor_snapshots WHERE counterKey = :counterKey AND (direction = 'UNCHANGED' OR direction = 'ERROR' OR (direction = 'INCREASED' AND delta >= 1 AND delta <= 9 AND (previousCount IS NULL OR currentCount IS NULL OR (currentCount - previousCount) <= 9)))"
+        "DELETE FROM monitor_snapshots WHERE counterKey = :counterKey AND id != :excludeId AND direction = 'INCREASED' AND delta >= 1 AND delta <= 9 AND (previousCount IS NULL OR currentCount IS NULL OR (currentCount - previousCount) <= 9)"
     )
-    suspend fun deleteAllCleanupByCounterKey(counterKey: String): Int
+    suspend fun deleteSmallIncreasesByCounterKey(counterKey: String, excludeId: Long): Int
 
-    @Query("DELETE FROM monitor_snapshots WHERE counterKey = :counterKey")
-    suspend fun clearByCounterKey(counterKey: String)
+    @Query(
+        "DELETE FROM monitor_snapshots WHERE counterKey = :counterKey AND id != :excludeId AND (direction = 'UNCHANGED' OR direction = 'ERROR' OR (direction = 'INCREASED' AND delta >= 1 AND delta <= 9 AND (previousCount IS NULL OR currentCount IS NULL OR (currentCount - previousCount) <= 9)))"
+    )
+    suspend fun deleteAllCleanupByCounterKey(counterKey: String, excludeId: Long): Int
+
+    @Query("DELETE FROM monitor_snapshots WHERE counterKey = :counterKey AND id != :excludeId")
+    suspend fun clearByCounterKey(counterKey: String, excludeId: Long): Int
 
     @Query("DELETE FROM monitor_snapshots")
     suspend fun clearAll()

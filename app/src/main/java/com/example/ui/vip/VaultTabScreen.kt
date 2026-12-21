@@ -28,6 +28,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -59,11 +60,13 @@ fun VaultTabScreen(
     analysisResult: VipAnalysisResult?,
     onUpdateNote: (number: String, note: String) -> Unit,
     onRemoveEntry: (String) -> Unit,
+    onClearVault: () -> Unit = {},
     onCopied: (String) -> Unit,
 ) {
     val isDarkTheme = LocalIsDarkTheme.current
     var pendingRemoveEntry by remember { mutableStateOf<VipVaultEntry?>(null) }
     var showConfirmRemoveUnavailable by remember { mutableStateOf(false) }
+    var showConfirmClearAll by remember { mutableStateOf(false) }
 
     val analyzedMap = remember(analysisResult) {
         analysisResult?.analyzedNumbers?.associateBy { it.number }.orEmpty()
@@ -147,6 +150,40 @@ fun VaultTabScreen(
         )
     }
 
+    if (showConfirmClearAll && vaultEntries.isNotEmpty()) {
+        AlertDialog(
+            onDismissRequest = { showConfirmClearAll = false },
+            title = {
+                Text(
+                    text = "حذف كل الخزنة",
+                    fontWeight = FontWeight.Bold,
+                )
+            },
+            text = {
+                Text("سيقوم التطبيق بحذف جميع الأرقام الموجودة في الخزنة (${vaultEntries.size} رقم) نهائياً. هل توافق على المتابعة؟")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onClearVault()
+                        showConfirmClearAll = false
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                    ),
+                    modifier = Modifier.testTag("vault_confirm_clear_all_btn"),
+                ) {
+                    Text("حذف الكل")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showConfirmClearAll = false }) {
+                    Text("إلغاء")
+                }
+            },
+        )
+    }
+
     Box(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter,
@@ -199,6 +236,34 @@ fun VaultTabScreen(
                                 )
                             }
                         }
+                    }
+                }
+            }
+
+            if (vaultEntries.isNotEmpty()) {
+                item(key = "vault_clear_all_button") {
+                    OutlinedButton(
+                        onClick = { showConfirmClearAll = true },
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = MaterialTheme.colorScheme.error,
+                        ),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.6f)),
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("vault_clear_all_btn"),
+                    ) {
+                        Icon(
+                            imageVector = AppIcons.Filled.DeleteOutline,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "حذف كل الأرقام من الخزنة",
+                            fontWeight = FontWeight.Bold,
+                        )
                     }
                 }
             }

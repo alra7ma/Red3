@@ -31,6 +31,7 @@ import com.example.ui.components.TelemetrySparklineCard
 import com.example.ui.screens.dashboard.CadenceAndStopwatchStrip
 import com.example.ui.screens.dashboard.CounterSwitcherBar
 import com.example.ui.screens.dashboard.HeroCounterCard
+import com.example.ui.screens.dashboard.NotificationsAndOverlayPermissionsStrip
 import com.example.ui.screens.dashboard.SystemPermissionsStrip
 import com.example.ui.screens.dashboard.TelemetryStatsGrid
 import com.example.util.IntervalDurationHelper
@@ -49,6 +50,8 @@ fun DashboardScreen(
     isUnusedAppRestrictionsDisabled: Boolean = true,
     isUnusedAppRestrictionsSupported: Boolean = false,
     onRequestDisableUnusedAppRestrictions: () -> Unit = {},
+    hasOverlayPermission: Boolean = true,
+    onRequestOverlayPermission: () -> Unit = {},
     onStartMonitoring: () -> Unit,
     onStopMonitoring: () -> Unit,
     onCheckNow: () -> Unit,
@@ -111,7 +114,7 @@ fun DashboardScreen(
             .getOrDefault(CustomChartFilterUnit.HOURS)
         CustomChartFilter(unit = unit, value = customFilterValue).clamped()
     }
-    var hideChartDots by rememberSaveable { mutableStateOf(false) }
+    var hideChartDots by rememberSaveable { mutableStateOf(true) }
 
     val activeHeatmapSnapshots = remember(state.history, state.chartPoints, state.firstValidTimestampMs) {
         val firstChartValidId = state.chartPoints
@@ -134,22 +137,30 @@ fun DashboardScreen(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        if (!hasNotificationPermission ||
-            !isIgnoringBatteryOptimizations ||
+        if (!isIgnoringBatteryOptimizations ||
             !isBackgroundDataUnrestricted ||
             (isUnusedAppRestrictionsSupported && !isUnusedAppRestrictionsDisabled)
         ) {
             item(key = "dashboard_system_permissions") {
                 SystemPermissionsStrip(
-                    hasNotificationPermission = hasNotificationPermission,
                     isIgnoringBatteryOptimizations = isIgnoringBatteryOptimizations,
                     isBackgroundDataUnrestricted = isBackgroundDataUnrestricted,
-                    onRequestNotificationPermission = onRequestNotificationPermission,
                     onRequestIgnoreBatteryOptimizations = onRequestIgnoreBatteryOptimizations,
                     onRequestUnrestrictedData = onRequestUnrestrictedData,
                     isUnusedAppRestrictionsDisabled = isUnusedAppRestrictionsDisabled,
                     isUnusedAppRestrictionsSupported = isUnusedAppRestrictionsSupported,
                     onRequestDisableUnusedAppRestrictions = onRequestDisableUnusedAppRestrictions,
+                )
+            }
+        }
+
+        if (!hasNotificationPermission || !hasOverlayPermission) {
+            item(key = "dashboard_notifications_overlay_permissions") {
+                NotificationsAndOverlayPermissionsStrip(
+                    hasNotificationPermission = hasNotificationPermission,
+                    hasOverlayPermission = hasOverlayPermission,
+                    onRequestNotificationPermission = onRequestNotificationPermission,
+                    onRequestOverlayPermission = onRequestOverlayPermission,
                 )
             }
         }
@@ -174,6 +185,7 @@ fun DashboardScreen(
                 accentColor = activeAccentColor,
                 totalCount = prefs.lastKnownCount,
                 lastDelta = prefs.lastDelta,
+                lastDirection = prefs.lastDirection,
                 lastError = prefs.lastErrorMessage,
                 isMonitoringActive = isActive,
                 monitoringIntervalLabel = monitoringIntervalLabel,
