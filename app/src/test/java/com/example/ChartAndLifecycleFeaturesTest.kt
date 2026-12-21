@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -1141,12 +1142,13 @@ class ChartAndLifecycleFeaturesTest {
         assertTrue("Expected since_last_surge chip width >= 120.dp, got ${sinceSurgeBounds.width}", sinceSurgeBounds.width >= 120.dp)
         assertTrue("Expected hide_dots chip width >= 95.dp, got ${hideDotsBounds.width}", hideDotsBounds.width >= 95.dp)
 
+        composeRule.onNodeWithTag("chart_toggle_hide_dots").assertIsSelected()
         composeRule.onNodeWithTag("chart_window_since_last_surge").performClick()
         composeRule.onNodeWithTag("chart_toggle_hide_dots").performClick()
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("chart_window_since_last_surge").assertIsSelected()
-        composeRule.onNodeWithTag("chart_toggle_hide_dots").assertIsSelected()
+        composeRule.onNodeWithTag("chart_toggle_hide_dots").assertIsNotSelected()
 
         composeRule.onNodeWithTag("chart_window_last_24h").performClick()
         composeRule.waitForIdle()
