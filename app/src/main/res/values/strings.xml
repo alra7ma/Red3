@@ -33,7 +33,6 @@
     <string name="chart_style_line">خط</string>
     <string name="chart_hide_dots">بدون نقاط</string>
     <string name="chart_sudden_increase">ضخ مفاجئ</string>
-    <string name="chart_no_sudden_surge">لا يوجد ضخ مفاجئ مسجل بعد.</string>
     <string name="chart_custom_title">تخصيص عرض المخطط</string>
     <string name="chart_custom_subtitle">اختر نطاق العرض حسب عدد الأيام أو الساعات أو عدد القراءات.</string>
     <string name="chart_custom_unit_days">الأيام</string>
@@ -46,7 +45,6 @@
     <string name="chart_custom_preview">المطابق حالياً: %1$s قراءة</string>
     <string name="chart_zoom_in">تكبير المخطط</string>
     <string name="chart_zoom_out">تصغير المخطط</string>
-    <string name="chart_zoom_reset">إعادة ضبط</string>
     <string name="chart_expand_size">تكبير حجم المخطط</string>
     <string name="chart_shrink_size">تصغير حجم المخطط</string>
     <string name="chart_expand_short">توسيع</string>
@@ -88,12 +86,7 @@
     <string name="dir_unchanged">ثابت</string>
     <string name="dir_error">خطأ</string>
 
-    <!-- Settings Accordion Sections -->
-    <string name="settings_section_monitoring_title">المراقبة والعدادات</string>
-    <string name="settings_section_monitoring_sub">ريد وفليكس والتخصيص</string>
-    <string name="settings_section_alerts_title">التنبيهات والنوم</string>
-    <string name="settings_section_alerts_sub">الإشعارات، النغمة، وكتم النوم</string>
-    <string name="settings_section_floating_title">الزر العائم</string>
+    <!-- Dashboard Permissions & Backup -->
     <string name="dashboard_notifications_overlay_permissions_title">صلاحيات مطلوبة لتشغيل الإشعارات والزر العائم</string>
     <string name="dashboard_overlay_permission_chip">الزر العائم</string>
     <string name="dashboard_unrestricted_data_chip">الاستخدام غير المقيد للبيانات</string>
@@ -101,11 +94,6 @@
     <string name="dashboard_backup_folder_permissions_title">صلاحيات الوصول إلى مجلد النسخ الاحتياطي</string>
     <string name="dashboard_backup_folder_permission_chip">ربط مجلد «عداد الأرقام»</string>
     <string name="dashboard_pick_alert_tone_button">اختيار نغمة تنبيه الزيادة</string>
-    <string name="settings_section_floating_sub">عرض عداد ريد فوق التطبيقات</string>
-    <string name="settings_section_system_title">المظهر والواجهة</string>
-    <string name="settings_section_system_sub">الثيم، الألوان، وجولة التعريف</string>
-    <string name="settings_section_battery_backup_title">البطارية والنسخ الاحتياطي</string>
-    <string name="settings_section_battery_backup_sub">البطارية والبيانات، والنسخ الاحتياطي الشامل</string>
 
     <!-- Settings Details -->
     <string name="interval_unit_second">ثانية</string>
