@@ -19,6 +19,7 @@ import com.example.util.BackupVipSpecPreferences
 import com.example.util.LocalBackupHelper
 import com.example.util.LocalBackupPayload
 import com.example.util.RawPreferenceValue
+import com.example.util.ReserveUsersStore
 import com.example.vip.VipRunArchiveStore
 import com.example.vip.VipSpecPreferences
 import com.example.vip.VipSpecPreferencesStore
@@ -34,6 +35,7 @@ internal class MonitorBackupHelper(
     private val vipRunArchiveStore: VipRunArchiveStore?,
     private val vipVaultStore: VipVaultStore?,
     private val vipSpecPrefsStore: VipSpecPreferencesStore?,
+    private val reserveUsersStore: ReserveUsersStore? = null,
     private val getPreferences: suspend () -> MonitorPreferences,
     private val getCounters: suspend () -> List<CounterProfile>,
     private val recalculateCounterChainAndStatsLocked: suspend (
@@ -50,6 +52,7 @@ internal class MonitorBackupHelper(
         if (snapshotDao.getAllSnapshotsAscOnce().isNotEmpty()) return true
         if (vipVaultStore?.getAllOnce().orEmpty().isNotEmpty()) return true
         if (vipRunArchiveStore?.getAllOnce().orEmpty().isNotEmpty()) return true
+        if (reserveUsersStore?.hasAnyData() == true) return true
         return supportedKeys.any { key ->
             settingsStore.readCounterStats(rawPrefs, key).hasAnyData()
         }
@@ -130,6 +133,8 @@ internal class MonitorBackupHelper(
             appVersionName = BuildConfig.VERSION_NAME,
             appVersionCode = BuildConfig.VERSION_CODE,
             alertToneData = embeddedToneData,
+            reserveUsers = reserveUsersStore?.loadUsers(),
+            reserveUsersPin = reserveUsersStore?.exportPinBackup(),
         )
     }
 
@@ -364,6 +369,23 @@ internal class MonitorBackupHelper(
             }
         }
 
+        if (selection.includeReserveUsers) {
+            reserveUsersStore?.let { store ->
+                payload.reserveUsers?.let { incomingUsers ->
+                    if (isMerge) {
+                        store.saveUsers(ReserveUsersStore.mergeUsers(store.loadUsers(), incomingUsers))
+                    } else {
+                        store.saveUsers(incomingUsers)
+                    }
+                }
+                payload.reserveUsersPin?.let { incomingPin ->
+                    if (!isMerge || !store.hasPin()) {
+                        store.restorePinBackup(incomingPin)
+                    }
+                }
+            }
+        }
+
         if (resolvedTone != null) {
             settingsStore.setNeedsAlertToneSelection(resolvedTone.needsSelection)
         }
@@ -549,6 +571,27 @@ internal class MonitorBackupHelper(
             }
         }
 
+        val combinedReserveUsers = ReserveUsersStore.combineBatchUsers(
+            sorted.map { it.reserveUsers.orEmpty() },
+        )
+        val latestReserveUsersPin = sorted.asReversed().firstNotNullOfOrNull { it.reserveUsersPin }
+        if (selection.includeReserveUsers) {
+            reserveUsersStore?.let { store ->
+                if (combinedReserveUsers.isNotEmpty() || (!isMerge && sorted.any { it.reserveUsers != null })) {
+                    if (isMerge) {
+                        store.saveUsers(ReserveUsersStore.mergeUsers(store.loadUsers(), combinedReserveUsers))
+                    } else {
+                        store.saveUsers(combinedReserveUsers)
+                    }
+                }
+                latestReserveUsersPin?.let { incomingPin ->
+                    if (!isMerge || !store.hasPin()) {
+                        store.restorePinBackup(incomingPin)
+                    }
+                }
+            }
+        }
+
         if (resolvedTone != null) {
             settingsStore.setNeedsAlertToneSelection(resolvedTone.needsSelection)
         }
@@ -567,6 +610,8 @@ internal class MonitorBackupHelper(
             statsCountersCount = allStatsKeys.size,
             vipVaultCount = combinedVault.size,
             vipArchivedRunsCount = combinedRuns.size,
+            reserveUsersCount = combinedReserveUsers.size,
+            hasReserveUsersPin = latestReserveUsersPin != null,
         )
     }
 

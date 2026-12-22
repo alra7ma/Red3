@@ -56,9 +56,21 @@ fun SettingsUsersContent() {
     var isUnlocked by remember { mutableStateOf(false) }
     var users by remember { mutableStateOf(store.loadUsers()) }
 
-    // Automatically re-lock when leaving the Settings screen
-    DisposableEffect(Unit) {
-        onDispose { isUnlocked = false }
+    // Refresh when a backup import updates stored users/PIN and auto re-lock on leaving Settings
+    DisposableEffect(store) {
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+            hasPin = store.hasPin()
+            users = store.loadUsers()
+        }
+        store.registerChangeListener(listener)
+        onDispose {
+            store.unregisterChangeListener(listener)
+            isUnlocked = false
+        }
+    }
+
+    val triggerAutoBackup = {
+        (context.applicationContext as? com.example.RedCounterApp)?.scheduleAutoBackup(immediate = false)
     }
 
     var pinEntry by remember { mutableStateOf("") }
@@ -177,6 +189,7 @@ fun SettingsUsersContent() {
                             confirmPinEntry = ""
                             pinError = null
                             users = store.loadUsers()
+                            triggerAutoBackup()
                         }
                     }
                 },
@@ -338,6 +351,7 @@ fun SettingsUsersContent() {
                                 onClick = {
                                     users = store.deleteUser(user.id)
                                     revealedUserIds = revealedUserIds - user.id
+                                    triggerAutoBackup()
                                 },
                                 modifier = Modifier.testTag("reserve_user_delete_${user.id}"),
                             ) {
@@ -380,6 +394,7 @@ fun SettingsUsersContent() {
                 users = store.upsertUser(profile)
                 showUserDialog = false
                 editingUser = null
+                triggerAutoBackup()
             },
         )
     }
@@ -388,7 +403,10 @@ fun SettingsUsersContent() {
         ChangeUsersPinDialog(
             store = store,
             onDismiss = { showChangePinDialog = false },
-            onChanged = { showChangePinDialog = false },
+            onChanged = {
+                showChangePinDialog = false
+                triggerAutoBackup()
+            },
         )
     }
 }

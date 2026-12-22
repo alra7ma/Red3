@@ -66,6 +66,7 @@ class MonitorRepository(
     private val vipRunArchiveStore: com.example.vip.VipRunArchiveStore? = null,
     private val vipVaultStore: com.example.vip.VipVaultStore? = null,
     private val vipSpecPrefsStore: com.example.vip.VipSpecPreferencesStore? = null,
+    private val reserveUsersStore: com.example.util.ReserveUsersStore? = null,
     private val onStateChanged: () -> Unit = {},
 ) {
     private val fetchMutex = Mutex()
@@ -678,6 +679,7 @@ class MonitorRepository(
             vipRunArchiveStore = vipRunArchiveStore,
             vipVaultStore = vipVaultStore,
             vipSpecPrefsStore = vipSpecPrefsStore,
+            reserveUsersStore = reserveUsersStore,
             getPreferences = { preferencesFlow.first() },
             getCounters = { countersFlow.first() },
             recalculateCounterChainAndStatsLocked = ::recalculateCounterChainAndStatsLocked,

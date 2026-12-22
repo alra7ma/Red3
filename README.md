@@ -89,6 +89,7 @@ rm -f "$TMPKS"
   - خدمة `FloatingCounterOverlayService` (`foregroundServiceType="specialUse"`).
   - أصبحت قيمة `floatingOverlayEnabled` الافتراضية **`true`** في `MonitorPreferences` و`SettingsDataStore` وبديل `LocalBackupHelper.parse`، ويُشغَّل الزر العائم تلقائياً فور فتح التطبيق (`RedCounterApp` و`MonitorViewModel.checkOnAppOpen`) أو فور منح إذن الظهور فوق التطبيقات الأخرى (`RedCounterAppShell` في `ON_RESUME`) دون الحاجة للدخول إلى الإعدادات.
   - تم دمج بطاقتَي الصلاحيات في الصفحة الرئيسية (`DashboardComponents.kt` و`DashboardScreen.kt`) داخل **بطاقة واحدة موحّدة** (`UnifiedPermissionsStrip` / `unified_permissions_strip`) تجمع أزرار: **«الزر العائم»**، **«استثناء البطارية»**، **«العمل في الخلفية»** (عند تفعيل تقييد الخلفية عبر `ActivityManager.isBackgroundRestricted` على Android 9+)، **«منع إيقاف النشاط»**، و(عند الحاجة) بيانات الخلفية والإشعارات — مع بقاء خيار العودة التلقائية للرئيسية عبر `PermissionReturnWatcher`.
+  - **الفتح التلقائي التسلسلي لشاشات الأذونات الثلاث عند بدء التشغيل (`StartupPermissionFlow.kt` و`RedCounterAppShell.kt`):** بعد انتهاء الاستعادة التلقائية وإشعار الإشعارات وإعداد المجلد/التعريف، يقوم التطبيق تلقائياً بفتح شاشات الأذونات الناقصة تباعاً (مرة واحدة لكل تشغيلة لتجنّب التكرار): (1) نافذة **استثناء البطارية** (`ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`)، ثم (2) شاشة **الظهور فوق التطبيقات الأخرى** (لتفعيل الرجوع التلقائي السريع على Android 10+)، ثم (3) نافذة **«منع إيقاف نشاط التطبيق مؤقتاً»** المؤدية إلى صفحة معلومات التطبيق.
   - تم نقل مفتاح تفعيل/تعطيل الزر العائم إلى **أقصى أسفل مربع «فودافون ريد»** داخل الإعدادات (`SettingsMonitoringSection.kt`).
   - **حُذف** مربع معاينة الزر العائم وتعليمات الضغط (`FloatingOverlayCustomizerCard`) من قائمة الإعدادات، ويظهر محتواه فقط **كإشعار مؤقت لمدة 3 ثوانٍ** (`floating_overlay_hint_notice`) أعلى الشاشة عند الضغط لتفعيل الزر العائم.
 - **اللوحة السريعة والويدجت:**
@@ -103,6 +104,7 @@ rm -f "$TMPKS"
   - في الإعدادات: تم **حذف زر «فتح مجلد النسخ الاحتياطية»** عند ربط المجلد، وتم تغيير اسم زر **«استيراد عدة نسخ»** إلى **«استيراد»** بعرض متوازن مع زر «تصدير».
   - **تضمين واسترجاع نغمة التنبيه الصوتية المخصصة (`AlertToneStorageHelper`):** عند اختيار ملف صوتي أو عند التصدير، تُنسخ النغمة داخلياً في `filesDir/alert_tones/` وتُضمَّن فعلياً داخل ملف النسخة الاحتياطية JSON كحقل اختياري `alertToneData` (Base64 بحد أقصى 10 MB مع توافق كامل مع v5). وعند الاستيراد (مفرد أو متعدد أو استرجاع تلقائي)، تُفكّ النغمة وتُحفظ داخل مساحة التطبيق ويُضبط مسارها المحلي `file://` وتُلغى راية `needsAlertToneSelection`، ليعمل «تجربة التنبيه» والإنذارات الفعلية ومعاينة النغمة في الإعدادات بالنغمة المختارة نفسها حتى بعد حذف التطبيق وإعادة تثبيته.
   - في الاستيراد المتعدد، إذا لم تتضمن أحدث نسخة `alertToneData`، تُستردّ النغمة المضمَّنة من أحدث نسخة سابقة تحتويها ضمن الدفعة.
+  - **تضمين واسترجاع بيانات المستخدمين والرقم السري (`LocalBackupHelper` v6):** تحفظ النسخة الاحتياطية (التلقائية واليدوية) قائمة المستخدمين (`reserveUsers`: الاسم الأول، الاسم الأخير، الرقم القومي، وخيار إثبات الدفع) وبصمة الرقم السري المملّحة (`reserveUsersPin`: `saltBase64` + `hashBase64`) مع إعادة تشفير بيانات المستخدمين محلياً فور الاستعادة عبر `SecurePrefsCrypto`. تتضمن نافذتا الاستيراد المفرد والمتعدد خيار **«بيانات المستخدمين»** (`backup_cat_users` / `batch_backup_cat_users`)؛ في وضع **الاستبدال** تُستبدل البيانات، وفي وضع **الدمج** يُضاف المستخدمون غير الموجودين دون تكرار الرقم القومي مع عدم استبدال الرقم السري الحالي إن وُجد، مع توافق كامل مع النسخ الأقدم التي لا تحتوي `reserveUsers`.
   - **الرجوع التلقائي إلى الشاشة الرئيسية بعد تفعيل صلاحيات النظام (`PermissionReturnWatcher`):** عند فتح صفحات «إظهار فوق التطبيقات الأخرى» أو «إيقاف نشاط التطبيق مؤقتاً عند عدم استخدامه» أو «معلومات عن التطبيق» أو استثناء البطارية أو البيانات غير المقيدة، يراقب التطبيق تغيّر حالة الإذن (`false → true`) ويعيد فتح `MainActivity` مباشرةً على تبويب الرئيسية (`AppTab.DASHBOARD`) مع إلغاء المراقبة فوراً عند العودة (`ON_RESUME`) أو بعد 60 ثانية.
 
 ### ب. الرسم البياني في الصفحة الرئيسية
@@ -128,8 +130,8 @@ rm -f "$TMPKS"
         - إذا لم يوجد مستخدمون محفوظون: تظهر رسالة إرشادية للإضافة من **الإعدادات ← المستخدمون**.
         - إذا وُجد **مستخدم واحد فقط**: تُملأ بياناته فوراً في النموذج (**الرقم القومي**، **الاسم الأول**، **الاسم الأخير**) عبر `VodafoneReserveScript.buildFillUserDetailsJs(...)`.
         - إذا وُجد **أكثر من مستخدم**: تظهر نافذة اختيار (`reserve_user_picker_dialog`) تعرض اسم المستخدم والرقم القومي المخفي جزئياً وخيار إثبات الدفع لاختيار المستخدم ثم ملء الحقول تلقائياً (مع استبعاد حقول «رقم المصنع» وفحص Shadow DOM).
-        - بعد ملء الحقول الثلاثة، ينزل السكربت قليلاً لأسفل ويضغط زر **«التالى»** (`NEXT_CLICKED_WAITING_PAYMENT`)، ثم ينتظر فتح قسم **«بيانات دعم الدفع»** (`3`) ويختار تلقائياً زر الاختيار (Radio) المطابق لإعداد المستخدم المختار (**«تقديم أحد المستندات»** أو **«دفع مبلغ التأمين»**) مع التحقق من تحديده قبل إنهاء العملية (`DONE`).
-   - **قسم «المستخدمون» المحمي برقم سري في الإعدادات (`SettingsUsersSection.kt` و`ReserveUsersStore.kt`):** يتيح حفظ بيانات عدة مستخدمين (الرقم القومي من 14 رقماً، الاسم الأول، الاسم الأخير، وبند **«بيانات دعم الدفع»**: **«تقديم أحد المستندات»** أو **«دفع مبلغ التأمين»**) وتعديلها وحذفها مع إخفاء جزئي للرقم القومي وإمكانية إظهاره عند الحاجة. تُشفَّر البيانات محلياً عبر `SecurePrefsCrypto` (AES-256-GCM)، ويُحفظ الرقم السري (4–8 أرقام) ببصمة `SHA-256` مملّحة (`12,000` دورة) مع تحقق ثابت الزمن وترميز `android.util.Base64` المتوافق مع API 24+، ويُعاد قفل القسم تلقائياً عند مغادرة الإعدادات (`DisposableEffect`).
+        - بعد ملء الحقول الثلاثة، **لا يقوم السكربت بالتمرير لأسفل**؛ بل ينتظر لحظة وجيزة (`PRE_NEXT_CLICK_DELAY_MS = 1_200L`) ثم يضغط زر **«التالى»** (`NEXT_CLICKED_WAITING_PAYMENT`) مباشرةً، وينتظر فتح قسم **«بيانات دعم الدفع»** (`3`) ويختار تلقائياً زر الاختيار (Radio) المطابق لإعداد المستخدم المختار (**«تقديم أحد المستندات»** أو **«دفع مبلغ التأمين»**) مع التحقق من تحديده قبل إنهاء العملية (`DONE`).
+   - **قسم «المستخدمون» المحمي برقم سري في الإعدادات (`SettingsUsersSection.kt` و`ReserveUsersStore.kt`):** يتيح حفظ بيانات عدة مستخدمين (الرقم القومي من 14 رقماً، الاسم الأول، الاسم الأخير، وبند **«بيانات دعم الدفع»**: **«تقديم أحد المستندات»** أو **«دفع مبلغ التأمين»**) وتعديلها وحذفها مع إخفاء جزئي للرقم القومي وإمكانية إظهاره عند الحاجة. تُشفَّر البيانات محلياً عبر `SecurePrefsCrypto` (AES-256-GCM)، ويُحفظ الرقم السري (4–8 أرقام) ببصمة `SHA-256` مملّحة (`12,000` دورة) مع تحقق ثابت الزمن وترميز `android.util.Base64` المتوافق مع API 24+، ويُعاد قفل القسم تلقائياً عند مغادرة الإعدادات (`DisposableEffect`). يتزامن القسم لحظياً عند استيراد نسخة احتياطية (`OnSharedPreferenceChangeListener`) ويجدول نسخاً احتياطياً تلقائياً عند أي تعديل في المستخدمين أو الرقم السري.
    - تظهر رسالة حالة الحجز وتُحدَّث في كل خطوة ثم تُمسح تلقائياً بعد 3.5 ثانية عبر `LaunchedEffect` مرتبط بـ `reserveClearToken` لتجنّب إلغائها المبكر.
 
 2. **قسم العائلات (`FamiliesTabScreen.kt` + `FamilyExplorerSection.kt`):**
@@ -233,11 +235,11 @@ rm -f "$TMPKS"
 │       │   │   │   ├── screens/              # Dashboard, History, LiveWebView, Settings (بما فيها SettingsUsersSection)
 │       │   │   │   ├── theme/                # Color, Theme, Type
 │       │   │   │   └── vip/                  # Extract, Registry, Families, FamilyExplorerSection, Stats, Vault, Overlay...
-│       │   │   ├── util/                     # Clipboard, Backup, AlertToneStorageHelper, PermissionReturnWatcher, QuietHours, ReserveUsersStore, Crypto...
+│       │   │   ├── util/                     # Clipboard, Backup, AlertToneStorageHelper, PermissionReturnWatcher, StartupPermissionFlow, QuietHours, ReserveUsersStore, Crypto...
 │       │   │   ├── vip/                      # SpecAnalyzer, VipMetricsCalculator, VipModels, Stores, Reports...
 │       │   │   └── widget/                   # Providers, Updater, ActionReceiver
 │       │   └── res/values/strings.xml
-│       └── test/java/com/example/            # 14 ملف اختبار (109 اختبار وحدة وRobolectric)
+│       └── test/java/com/example/            # 14 ملف اختبار (110 اختبار وحدة وRobolectric)
 ├── gradle/
 │   ├── libs.versions.toml
 │   └── wrapper/gradle-wrapper.properties
@@ -258,7 +260,7 @@ rm -f "$TMPKS"
 # 1) فك ملف التوقيع الموحد إذا لم يكن موجوداً
 if [ ! -f debug.keystore ]; then base64 -d debug.keystore.base64 > debug.keystore; fi
 
-# 2) تشغيل جميع اختبارات الوحدة وRobolectric (109 اختبار)
+# 2) تشغيل جميع اختبارات الوحدة وRobolectric (110 اختبار)
 ./gradlew :app:testDebugUnitTest
 
 # 3) بناء ملف APK (Debug الموقّع بـ debugConfig)
@@ -301,6 +303,20 @@ if [ ! -f debug.keystore ]; then base64 -d debug.keystore.base64 > debug.keystor
 ## 8. سجل التغييرات التفصيلي (Changelog)
 
 ### 2026-12-22
+- **حفظ واستعادة بيانات المستخدمين والرقم السري ضمن النسخة الاحتياطية (`BACKUP_VERSION = 6`):**
+  - إضافة `ReserveUsersPinBackup` ودوال `hasAnyData` و`exportPinBackup` و`restorePinBackup` و`mergeUsers` و`combineBatchUsers` ومستمع التغييرات في `ReserveUsersStore.kt`.
+  - تحديث `LocalBackupHelper.kt` (`BACKUP_VERSION = 6`) و`BackupSummary` و`BackupImportSelection` (`includeReserveUsers`) لتضمين وقراءة `reserveUsers` و`reserveUsersPin` وتحديث `exportManifest`.
+  - ربط `ReserveUsersStore` داخل `AppContainer` (`RedCounterApp.kt`) و`MonitorRepository.kt` و`MonitorBackupHelper.kt` لدعم التصدير والاستيراد المفرد والمتعدد والاسترجاع التلقائي (وضع `REPLACE` و`MERGE` وتوافق النسخ الأقدم التي لا تحوي `reserveUsers`).
+  - تحديث `MonitorViewModel.kt` (`PendingBatchBackupPreview`) وإضافة خيار **«بيانات المستخدمين»** في `BackupImportDialogs.kt` (`backup_cat_users` / `batch_backup_cat_users`)، وتحديث `SettingsUsersSection.kt` لتحديث العرض تلقائياً عند الاستيراد وجدولة النسخ الاحتياطي التلقائي عند تعديل المستخدمين أو الرقم السري.
+  - تحديث `SecurityHardeningJvmTest.kt` وإضافة اختبار شامل لنسخ واستعادة المستخدمين والرقم السري في `FullBackupRestoreTest.kt` (إجمالي `111` اختباراً).
+- **إلغاء التمرير لأسفل بعد إدخال البيانات والانتظار لحظة ثم الضغط على «التالي» (`VodafoneReserveScript.kt` و`LiveWebViewScreen.kt`):**
+  - إزالة `window.scrollBy` و`nextBtn.scrollIntoView` بعد تعبئة حقول الرقم القومي والاسم الأول والاسم الأخير وأثناء انتظار قسم «بيانات دعم الدفع»، وإضافة تأخير وجيز `PRE_NEXT_CLICK_DELAY_MS = 1_200L` (`fieldsFilledAt`) قبل الضغط على زر «التالى» مباشرةً.
+  - تحديث رسالة الحالة في `LiveWebViewScreen.kt` وتأكيدات اختبار `buildFillUserDetailsJs` في `VipReserveAndFamiliesTest.kt`.
+- **الفتح التلقائي التسلسلي لأذونات البطارية والزر العائم ومنع إيقاف النشاط عند بدء التشغيل:**
+  - إنشاء `StartupPermissionFlow.kt` لتحديد الخطوة التالية الناقصة بالترتيب: **استثناء البطارية** ← **إظهار فوق التطبيقات الأخرى** ← **منع إيقاف نشاط التطبيق مؤقتاً**، مع تتبّع الخطوات المعروضة لمنع التكرار أو الحلقات اللانهائية.
+  - تحديث `RedCounterAppShell.kt` لتشغيل التسلسل تلقائياً عند بدء التشغيل بعد استقرار الاسترجاع التلقائي وإذن الإشعارات والتعريف/مجلد النسخ الاحتياطي، مع انتظار `ON_RESUME` بين كل شاشة وأخرى.
+  - تحديث `SystemSettingsHelper.requestBatteryOptimizationExemption` و`requestOverlayPermission` لإرجاع `Boolean` يمنع توقف التسلسل عند تعذر فتح نافذة نظام.
+  - إضافة اختبار وحدة لـ `StartupPermissionFlow` في `ChartAndLifecycleFeaturesTest.kt` (إجمالي `110` اختباراً).
 - **الضغط على «التالى» + بند «بيانات دعم الدفع» لكل مستخدم («تقديم أحد المستندات» / «دفع مبلغ التأمين»):**
   - إضافة `PaymentProofOption` (`DOCUMENTS` / `DEPOSIT`) داخل `ReserveUsersStore.kt` مع حفظ متوافق مع المستخدمين المحفوظين سابقاً (الافتراضي `DOCUMENTS`).
   - إضافة خيار الاختيار بين **«تقديم أحد المستندات»** و**«دفع مبلغ التأمين»** داخل نافذة إضافة/تعديل المستخدم في `SettingsUsersSection.kt` وعرضه على بطاقة كل مستخدم وفي نافذة اختيار المستخدم عند الحجز (`LiveWebViewScreen.kt`).

@@ -35,6 +35,11 @@ data class ReserveUserProfile(
     }
 }
 
+data class ReserveUsersPinBackup(
+    val saltBase64: String,
+    val hashBase64: String,
+)
+
 /**
  * Persists line-reservation user profiles (National ID, first name, last name) encrypted with
  * Android Keystore AES-256-GCM via [SecurePrefsCrypto], locked behind a salted multi-round SHA-256 PIN.
@@ -47,6 +52,30 @@ class ReserveUsersStore(context: Context) {
         val salt = prefs.getString(KEY_PIN_SALT, null)
         val hash = prefs.getString(KEY_PIN_HASH, null)
         return !salt.isNullOrBlank() && !hash.isNullOrBlank()
+    }
+
+    fun hasAnyData(): Boolean = hasPin() || loadUsers().isNotEmpty()
+
+    fun exportPinBackup(): ReserveUsersPinBackup? {
+        val salt = prefs.getString(KEY_PIN_SALT, null)?.takeIf { it.isNotBlank() } ?: return null
+        val hash = prefs.getString(KEY_PIN_HASH, null)?.takeIf { it.isNotBlank() } ?: return null
+        return ReserveUsersPinBackup(saltBase64 = salt, hashBase64 = hash)
+    }
+
+    fun restorePinBackup(pinBackup: ReserveUsersPinBackup): Boolean {
+        val salt = pinBackup.saltBase64.trim()
+        val hash = pinBackup.hashBase64.trim()
+        if (salt.isEmpty() || hash.isEmpty()) return false
+        val valid = runCatching {
+            Base64.decode(salt, Base64.NO_WRAP).isNotEmpty() &&
+                Base64.decode(hash, Base64.NO_WRAP).isNotEmpty()
+        }.getOrDefault(false)
+        if (!valid) return false
+        prefs.edit()
+            .putString(KEY_PIN_SALT, salt)
+            .putString(KEY_PIN_HASH, hash)
+            .apply()
+        return true
     }
 
     fun setPin(pin: String): Boolean {
@@ -148,6 +177,14 @@ class ReserveUsersStore(context: Context) {
         return updated
     }
 
+    fun registerChangeListener(listener: android.content.SharedPreferences.OnSharedPreferenceChangeListener) {
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+    }
+
+    fun unregisterChangeListener(listener: android.content.SharedPreferences.OnSharedPreferenceChangeListener) {
+        prefs.unregisterOnSharedPreferenceChangeListener(listener)
+    }
+
     companion object {
         private const val PREFS_NAME = "red3_reserve_users_secure"
         private const val KEY_USERS_JSON_ENC = "users_json_enc"
@@ -158,6 +195,52 @@ class ReserveUsersStore(context: Context) {
         const val NATIONAL_ID_LENGTH = 14
         const val MIN_PIN_LENGTH = 4
         const val MAX_PIN_LENGTH = 8
+
+        /**
+         * Merges [incoming] users into [existing], preserving existing entries and skipping any
+         * incoming user whose `id` or normalized `nationalId` is already present.
+         */
+        fun mergeUsers(
+            existing: List<ReserveUserProfile>,
+            incoming: List<ReserveUserProfile>,
+        ): List<ReserveUserProfile> {
+            val result = existing.toMutableList()
+            val seenIds = existing.mapTo(HashSet()) { it.id }
+            val seenNationalIds = existing.mapTo(HashSet()) { it.nationalId.filter { ch -> ch.isDigit() } }
+            incoming.forEach { user ->
+                val cleanNationalId = user.nationalId.filter { ch -> ch.isDigit() }
+                if (user.id !in seenIds && cleanNationalId !in seenNationalIds) {
+                    result.add(user)
+                    seenIds.add(user.id)
+                    seenNationalIds.add(cleanNationalId)
+                }
+            }
+            return result
+        }
+
+        /**
+         * Combines user lists from multiple backups ordered oldest → newest so newer edits
+         * override older records sharing the same `id` or normalized `nationalId`.
+         */
+        fun combineBatchUsers(
+            batchesOldestToNewest: List<List<ReserveUserProfile>>,
+        ): List<ReserveUserProfile> {
+            val result = mutableListOf<ReserveUserProfile>()
+            batchesOldestToNewest.forEach { batch ->
+                batch.forEach { user ->
+                    val cleanNationalId = user.nationalId.filter { ch -> ch.isDigit() }
+                    val existingIdx = result.indexOfFirst {
+                        it.id == user.id || it.nationalId.filter { ch -> ch.isDigit() } == cleanNationalId
+                    }
+                    if (existingIdx >= 0) {
+                        result[existingIdx] = user
+                    } else {
+                        result.add(user)
+                    }
+                }
+            }
+            return result
+        }
 
         fun isValidPin(pin: String): Boolean =
             pin.length in MIN_PIN_LENGTH..MAX_PIN_LENGTH && pin.all { it.isDigit() }

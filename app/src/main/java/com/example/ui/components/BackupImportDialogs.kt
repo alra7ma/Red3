@@ -55,6 +55,7 @@ fun SelectiveBackupImportDialog(
     var includeSettings by remember(preview) { mutableStateOf(true) }
     var includeSnapshotsAndStats by remember(preview) { mutableStateOf(true) }
     var includeVipData by remember(preview) { mutableStateOf(true) }
+    var includeReserveUsers by remember(preview) { mutableStateOf(true) }
     var importMode by remember(preview) {
         mutableStateOf(
             if (preview.hasExistingData) BackupImportMode.MERGE else BackupImportMode.REPLACE
@@ -64,6 +65,7 @@ fun SelectiveBackupImportDialog(
         includeSettings = includeSettings,
         includeSnapshotsAndStats = includeSnapshotsAndStats,
         includeVipData = includeVipData,
+        includeReserveUsers = includeReserveUsers,
         mode = if (preview.hasExistingData) importMode else BackupImportMode.REPLACE,
     )
     val summary = preview.summary
@@ -109,6 +111,17 @@ fun SelectiveBackupImportDialog(
                     checked = includeVipData,
                     onCheckedChange = { includeVipData = it },
                     testTag = "backup_cat_vip",
+                )
+                BackupCategoryCheckRow(
+                    title = "بيانات المستخدمين (${CountFormatter.formatCount(summary.reserveUsersCount)})",
+                    subtitle = if (summary.hasReserveUsersPin) {
+                        "الاسم، الرقم القومي، خيار إثبات الدفع، والرقم السري"
+                    } else {
+                        "الاسم، الرقم القومي، وخيار إثبات الدفع"
+                    },
+                    checked = includeReserveUsers,
+                    onCheckedChange = { includeReserveUsers = it },
+                    testTag = "backup_cat_users",
                 )
 
                 if (preview.hasExistingData) {
@@ -172,6 +185,7 @@ fun BatchBackupImportDialog(
     var includeSettings by remember(preview) { mutableStateOf(true) }
     var includeSnapshotsAndStats by remember(preview) { mutableStateOf(true) }
     var includeVipData by remember(preview) { mutableStateOf(true) }
+    var includeReserveUsers by remember(preview) { mutableStateOf(true) }
     var importMode by remember(preview) {
         mutableStateOf(
             if (preview.hasExistingData) BackupImportMode.MERGE else BackupImportMode.REPLACE
@@ -181,6 +195,7 @@ fun BatchBackupImportDialog(
         includeSettings = includeSettings,
         includeSnapshotsAndStats = includeSnapshotsAndStats,
         includeVipData = includeVipData,
+        includeReserveUsers = includeReserveUsers,
         mode = if (preview.hasExistingData) importMode else BackupImportMode.REPLACE,
     )
     val vipTotal = preview.uniqueVipVaultCount + preview.uniqueVipRunsCount
@@ -277,6 +292,17 @@ fun BatchBackupImportDialog(
                     checked = includeVipData,
                     onCheckedChange = { includeVipData = it },
                     testTag = "batch_backup_cat_vip",
+                )
+                BackupCategoryCheckRow(
+                    title = "بيانات المستخدمين (${CountFormatter.formatCount(preview.uniqueReserveUsersCount)})",
+                    subtitle = if (preview.hasReserveUsersPin) {
+                        "تجميع المستخدمين بدون تكرار واستعادة الرقم السري من أحدث نسخة"
+                    } else {
+                        "تجميع المستخدمين بدون تكرار (الاسم، الرقم القومي، إثبات الدفع)"
+                    },
+                    checked = includeReserveUsers,
+                    onCheckedChange = { includeReserveUsers = it },
+                    testTag = "batch_backup_cat_users",
                 )
 
                 if (preview.hasExistingData) {

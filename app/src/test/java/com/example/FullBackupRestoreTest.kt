@@ -514,7 +514,7 @@ class FullBackupRestoreTest {
         )
 
         val root = org.json.JSONObject(json)
-        assertEquals(5, root.getInt("version"))
+        assertEquals(LocalBackupHelper.BACKUP_VERSION, root.getInt("version"))
         val manifest = root.getJSONObject("exportManifest")
         assertTrue(manifest.getBoolean("includesAllMonitorSnapshots"))
         assertTrue(manifest.getBoolean("includesAllMonitorPreferences"))
@@ -619,6 +619,138 @@ class FullBackupRestoreTest {
         assertTrue(fakeAudioBytes.contentEquals(batchFile.readBytes()))
 
         com.example.util.AlertToneStorageHelper.clearStoredToneFile(context)
+        db.close()
+    }
+
+    @Test
+    fun `reserve users and pin are preserved across backup export, replace, merge, legacy, and batch restore`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        val settings = SettingsDataStore(context)
+        val usersStore = com.example.util.ReserveUsersStore(context)
+        context.getSharedPreferences("red3_reserve_users_secure", Context.MODE_PRIVATE).edit().clear().commit()
+
+        val fakeFetcher = object : CounterFetcher {
+            override suspend fun fetchCounter(url: String, customSelector: String): FetchCounterResult =
+                FetchCounterResult.Failure("unused")
+        }
+        val repo = MonitorRepository(
+            snapshotDao = db.monitorSnapshotDao(),
+            settingsStore = settings,
+            counterFetcher = fakeFetcher,
+            notificationHelper = NotificationHelper(context),
+            reserveUsersStore = usersStore,
+        )
+
+        val user1 = com.example.util.ReserveUserProfile(
+            id = "u-1",
+            nationalId = "29901011234567",
+            firstName = "أحمد",
+            lastName = "محمد",
+            paymentProofOption = com.example.util.PaymentProofOption.DEPOSIT,
+        )
+        val user2 = com.example.util.ReserveUserProfile(
+            id = "u-2",
+            nationalId = "30002029876543",
+            firstName = "سارة",
+            lastName = "علي",
+            paymentProofOption = com.example.util.PaymentProofOption.DOCUMENTS,
+        )
+        assertTrue(usersStore.setPin("4321"))
+        usersStore.saveUsers(listOf(user1, user2))
+        assertTrue(repo.hasExistingUserData())
+
+        val exportedJson = repo.exportLocalBackupJson()
+        val parsed = LocalBackupHelper.parse(exportedJson)!!
+        assertEquals(6, parsed.version)
+        assertEquals(2, parsed.summarize().reserveUsersCount)
+        assertTrue(parsed.summarize().hasReserveUsersPin)
+
+        // Wipe local users/PIN and verify full REPLACE restore brings back both users and PIN verification.
+        context.getSharedPreferences("red3_reserve_users_secure", Context.MODE_PRIVATE).edit().clear().commit()
+        assertFalse(usersStore.hasPin())
+        assertTrue(usersStore.loadUsers().isEmpty())
+
+        val restoredSummary = repo.importLocalBackupJsonDetailed(exportedJson)!!
+        assertEquals(2, restoredSummary.reserveUsersCount)
+        assertTrue(restoredSummary.hasReserveUsersPin)
+        assertTrue(usersStore.hasPin())
+        assertTrue(usersStore.verifyPin("4321"))
+        assertFalse(usersStore.verifyPin("9999"))
+        assertEquals(listOf(user1, user2), usersStore.loadUsers())
+
+        // MERGE mode keeps existing user & existing PIN while adding new users without duplicating nationalId.
+        val localUser = com.example.util.ReserveUserProfile(
+            id = "u-local",
+            nationalId = "29505051112223",
+            firstName = "محمود",
+            lastName = "حسن",
+            paymentProofOption = com.example.util.PaymentProofOption.DOCUMENTS,
+        )
+        assertTrue(usersStore.setPin("8765"))
+        usersStore.saveUsers(listOf(localUser))
+        repo.importLocalBackupPayload(
+            payload = parsed,
+            selection = BackupImportSelection(
+                includeSettings = false,
+                includeSnapshotsAndStats = false,
+                includeVipData = false,
+                includeReserveUsers = true,
+                mode = BackupImportMode.MERGE,
+            ),
+        )
+        assertTrue(usersStore.verifyPin("8765"))
+        assertEquals(3, usersStore.loadUsers().size)
+
+        // Unchecking includeReserveUsers leaves local users untouched.
+        usersStore.saveUsers(listOf(localUser))
+        repo.importLocalBackupPayload(
+            payload = parsed,
+            selection = BackupImportSelection(
+                includeSettings = false,
+                includeSnapshotsAndStats = false,
+                includeVipData = false,
+                includeReserveUsers = false,
+                mode = BackupImportMode.REPLACE,
+            ),
+        )
+        assertEquals(listOf(localUser), usersStore.loadUsers())
+
+        // Legacy backup without reserveUsers preserves existing local users even in REPLACE mode.
+        val legacyPayload = parsed.copy(reserveUsers = null, reserveUsersPin = null)
+        repo.importLocalBackupPayload(
+            payload = legacyPayload,
+            selection = BackupImportSelection(mode = BackupImportMode.REPLACE),
+        )
+        assertEquals(listOf(localUser), usersStore.loadUsers())
+
+        // Batch import combines oldest -> newest so newer edits override older entries by id/nationalId.
+        val olderBatch = parsed.copy(
+            exportedAtMs = 1_000L,
+            reserveUsers = listOf(user1),
+            reserveUsersPin = null,
+        )
+        val updatedUser1 = user1.copy(paymentProofOption = com.example.util.PaymentProofOption.DOCUMENTS)
+        val newerBatch = parsed.copy(
+            exportedAtMs = 2_000L,
+            reserveUsers = listOf(updatedUser1, user2),
+        )
+        context.getSharedPreferences("red3_reserve_users_secure", Context.MODE_PRIVATE).edit().clear().commit()
+        val batchSummary = repo.importMultipleBackupPayloads(
+            payloads = listOf(newerBatch, olderBatch),
+            selection = BackupImportSelection(mode = BackupImportMode.REPLACE),
+        )
+        assertEquals(2, batchSummary.reserveUsersCount)
+        assertTrue(batchSummary.hasReserveUsersPin)
+        assertTrue(usersStore.verifyPin("4321"))
+        assertEquals(
+            com.example.util.PaymentProofOption.DOCUMENTS,
+            usersStore.loadUsers().first { it.id == "u-1" }.paymentProofOption,
+        )
+
+        context.getSharedPreferences("red3_reserve_users_secure", Context.MODE_PRIVATE).edit().clear().commit()
         db.close()
     }
 }

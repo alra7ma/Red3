@@ -1455,4 +1455,59 @@ class ChartAndLifecycleFeaturesTest {
         assertEquals(1, backgroundClicks)
         assertEquals(1, unusedClicks)
     }
+
+    @Test
+    fun `startup permission flow sequences battery overlay then unused restrictions without repeating`() {
+        val step1 = com.example.util.StartupPermissionFlow.nextStep(
+            isIgnoringBatteryOptimizations = false,
+            hasOverlayPermission = false,
+            isUnusedAppRestrictionsSupported = true,
+            isUnusedAppRestrictionsDisabled = false,
+            alreadyPrompted = emptySet(),
+        )
+        assertEquals(com.example.util.StartupPermissionStep.BATTERY, step1)
+
+        val step2 = com.example.util.StartupPermissionFlow.nextStep(
+            isIgnoringBatteryOptimizations = false,
+            hasOverlayPermission = false,
+            isUnusedAppRestrictionsSupported = true,
+            isUnusedAppRestrictionsDisabled = false,
+            alreadyPrompted = setOf(com.example.util.StartupPermissionStep.BATTERY),
+        )
+        assertEquals(com.example.util.StartupPermissionStep.OVERLAY, step2)
+
+        val step3 = com.example.util.StartupPermissionFlow.nextStep(
+            isIgnoringBatteryOptimizations = false,
+            hasOverlayPermission = false,
+            isUnusedAppRestrictionsSupported = true,
+            isUnusedAppRestrictionsDisabled = false,
+            alreadyPrompted = setOf(
+                com.example.util.StartupPermissionStep.BATTERY,
+                com.example.util.StartupPermissionStep.OVERLAY,
+            ),
+        )
+        assertEquals(com.example.util.StartupPermissionStep.UNUSED_RESTRICTIONS, step3)
+
+        val stepDone = com.example.util.StartupPermissionFlow.nextStep(
+            isIgnoringBatteryOptimizations = false,
+            hasOverlayPermission = false,
+            isUnusedAppRestrictionsSupported = true,
+            isUnusedAppRestrictionsDisabled = false,
+            alreadyPrompted = setOf(
+                com.example.util.StartupPermissionStep.BATTERY,
+                com.example.util.StartupPermissionStep.OVERLAY,
+                com.example.util.StartupPermissionStep.UNUSED_RESTRICTIONS,
+            ),
+        )
+        assertEquals(null, stepDone)
+
+        val stepSkipGranted = com.example.util.StartupPermissionFlow.nextStep(
+            isIgnoringBatteryOptimizations = true,
+            hasOverlayPermission = true,
+            isUnusedAppRestrictionsSupported = true,
+            isUnusedAppRestrictionsDisabled = false,
+            alreadyPrompted = emptySet(),
+        )
+        assertEquals(com.example.util.StartupPermissionStep.UNUSED_RESTRICTIONS, stepSkipGranted)
+    }
 }

@@ -82,6 +82,8 @@ import com.example.ui.theme.SignalAmber
 import com.example.ui.theme.SignalEmerald
 import com.example.ui.vip.VipNumbersOverlay
 import com.example.util.BackupStorageHelper
+import com.example.util.StartupPermissionFlow
+import com.example.util.StartupPermissionStep
 import com.example.util.SystemSettingsHelper
 import com.example.util.copyPlainTextToClipboard
 import com.example.vip.VipNumbersViewModel
@@ -215,12 +217,18 @@ fun RedCounterMonitorRoot(
     }
     var isUnusedAppRestrictionsDisabled by remember { mutableStateOf(true) }
     var isUnusedAppRestrictionsSupported by remember { mutableStateOf(false) }
+    var unusedRestrictionsChecked by remember { mutableStateOf(false) }
     var showUnusedAppRestrictionsDialog by remember { mutableStateOf(false) }
+    var promptedStartupSteps by rememberSaveable { mutableStateOf(setOf<String>()) }
+    var waitingForSystemPromptReturn by rememberSaveable { mutableStateOf(false) }
+    var waitingForNotificationPrompt by remember { mutableStateOf(false) }
+    var autoPromptResumeTick by remember { mutableLongStateOf(0L) }
 
     fun refreshUnusedAppRestrictionsStatus() {
         SystemSettingsHelper.checkUnusedAppRestrictionsDisabled(context) { disabled, supported ->
             isUnusedAppRestrictionsDisabled = disabled
             isUnusedAppRestrictionsSupported = supported
+            unusedRestrictionsChecked = true
         }
     }
 
@@ -254,10 +262,13 @@ fun RedCounterMonitorRoot(
                     SystemSettingsHelper.checkUnusedAppRestrictionsDisabled(context) { disabled, supported ->
                         isUnusedAppRestrictionsDisabled = disabled
                         isUnusedAppRestrictionsSupported = supported
+                        unusedRestrictionsChecked = true
                         if (!wasUnusedDisabled && disabled) {
                             currentTab = AppTab.DASHBOARD
                         }
                     }
+                    waitingForSystemPromptReturn = false
+                    autoPromptResumeTick += 1L
                 }
                 else -> Unit
             }
@@ -273,6 +284,7 @@ fun RedCounterMonitorRoot(
         contract = ActivityResultContracts.RequestPermission(),
     ) { granted ->
         hasNotificationPermission = granted
+        waitingForNotificationPrompt = false
     }
 
     val overlayPermissionLauncher = rememberLauncherForActivityResult(
@@ -559,7 +571,7 @@ fun RedCounterMonitorRoot(
         contract = importBackupContract,
     ) { uris -> handleBackupUris(uris, preferSinglePreview = true) }
 
-    fun requestOverlayPermission() {
+    fun requestOverlayPermission(): Boolean {
         pendingOverlayEnableAfterGrant = true
         val launched = SystemSettingsHelper.launchOverlayPermissionSettings(context) { intent ->
             overlayPermissionLauncher.launch(intent)
@@ -576,12 +588,74 @@ fun RedCounterMonitorRoot(
         } else {
             pendingOverlayEnableAfterGrant = false
         }
+        return launched
     }
 
     LaunchedEffect(Unit) {
         refreshUnusedAppRestrictionsStatus()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasNotificationPermission) {
+            waitingForNotificationPrompt = true
             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    LaunchedEffect(
+        initialAutoRestoreCompleted,
+        showBackupFolderSetupDialog,
+        state.prefs.hasCompletedOnboarding,
+        state.pendingBackupPreview,
+        state.pendingBatchBackupPreview,
+        unusedRestrictionsChecked,
+        waitingForNotificationPrompt,
+        waitingForSystemPromptReturn,
+        showUnusedAppRestrictionsDialog,
+        isIgnoringBatteryOptimizations,
+        hasOverlayPermission,
+        isUnusedAppRestrictionsSupported,
+        isUnusedAppRestrictionsDisabled,
+        autoPromptResumeTick,
+        promptedStartupSteps,
+    ) {
+        if (!initialAutoRestoreCompleted ||
+            showBackupFolderSetupDialog ||
+            !state.prefs.hasCompletedOnboarding ||
+            state.pendingBackupPreview != null ||
+            state.pendingBatchBackupPreview != null ||
+            !unusedRestrictionsChecked ||
+            waitingForNotificationPrompt ||
+            waitingForSystemPromptReturn ||
+            showUnusedAppRestrictionsDialog
+        ) {
+            return@LaunchedEffect
+        }
+        val alreadyPrompted = promptedStartupSteps.mapNotNull { raw ->
+            runCatching { StartupPermissionStep.valueOf(raw) }.getOrNull()
+        }.toSet()
+        val nextStep = StartupPermissionFlow.nextStep(
+            isIgnoringBatteryOptimizations = isIgnoringBatteryOptimizations,
+            hasOverlayPermission = hasOverlayPermission,
+            isUnusedAppRestrictionsSupported = isUnusedAppRestrictionsSupported,
+            isUnusedAppRestrictionsDisabled = isUnusedAppRestrictionsDisabled,
+            alreadyPrompted = alreadyPrompted,
+        ) ?: return@LaunchedEffect
+
+        kotlinx.coroutines.delay(450L)
+        if (waitingForSystemPromptReturn || waitingForNotificationPrompt || showUnusedAppRestrictionsDialog) {
+            return@LaunchedEffect
+        }
+        promptedStartupSteps = promptedStartupSteps + nextStep.name
+        when (nextStep) {
+            StartupPermissionStep.BATTERY -> {
+                val launched = SystemSettingsHelper.requestBatteryOptimizationExemption(context)
+                if (launched) waitingForSystemPromptReturn = true
+            }
+            StartupPermissionStep.OVERLAY -> {
+                val launched = requestOverlayPermission()
+                if (launched) waitingForSystemPromptReturn = true
+            }
+            StartupPermissionStep.UNUSED_RESTRICTIONS -> {
+                showUnusedAppRestrictionsDialog = true
+            }
         }
     }
 
@@ -1006,7 +1080,10 @@ fun RedCounterMonitorRoot(
                     TextButton(
                         onClick = {
                             showUnusedAppRestrictionsDialog = false
-                            SystemSettingsHelper.openUnusedAppRestrictionsSettings(context)
+                            val opened = SystemSettingsHelper.openUnusedAppRestrictionsSettings(context)
+                            if (opened) {
+                                waitingForSystemPromptReturn = true
+                            }
                         },
                         modifier = Modifier.testTag("unused_app_restrictions_dialog_confirm"),
                     ) {

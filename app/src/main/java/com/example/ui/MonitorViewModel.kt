@@ -47,6 +47,8 @@ data class PendingBatchBackupPreview(
     val uniqueSnapshotsCount: Int,
     val uniqueVipVaultCount: Int,
     val uniqueVipRunsCount: Int,
+    val uniqueReserveUsersCount: Int = 0,
+    val hasReserveUsersPin: Boolean = false,
     val hasExistingData: Boolean,
 )
 
@@ -291,6 +293,7 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
                     includeSettings = true,
                     includeSnapshotsAndStats = true,
                     includeVipData = true,
+                    includeReserveUsers = true,
                 ),
             )
             syncPostBackupImportServices()
@@ -381,12 +384,18 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
                 p.vipVaultEntries?.forEach { v -> uniqueVipNumbers += v.number }
                 p.vipArchivedRuns?.forEach { r -> uniqueRunIds += r.id }
             }
+            val combinedReserveUsers = com.example.util.ReserveUsersStore.combineBatchUsers(
+                sortedItems.map { it.payload.reserveUsers.orEmpty() },
+            )
+            val hasReserveUsersPin = sortedItems.any { it.payload.reserveUsersPin != null }
             _pendingBatchBackupPreview.value = PendingBatchBackupPreview(
                 items = sortedItems,
                 invalidFileNames = invalidNames,
                 uniqueSnapshotsCount = uniqueSnapshotKeys.size,
                 uniqueVipVaultCount = uniqueVipNumbers.size,
                 uniqueVipRunsCount = uniqueRunIds.size,
+                uniqueReserveUsersCount = combinedReserveUsers.size,
+                hasReserveUsersPin = hasReserveUsersPin,
                 hasExistingData = hasExisting,
             )
         }
@@ -450,6 +459,7 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
                     includeSettings = true,
                     includeSnapshotsAndStats = true,
                     includeVipData = true,
+                    includeReserveUsers = true,
                     mode = if (replaceExisting) BackupImportMode.REPLACE else BackupImportMode.MERGE,
                 ),
             )

@@ -17,6 +17,7 @@ import org.json.JSONObject
 object VodafoneReserveScript {
 
     const val POST_CARD_CLICK_DELAY_MS = 2_000L
+    const val PRE_NEXT_CLICK_DELAY_MS = 1_200L
 
     const val STAGE_START = "START"
     const val STAGE_AFTER_LINE_CHOSEN = "AFTER_LINE_CHOSEN"
@@ -988,6 +989,7 @@ object VodafoneReserveScript {
         lastName: String,
         paymentProofOption: String = "DOCUMENTS",
         attemptNonce: Long = 0L,
+        preNextClickDelayMs: Long = PRE_NEXT_CLICK_DELAY_MS,
     ): String {
         val escapedNationalId = JSONObject.quote(nationalId.filter { it.isDigit() })
         val escapedFirstName = JSONObject.quote(firstName.trim())
@@ -995,6 +997,7 @@ object VodafoneReserveScript {
         val normalizedOption = if (paymentProofOption.equals("DEPOSIT", ignoreCase = true)) "DEPOSIT" else "DOCUMENTS"
         val escapedOption = JSONObject.quote(normalizedOption)
         val escapedStateKey = JSONObject.quote("fill_${attemptNonce}")
+        val nextDelayMs = preNextClickDelayMs.coerceAtLeast(0L)
 
         return """
         (function() {
@@ -1003,6 +1006,7 @@ object VodafoneReserveScript {
             var lastName = $escapedLastName;
             var paymentOption = $escapedOption;
             var stateKey = $escapedStateKey;
+            var preNextDelayMs = $nextDelayMs;
 
             if (!window.__vfFillStates) {
                 window.__vfFillStates = {};
@@ -1012,6 +1016,7 @@ object VodafoneReserveScript {
                     nationalIdFilled: false,
                     firstNameFilled: false,
                     lastNameFilled: false,
+                    fieldsFilledAt: 0,
                     nextClicked: false,
                     nextClickedAt: 0,
                     paymentClicked: false,
@@ -1426,16 +1431,19 @@ object VodafoneReserveScript {
                     return makeResponse("WAITING_FIELDS");
                 }
 
-                // Step 2: Scroll down slightly and click "التالى"
-                var nextBtn = findNextButton();
-                if (!nextBtn) {
-                    if (state.scrollDownCount < 8) {
-                        state.scrollDownCount++;
-                        try { window.scrollBy({ top: 360, behavior: "smooth" }); } catch (e) { window.scrollBy(0, 360); }
-                    }
+                // Step 2: Do NOT scroll down — wait briefly after filling data, then click "التالى"
+                if (state.fieldsFilledAt === 0) {
+                    state.fieldsFilledAt = Date.now();
                     return makeResponse("FIELDS_FILLED_WAITING_NEXT");
                 }
-                try { nextBtn.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (e) {}
+                if (Date.now() - state.fieldsFilledAt < preNextDelayMs) {
+                    return makeResponse("FIELDS_FILLED_WAITING_NEXT");
+                }
+
+                var nextBtn = findNextButton();
+                if (!nextBtn) {
+                    return makeResponse("FIELDS_FILLED_WAITING_NEXT");
+                }
                 dispatchTapClick(nextBtn, false);
                 state.nextClicked = true;
                 state.nextClickedAt = Date.now();
@@ -1449,10 +1457,6 @@ object VodafoneReserveScript {
 
             // Step 3: Wait for "بيانات دعم الدفع" page/section to open and check the matching option
             if (!isPaymentSectionOpen()) {
-                if (state.scrollDownCount < 10) {
-                    state.scrollDownCount++;
-                    try { window.scrollBy({ top: 280, behavior: "smooth" }); } catch (e) { window.scrollBy(0, 280); }
-                }
                 return makeResponse("WAITING_PAYMENT_SECTION");
             }
 

@@ -392,7 +392,7 @@ fun LiveWebViewScreen(
                             reserveStatusText = "جاري إدخال بيانات ${user.fullName}…"
                         }
                         "FIELDS_FILLED_WAITING_NEXT" -> {
-                            reserveStatusText = "تم إدخال بيانات ${user.fullName} • جاري الضغط على «التالي»…"
+                            reserveStatusText = "تم إدخال بيانات ${user.fullName} • انتظار لحظة ثم الضغط على «التالي»…"
                         }
                         "NEXT_CLICKED_WAITING_PAYMENT", "WAITING_PAYMENT_SECTION" -> {
                             reserveStatusText = "تم الضغط على «التالي» • بانتظار «بيانات دعم الدفع»…"

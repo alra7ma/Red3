@@ -42,6 +42,8 @@ data class BackupSummary(
     val statsCountersCount: Int,
     val vipVaultCount: Int,
     val vipArchivedRunsCount: Int,
+    val reserveUsersCount: Int = 0,
+    val hasReserveUsersPin: Boolean = false,
 )
 
 sealed class RawPreferenceValue {
@@ -63,10 +65,11 @@ data class BackupImportSelection(
     val includeSettings: Boolean = true,
     val includeSnapshotsAndStats: Boolean = true,
     val includeVipData: Boolean = true,
+    val includeReserveUsers: Boolean = true,
     val mode: BackupImportMode = BackupImportMode.REPLACE,
 ) {
     val hasAnySelected: Boolean
-        get() = includeSettings || includeSnapshotsAndStats || includeVipData
+        get() = includeSettings || includeSnapshotsAndStats || includeVipData || includeReserveUsers
 }
 
 data class LocalBackupPayload(
@@ -106,6 +109,8 @@ data class LocalBackupPayload(
     val monitoredCounterKeys: Set<String> = emptySet(),
     val rawMonitorPreferences: Map<String, RawPreferenceValue> = emptyMap(),
     val alertToneData: BackupAlertToneData? = null,
+    val reserveUsers: List<ReserveUserProfile>? = null,
+    val reserveUsersPin: ReserveUsersPinBackup? = null,
 ) {
     val isFullBackup: Boolean
         get() = version >= 3
@@ -115,12 +120,14 @@ data class LocalBackupPayload(
         statsCountersCount = counterStats.count { (_, s) -> s.hasAnyData() },
         vipVaultCount = vipVaultEntries?.size ?: 0,
         vipArchivedRunsCount = vipArchivedRuns?.size ?: 0,
+        reserveUsersCount = reserveUsers?.size ?: 0,
+        hasReserveUsersPin = reserveUsersPin != null,
     )
 }
 
 object LocalBackupHelper {
 
-    const val BACKUP_VERSION = 5
+    const val BACKUP_VERSION = 6
 
     private fun isSupportedCounterKey(key: String): Boolean =
         key == MonitorTarget.KEY_RED || key == MonitorTarget.KEY_FLEX
@@ -141,6 +148,8 @@ object LocalBackupHelper {
         appVersionName: String = "",
         appVersionCode: Int = 0,
         alertToneData: BackupAlertToneData? = null,
+        reserveUsers: List<ReserveUserProfile>? = null,
+        reserveUsersPin: ReserveUsersPinBackup? = null,
     ): String {
         val safeActiveKey = if (prefs.activeCounterKey == MonitorTarget.KEY_FLEX) {
             MonitorTarget.KEY_FLEX
@@ -311,6 +320,37 @@ object LocalBackupHelper {
                 )
             }
 
+            if (reserveUsers != null) {
+                val usersArr = JSONArray()
+                reserveUsers.forEach { user ->
+                    val cleanId = user.nationalId.filter { it.isDigit() }
+                    val cleanFirst = user.firstName.trim()
+                    val cleanLast = user.lastName.trim()
+                    if (cleanId.isNotEmpty() && (cleanFirst.isNotEmpty() || cleanLast.isNotEmpty())) {
+                        usersArr.put(
+                            JSONObject()
+                                .put("id", user.id)
+                                .put("nationalId", cleanId)
+                                .put("firstName", cleanFirst)
+                                .put("lastName", cleanLast)
+                                .put("paymentProofOption", user.paymentProofOption.name),
+                        )
+                    }
+                }
+                put("reserveUsers", usersArr)
+            }
+            if (reserveUsersPin != null &&
+                reserveUsersPin.saltBase64.isNotBlank() &&
+                reserveUsersPin.hashBase64.isNotBlank()
+            ) {
+                put(
+                    "reserveUsersPin",
+                    JSONObject()
+                        .put("saltBase64", reserveUsersPin.saltBase64)
+                        .put("hashBase64", reserveUsersPin.hashBase64),
+                )
+            }
+
             if (rawMonitorPreferences.isNotEmpty()) {
                 val rawPrefsObj = JSONObject()
                 rawMonitorPreferences.toSortedMap().forEach { (k, v) ->
@@ -329,6 +369,8 @@ object LocalBackupHelper {
                     put("includesAllMonitorSnapshots", true)
                     put("includesAllMonitorPreferences", true)
                     put("includesAllVipData", vipVaultEntries != null && vipArchivedRuns != null && vipSpecPreferences != null)
+                    put("includesReserveUsers", reserveUsers != null)
+                    put("hasReserveUsersPin", reserveUsersPin != null)
                     put("hasEmbeddedAlertTone", alertToneData != null && alertToneData.base64Data.isNotBlank())
                     put(
                         "counts",
@@ -340,6 +382,7 @@ object LocalBackupHelper {
                             put("monitoredCounterKeys", monitoredCounterKeys.count(::isSupportedCounterKey))
                             put("vipVaultEntries", vipVaultEntries?.size ?: 0)
                             put("vipArchivedRuns", vipArchivedRuns?.size ?: 0)
+                            put("reserveUsers", reserveUsers?.size ?: 0)
                             put("rawMonitorPreferences", rawMonitorPreferences.size)
                         },
                     )
@@ -357,7 +400,8 @@ object LocalBackupHelper {
                 root.has("activeCounterKey") ||
                 root.has("intervalSeconds") ||
                 root.has("snapshots") ||
-                root.has("counterStats")
+                root.has("counterStats") ||
+                root.has("reserveUsers")
             if (!hasRecognizedStructure) return null
 
             val version = root.optInt("version", 1).coerceAtLeast(1)
@@ -519,6 +563,47 @@ object LocalBackupHelper {
                 )
             }
 
+            val reserveUsers = if (root.has("reserveUsers") && !root.isNull("reserveUsers")) {
+                val arr = root.optJSONArray("reserveUsers")
+                if (arr != null) {
+                    buildList<ReserveUserProfile> {
+                        for (i in 0 until arr.length()) {
+                            val obj = arr.optJSONObject(i) ?: continue
+                            val nationalId = obj.optString("nationalId").filter { it.isDigit() }
+                            val firstName = obj.optString("firstName").trim()
+                            val lastName = obj.optString("lastName").trim()
+                            if (nationalId.isNotEmpty() && (firstName.isNotEmpty() || lastName.isNotEmpty())) {
+                                add(
+                                    ReserveUserProfile(
+                                        id = obj.optString("id").ifBlank { java.util.UUID.randomUUID().toString() },
+                                        nationalId = nationalId,
+                                        firstName = firstName,
+                                        lastName = lastName,
+                                        paymentProofOption = PaymentProofOption.fromStored(
+                                            obj.optString("paymentProofOption"),
+                                        ),
+                                    ),
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    emptyList()
+                }
+            } else {
+                null
+            }
+
+            val reserveUsersPin = root.optJSONObject("reserveUsersPin")?.let { obj ->
+                val salt = obj.optString("saltBase64", "").trim()
+                val hash = obj.optString("hashBase64", "").trim()
+                if (salt.isNotEmpty() && hash.isNotEmpty()) {
+                    ReserveUsersPinBackup(saltBase64 = salt, hashBase64 = hash)
+                } else {
+                    null
+                }
+            }
+
             val theme = runCatching {
                 AppThemeMode.valueOf(root.optString("themeMode", AppThemeMode.SYSTEM.name))
             }.getOrDefault(AppThemeMode.SYSTEM)
@@ -612,6 +697,8 @@ object LocalBackupHelper {
                         base64Data = b64,
                     )
                 },
+                reserveUsers = reserveUsers,
+                reserveUsersPin = reserveUsersPin,
             )
         }.getOrNull()
     }

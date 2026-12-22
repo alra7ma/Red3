@@ -214,9 +214,11 @@ class SecurityHardeningJvmTest {
             includeSettings = false,
             includeSnapshotsAndStats = false,
             includeVipData = false,
+            includeReserveUsers = false,
             mode = BackupImportMode.MERGE,
         )
         assertFalse(emptySelection.hasAnySelected)
+        assertTrue(emptySelection.copy(includeReserveUsers = true).hasAnySelected)
         assertTrue(BackupImportSelection().hasAnySelected)
     }
 

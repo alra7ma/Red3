@@ -125,7 +125,7 @@ object SystemSettingsHelper {
             }
         }
 
-    fun requestBatteryOptimizationExemption(context: Context) {
+    fun requestBatteryOptimizationExemption(context: Context): Boolean {
         val directIntent = Intent(
             Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
             Uri.parse("package:${context.packageName}"),
@@ -136,6 +136,7 @@ object SystemSettingsHelper {
         if (launched) {
             PermissionReturnWatcher.watchBatteryOptimization(context)
         }
+        return launched
     }
 
     fun openUnrestrictedDataSettings(context: Context) {

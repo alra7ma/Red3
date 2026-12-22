@@ -62,6 +62,10 @@ class AppContainer(context: Context) {
         com.example.vip.VipSpecPreferencesStore(appContext)
     }
 
+    val reserveUsersStore: com.example.util.ReserveUsersStore by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        com.example.util.ReserveUsersStore(appContext)
+    }
+
     val repository: MonitorRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         MonitorRepository(
             snapshotDao = database.monitorSnapshotDao(),
@@ -71,6 +75,7 @@ class AppContainer(context: Context) {
             vipRunArchiveStore = vipRunArchiveStore,
             vipVaultStore = vipVaultStore,
             vipSpecPrefsStore = vipSpecPrefsStore,
+            reserveUsersStore = reserveUsersStore,
             onStateChanged = {
                 CounterWidgetUpdater.enqueueRefresh(appContext)
                 MonitorQuickTileService.requestRefresh(appContext)
@@ -171,6 +176,7 @@ class RedCounterApp : Application() {
                             includeSettings = true,
                             includeSnapshotsAndStats = true,
                             includeVipData = true,
+                            includeReserveUsers = true,
                         ),
                     )
                 }
@@ -192,6 +198,7 @@ class RedCounterApp : Application() {
                                 includeSettings = false,
                                 includeSnapshotsAndStats = false,
                                 includeVipData = true,
+                                includeReserveUsers = false,
                             ),
                         )
                     }
