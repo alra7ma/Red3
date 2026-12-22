@@ -16,13 +16,22 @@ object SpecAnalyzer {
         a.units.size.compareTo(b.units.size)
     }
 
-    fun analyzeHtml(rawHtml: String): VipAnalysisResult {
+    private const val MAX_EXTENDED_PARTITIONS_PER_ORDER = 16
+
+    fun analyzeHtml(
+        rawHtml: String,
+        includeExtendedPartitions: Boolean = false,
+    ): VipAnalysisResult {
         val extraction = HtmlParagraphExtractor.extract(rawHtml)
-        return analyzeExtraction(extraction)
+        return analyzeExtraction(
+            extraction = extraction,
+            includeExtendedPartitions = includeExtendedPartitions,
+        )
     }
 
     suspend fun analyzeHtmlFast(
         rawHtml: String,
+        includeExtendedPartitions: Boolean = false,
         onProgress: ((VipAnalysisTelemetry) -> Unit)? = null,
     ): VipAnalysisResult = coroutineScope {
         val startMs = System.currentTimeMillis()
@@ -31,12 +40,20 @@ object SpecAnalyzer {
         val total = unique.size
         if (total == 0) {
             onProgress?.invoke(VipAnalysisTelemetry(0, 0, 0, 0L))
-            return@coroutineScope analyzeExtraction(extraction, includeMarkdown = false)
+            return@coroutineScope analyzeExtraction(
+                extraction = extraction,
+                includeMarkdown = false,
+                includeExtendedPartitions = includeExtendedPartitions,
+            )
         }
         onProgress?.invoke(VipAnalysisTelemetry(0, total, 0, 0L))
 
         if (total < 48) {
-            val res = analyzeExtraction(extraction, includeMarkdown = false)
+            val res = analyzeExtraction(
+                extraction = extraction,
+                includeMarkdown = false,
+                includeExtendedPartitions = includeExtendedPartitions,
+            )
             val elapsed = (System.currentTimeMillis() - startMs).coerceAtLeast(1L)
             val rate = ((total * 1000L) / elapsed).toInt()
             onProgress?.invoke(VipAnalysisTelemetry(total, total, rate, 0L))
@@ -58,7 +75,7 @@ object SpecAnalyzer {
                 for (subChunk in bucket) {
                     for (num in subChunk) {
                         val firstIdx = extraction.firstOccurrenceIndexByNumber[num] ?: 0
-                        out.add(analyzeSingleString(num, firstIdx))
+                        out.add(analyzeSingleString(num, firstIdx, includeExtendedPartitions))
                     }
                     val done = completed.addAndGet(subChunk.size).coerceAtMost(total)
                     val elapsedMs = (System.currentTimeMillis() - startMs).coerceAtLeast(1L)
@@ -83,14 +100,17 @@ object SpecAnalyzer {
         finalizeAnalysis(extraction, baseAnalyzed, includeMarkdown = false)
     }
 
-    fun analyzeSingleNumber(rawInput: String): AnalyzedNumber? {
+    fun analyzeSingleNumber(
+        rawInput: String,
+        includeExtendedPartitions: Boolean = false,
+    ): AnalyzedNumber? {
         val digits = buildString(11) {
             for (ch in rawInput) {
                 if (ch in '0'..'9') append(ch)
             }
         }
         if (digits.length != 11 || !digits.startsWith("010")) return null
-        return analyzeSingleString(digits, 0)
+        return analyzeSingleString(digits, 0, includeExtendedPartitions)
     }
 
     fun groupAcceptedIntoFirstThreeGroups(
@@ -134,10 +154,11 @@ object SpecAnalyzer {
     fun analyzeExtraction(
         extraction: HtmlParagraphExtractionResult,
         includeMarkdown: Boolean = true,
+        includeExtendedPartitions: Boolean = false,
     ): VipAnalysisResult {
         val baseAnalyzed = extraction.uniqueNumbers.map { num ->
             val firstIdx = extraction.firstOccurrenceIndexByNumber[num] ?: 0
-            analyzeSingleString(num, firstIdx)
+            analyzeSingleString(num, firstIdx, includeExtendedPartitions)
         }
         return finalizeAnalysis(extraction, baseAnalyzed, includeMarkdown = includeMarkdown)
     }
@@ -286,12 +307,21 @@ object SpecAnalyzer {
         }
     }
 
-    internal fun analyzeSingleString(number: String, firstOccurrenceIndex: Int): AnalyzedNumber {
+    internal fun analyzeSingleString(
+        number: String,
+        firstOccurrenceIndex: Int,
+        includeExtendedPartitions: Boolean = false,
+    ): AnalyzedNumber {
         // Section 6: ALWAYS execute BOTH checks completely on every unique number
         val (p3, p4, p5) = findAllPartitions(number)
+        val p6 = if (includeExtendedPartitions) findExtendedPartitions(number, targetOrder = 6) else emptyList()
+        val p7 = if (includeExtendedPartitions) findExtendedPartitions(number, targetOrder = 7) else emptyList()
         val patterns = matchPatterns(number)
 
-        val hasPartition = p3.isNotEmpty() || p4.isNotEmpty() || p5.isNotEmpty()
+        val hasPartition = p3.isNotEmpty() ||
+            p4.isNotEmpty() ||
+            p5.isNotEmpty() ||
+            (includeExtendedPartitions && (p6.isNotEmpty() || p7.isNotEmpty()))
         val hasPatterns = patterns.isNotEmpty()
 
         val acceptanceStatus = when {
@@ -312,6 +342,8 @@ object SpecAnalyzer {
                 allMatchedRules = emptyList(),
                 primaryRule = null,
                 acceptanceStatus = AcceptanceStatus.REJECTED,
+                p6Partitions = p6,
+                p7Partitions = p7,
             )
         }
 
@@ -377,6 +409,12 @@ object SpecAnalyzer {
         if (hasPattern6) matchedRules += ClassificationRule.RULE_3_3
         if (hasPattern5) matchedRules += ClassificationRule.RULE_3_4
 
+        // Extended partitions for Vodafone Flex only (P6 / P7)
+        if (includeExtendedPartitions) {
+            if (p6.isNotEmpty()) matchedRules += ClassificationRule.RULE_2_6
+            if (p7.isNotEmpty()) matchedRules += ClassificationRule.RULE_2_7
+        }
+
         val primaryRule = matchedRules.firstOrNull()
 
         return AnalyzedNumber(
@@ -389,6 +427,8 @@ object SpecAnalyzer {
             allMatchedRules = matchedRules,
             primaryRule = primaryRule,
             acceptanceStatus = acceptanceStatus,
+            p6Partitions = p6,
+            p7Partitions = p7,
         )
     }
 
@@ -438,6 +478,63 @@ object SpecAnalyzer {
         if (p4.size > 1) p4.sortWith(PARTITION_COMPARATOR)
         if (p5.size > 1) p5.sortWith(PARTITION_COMPARATOR)
         return Triple(p3, p4, p5)
+    }
+
+    internal fun findExtendedPartitions(
+        number: String,
+        targetOrder: Int,
+        maxResults: Int = MAX_EXTENDED_PARTITIONS_PER_ORDER,
+    ): List<ReferencePartition> {
+        if (number.length != 11 || targetOrder !in 6..7 || maxResults <= 0) return emptyList()
+
+        val results = ArrayList<ReferencePartition>(minOf(maxResults, 16))
+        val path = arrayOfNulls<ReferenceUnit>(targetOrder)
+        val dead = BooleanArray(12 * (targetOrder + 1))
+        val digitTable = ReferenceRepository.unitsByDigitArray
+
+        fun dfs(pos: Int, depth: Int): Boolean {
+            if (results.size >= maxResults) return true
+            val remainingChars = 11 - pos
+            val remainingSlots = targetOrder - depth
+            if (remainingSlots == 0) {
+                if (remainingChars == 0) {
+                    val units = List(targetOrder) { idx -> path[idx] ?: return false }
+                    results.add(ReferencePartition(targetOrder, units))
+                    return true
+                }
+                return false
+            }
+            if (remainingChars < remainingSlots || remainingChars > remainingSlots * 6) return false
+
+            val stateIdx = pos * (targetOrder + 1) + depth
+            if (dead[stateIdx]) return false
+
+            val digit = number[pos] - '0'
+            if (digit !in 0..9) return false
+            val candidates = digitTable[digit]
+            val exactNeededOnLastSlot = (remainingSlots == 1)
+
+            var foundAny = false
+            for (unit in candidates) {
+                val len = unit.code.length
+                if (exactNeededOnLastSlot && len != remainingChars) continue
+                if (len <= remainingChars && number.regionMatches(pos, unit.code, 0, len)) {
+                    path[depth] = unit
+                    if (dfs(pos + len, depth + 1)) {
+                        foundAny = true
+                    }
+                    if (results.size >= maxResults) return true
+                }
+            }
+            if (!foundAny) {
+                dead[stateIdx] = true
+            }
+            return foundAny
+        }
+
+        dfs(0, 0)
+        if (results.size > 1) results.sortWith(PARTITION_COMPARATOR)
+        return results
     }
 
     internal fun matchPatterns(s: String): List<PatternId> {

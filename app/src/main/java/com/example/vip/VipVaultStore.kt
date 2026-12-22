@@ -30,6 +30,9 @@ fun vipSourceDisplayTitle(url: String?): String =
         "فودافون ريد"
     }
 
+fun isFlexVipSource(url: String?): Boolean =
+    normalizeVipSourceUrl(url) == MonitorTarget.FLEX_URL
+
 data class VipVaultEntry(
     val number: String,
     val note: String = "",

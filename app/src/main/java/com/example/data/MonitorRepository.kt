@@ -360,7 +360,12 @@ class MonitorRepository(
                         archiveStore != null
                     ) {
                         runCatching {
-                            val vipResult = com.example.vip.SpecAnalyzer.analyzeHtmlFast(capturedParagraphsHtml)
+                            val isFlexSource = freshTarget.key == MonitorTarget.KEY_FLEX ||
+                                com.example.vip.isFlexVipSource(freshTarget.url)
+                            val vipResult = com.example.vip.SpecAnalyzer.analyzeHtmlFast(
+                                rawHtml = capturedParagraphsHtml,
+                                includeExtendedPartitions = isFlexSource,
+                            )
                             if (vipResult.acceptedCount > 0) {
                                 archiveStore.saveRun(
                                     result = vipResult,

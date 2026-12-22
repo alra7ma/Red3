@@ -13,17 +13,26 @@ import com.example.notifications.NotificationHelper
 import com.example.service.FloatingCounterOverlayService
 import com.example.service.MonitorQuickTileService
 import com.example.service.RedMonitorService
+import com.example.util.BackupImportMode
+import com.example.util.BackupImportSelection
+import com.example.util.BackupStorageHelper
+import com.example.util.LocalBackupHelper
 import com.example.util.QuietHoursHelper
 import com.example.widget.CounterWidgetUpdater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
+import java.io.File
 
 class AppContainer(context: Context) {
     private val appContext = context.applicationContext
@@ -65,6 +74,7 @@ class AppContainer(context: Context) {
             onStateChanged = {
                 CounterWidgetUpdater.enqueueRefresh(appContext)
                 MonitorQuickTileService.requestRefresh(appContext)
+                (appContext as? RedCounterApp)?.scheduleAutoBackup(immediate = false)
             },
         )
     }
@@ -72,6 +82,8 @@ class AppContainer(context: Context) {
 
 class RedCounterApp : Application() {
     companion object {
+        private const val AUTO_BACKUP_INTERNAL_FILE_NAME = "auto_backup_snapshot.json"
+        private const val AUTO_BACKUP_DEBOUNCE_MS = 10_000L
         private val _isAppInForegroundFlow = MutableStateFlow(false)
         val isAppInForegroundFlow: StateFlow<Boolean> = _isAppInForegroundFlow.asStateFlow()
     }
@@ -80,7 +92,92 @@ class RedCounterApp : Application() {
         private set
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val autoBackupMutex = Mutex()
+    private var autoBackupJob: Job? = null
+    private var hasCompletedInitialRestoreCheck = false
     private var startedActivityCount = 0
+
+    fun scheduleAutoBackup(immediate: Boolean = false) {
+        if (!::container.isInitialized || !hasCompletedInitialRestoreCheck) return
+        autoBackupJob?.cancel()
+        autoBackupJob = appScope.launch {
+            if (!immediate) {
+                delay(AUTO_BACKUP_DEBOUNCE_MS)
+            }
+            persistAutoBackupSnapshotLocked()
+        }
+    }
+
+    private suspend fun persistAutoBackupSnapshotLocked() {
+        autoBackupMutex.withLock {
+            runCatching {
+                if (!container.repository.hasExistingUserData()) return@withLock
+                val json = container.repository.exportLocalBackupJson()
+                if (json.isBlank()) return@withLock
+                val internalFile = File(filesDir, AUTO_BACKUP_INTERNAL_FILE_NAME)
+                val tmpFile = File(filesDir, "$AUTO_BACKUP_INTERNAL_FILE_NAME.tmp")
+                tmpFile.writeText(json, Charsets.UTF_8)
+                if (!tmpFile.renameTo(internalFile)) {
+                    internalFile.writeText(json, Charsets.UTF_8)
+                    tmpFile.delete()
+                }
+                BackupStorageHelper.saveRollingAutoBackup(this@RedCounterApp, json)
+            }
+        }
+    }
+
+    private suspend fun attemptAutoRestoreOnLaunch() {
+        runCatching {
+            val hasData = container.repository.hasExistingUserData()
+            val internalFile = File(filesDir, AUTO_BACKUP_INTERNAL_FILE_NAME)
+            val internalJson = internalFile
+                .takeIf { it.isFile && it.canRead() && it.length() > 0L }
+                ?.readText(Charsets.UTF_8)
+
+            if (!hasData) {
+                val candidateJson = internalJson
+                    ?: BackupStorageHelper.readLatestBackupJsonFromInternalRoot()
+                if (!candidateJson.isNullOrBlank()) {
+                    val payload = LocalBackupHelper.parse(candidateJson)
+                    if (payload != null) {
+                        container.repository.importLocalBackupPayload(
+                            payload = payload,
+                            selection = BackupImportSelection(
+                                mode = BackupImportMode.REPLACE,
+                                includeSettings = true,
+                                includeSnapshotsAndStats = true,
+                                includeVipData = true,
+                            ),
+                        )
+                    }
+                }
+                BackupStorageHelper.markVipAutoRestoreHandled(this@RedCounterApp)
+            } else if (!BackupStorageHelper.hasHandledVipAutoRestore(this@RedCounterApp)) {
+                val vipEmpty = container.vipVaultStore.getAllOnce().isEmpty() &&
+                    container.vipRunArchiveStore.getAllOnce().isEmpty()
+                if (vipEmpty && !internalJson.isNullOrBlank()) {
+                    val payload = LocalBackupHelper.parse(internalJson)
+                    val hasVipInSnapshot = payload != null && (
+                        !payload.vipVaultEntries.isNullOrEmpty() ||
+                            !payload.vipArchivedRuns.isNullOrEmpty()
+                        )
+                    if (payload != null && hasVipInSnapshot) {
+                        container.repository.importLocalBackupPayload(
+                            payload = payload,
+                            selection = BackupImportSelection(
+                                mode = BackupImportMode.REPLACE,
+                                includeSettings = false,
+                                includeSnapshotsAndStats = false,
+                                includeVipData = true,
+                            ),
+                        )
+                    }
+                }
+                BackupStorageHelper.markVipAutoRestoreHandled(this@RedCounterApp)
+            }
+        }
+        hasCompletedInitialRestoreCheck = true
+    }
 
     fun runBackgroundWork(
         tag: String = "RedCounter::BackgroundWork",
@@ -133,6 +230,7 @@ class RedCounterApp : Application() {
                 startedActivityCount = (startedActivityCount - 1).coerceAtLeast(0)
                 if (startedActivityCount == 0) {
                     _isAppInForegroundFlow.value = false
+                    scheduleAutoBackup(immediate = true)
                 }
             }
 
@@ -142,6 +240,7 @@ class RedCounterApp : Application() {
         container = AppContainer(this)
 
         appScope.launch {
+            attemptAutoRestoreOnLaunch()
             val prefs = container.repository.preferencesFlow.first()
             container.notificationHelper.createChannels(prefs.alertToneUri)
             QuietHoursHelper.syncMorningAlarm(

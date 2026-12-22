@@ -398,6 +398,9 @@ class VipRunArchiveStore(context: Context) {
                 append("<p>").append(n).append("</p>\n")
             }
         }
-        return SpecAnalyzer.analyzeHtmlFast(html).copy(analyzedAtMs = run.timestampMs)
+        return SpecAnalyzer.analyzeHtmlFast(
+            rawHtml = html,
+            includeExtendedPartitions = isFlexVipSource(run.sourceUrl),
+        ).copy(analyzedAtMs = run.timestampMs)
     }
 }

@@ -97,7 +97,7 @@ fun LazyListScope.familyExplorerItems(
         if (bucket.chains.isEmpty()) {
             item(key = "fam_s${step}_chains_empty") {
                 Text(
-                    text = "لا توجد سلاسل بفارق $arabicStep (بطول 3 فأكثر).",
+                    text = "لا يوجد",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -128,7 +128,7 @@ fun LazyListScope.familyExplorerItems(
         if (bucket.pairs.isEmpty()) {
             item(key = "fam_s${step}_pairs_empty") {
                 Text(
-                    text = "لا توجد أزواج بفارق $arabicStep.",
+                    text = "لا يوجد",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

@@ -15,8 +15,10 @@ import com.example.model.MonitorPreferences
 import com.example.model.MonitorTarget
 import com.example.service.FloatingCounterOverlayService
 import com.example.service.RedMonitorService
+import com.example.util.BackupImportMode
 import com.example.util.BackupImportSelection
 import com.example.util.BackupSummary
+import com.example.util.LocalBackupHelper
 import com.example.util.LocalBackupPayload
 import com.example.util.QuietHoursHelper
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -273,6 +275,25 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
     }
 
     suspend fun exportLocalBackupJson(): String = repository.exportLocalBackupJson()
+
+    suspend fun hasExistingUserData(): Boolean = repository.hasExistingUserData()
+
+    suspend fun tryAutoRestoreFromJson(jsonText: String): Boolean {
+        val payload = LocalBackupHelper.parse(jsonText) ?: return false
+        return runCatching {
+            repository.importLocalBackupPayload(
+                payload = payload,
+                selection = BackupImportSelection(
+                    mode = BackupImportMode.REPLACE,
+                    includeSettings = true,
+                    includeSnapshotsAndStats = true,
+                    includeVipData = true,
+                ),
+            )
+            syncPostBackupImportServices()
+            true
+        }.getOrDefault(false)
+    }
 
     fun prepareBackupImport(jsonText: String) {
         viewModelScope.launch {

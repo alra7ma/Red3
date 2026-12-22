@@ -23,12 +23,14 @@ data class BackupSaveResult(
 object BackupStorageHelper {
     const val BACKUP_FOLDER_NAME = "عداد الأرقام"
     const val BACKUP_FOLDER_DISPLAY_PATH = "الذاكرة الداخلية / عداد الأرقام"
+    const val AUTO_BACKUP_FILE_NAME = "auto_backup_latest.json"
 
     private const val EXTERNAL_STORAGE_AUTHORITY = "com.android.externalstorage.documents"
     private const val PREFS_NAME = "red_counter_backup_storage"
     private const val KEY_BACKUP_TREE_URI = "backup_tree_uri"
     private const val KEY_LAST_BACKUP_FILE = "last_backup_file"
     private const val KEY_LAST_BACKUP_TIME_MS = "last_backup_time_ms"
+    private const val KEY_VIP_AUTO_RESTORE_HANDLED = "vip_auto_restore_handled"
 
     fun buildBackupFileName(date: Date = Date()): String {
         val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(date)
@@ -149,6 +151,16 @@ object BackupStorageHelper {
         }
     }
 
+    fun hasHandledVipAutoRestore(context: Context): Boolean =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_VIP_AUTO_RESTORE_HANDLED, false)
+
+    fun markVipAutoRestoreHandled(context: Context) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
+            putBoolean(KEY_VIP_AUTO_RESTORE_HANDLED, true)
+        }
+    }
+
     fun hasPersistedWritePermission(context: Context, treeUri: Uri): Boolean =
         runCatching {
             context.contentResolver.persistedUriPermissions.any { perm ->
@@ -232,6 +244,107 @@ object BackupStorageHelper {
             errorMessage = error.message ?: "تعذر حفظ النسخة الاحتياطية",
         )
     }
+
+    /**
+     * Overwrites a single rolling auto-backup JSON file inside the external «عداد الأرقام» folder
+     * (either directly if writable, or via the persisted SAF tree URI).
+     */
+    fun saveRollingAutoBackup(context: Context, jsonContent: String): Boolean {
+        if (jsonContent.isBlank()) return false
+        val directSaved = runCatching {
+            val dir = resolveInternalRootBackupFolder()
+            if (!dir.exists() && !dir.mkdirs()) return@runCatching false
+            if (!dir.isDirectory || !dir.canWrite()) return@runCatching false
+            val target = File(dir, AUTO_BACKUP_FILE_NAME)
+            val tmp = File(dir, "$AUTO_BACKUP_FILE_NAME.tmp")
+            tmp.writeText(jsonContent, Charsets.UTF_8)
+            if (!tmp.renameTo(target)) {
+                target.writeText(jsonContent, Charsets.UTF_8)
+                tmp.delete()
+            }
+            true
+        }.getOrDefault(false)
+        if (directSaved) return true
+
+        val treeUri = readBackupTreeUri(context) ?: return false
+        return runCatching {
+            val resolver = context.contentResolver
+            val folderDocUri = ensureBackupFolderDocUri(context, treeUri) ?: return@runCatching false
+            val folderDocId = DocumentsContract.getDocumentId(folderDocUri)
+            val existingFileUri = findChildFileByName(context, treeUri, folderDocId, AUTO_BACKUP_FILE_NAME)
+            val targetUri = existingFileUri ?: DocumentsContract.createDocument(
+                resolver,
+                folderDocUri,
+                "application/json",
+                AUTO_BACKUP_FILE_NAME,
+            ) ?: return@runCatching false
+            val mode = if (existingFileUri != null) "wt" else "w"
+            resolver.openOutputStream(targetUri, mode)?.use { stream ->
+                stream.write(jsonContent.toByteArray(Charsets.UTF_8))
+                stream.flush()
+            } ?: return@runCatching false
+            true
+        }.getOrDefault(false)
+    }
+
+    fun readLatestBackupJsonFromInternalRoot(): String? = runCatching {
+        val dir = resolveInternalRootBackupFolder()
+        if (!dir.isDirectory || !dir.canRead()) return@runCatching null
+        val rolling = File(dir, AUTO_BACKUP_FILE_NAME)
+        if (rolling.isFile && rolling.canRead() && rolling.length() > 0L) {
+            return@runCatching rolling.readText(Charsets.UTF_8)
+        }
+        val latest = dir.listFiles()
+            ?.filter { it.isFile && it.canRead() && it.name.endsWith(".json", ignoreCase = true) && it.length() > 0L }
+            ?.maxByOrNull { it.lastModified() }
+            ?: return@runCatching null
+        latest.readText(Charsets.UTF_8)
+    }.getOrNull()
+
+    fun readLatestBackupJsonFromTree(context: Context, treeUri: Uri): String? = runCatching {
+        val folderDocUri = ensureBackupFolderDocUri(context, treeUri) ?: return@runCatching null
+        val folderDocId = DocumentsContract.getDocumentId(folderDocUri)
+        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, folderDocId)
+        var rollingUri: Uri? = null
+        var newestUri: Uri? = null
+        var newestTime = Long.MIN_VALUE
+        context.contentResolver.query(
+            childrenUri,
+            arrayOf(
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                DocumentsContract.Document.COLUMN_MIME_TYPE,
+                DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+            ),
+            null,
+            null,
+            null,
+        )?.use { cursor ->
+            val idCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+            val nameCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+            val mimeCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+            val modCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+            while (cursor.moveToNext()) {
+                val docId = if (idCol >= 0) cursor.getString(idCol) else null
+                val name = if (nameCol >= 0) cursor.getString(nameCol) else null
+                val mime = if (mimeCol >= 0) cursor.getString(mimeCol) else null
+                val lastMod = if (modCol >= 0) cursor.getLong(modCol) else 0L
+                if (docId == null || name == null || mime == DocumentsContract.Document.MIME_TYPE_DIR) continue
+                if (!name.endsWith(".json", ignoreCase = true)) continue
+                val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
+                if (name == AUTO_BACKUP_FILE_NAME) {
+                    rollingUri = docUri
+                    break
+                }
+                if (lastMod >= newestTime) {
+                    newestTime = lastMod
+                    newestUri = docUri
+                }
+            }
+        }
+        val chosenUri = rollingUri ?: newestUri ?: return@runCatching null
+        SystemSettingsHelper.readUriUtf8Text(context, chosenUri)
+    }.getOrNull()
 
     fun formatTreeDisplayPath(context: Context, treeUri: Uri?): String {
         if (treeUri == null) return BACKUP_FOLDER_DISPLAY_PATH
@@ -324,6 +437,42 @@ object BackupStorageHelper {
                 if (docId != null &&
                     name == targetName &&
                     mime == DocumentsContract.Document.MIME_TYPE_DIR
+                ) {
+                    return@use DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
+                }
+            }
+            null
+        }
+    }.getOrNull()
+
+    private fun findChildFileByName(
+        context: Context,
+        treeUri: Uri,
+        parentDocId: String,
+        targetName: String,
+    ): Uri? = runCatching {
+        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocId)
+        context.contentResolver.query(
+            childrenUri,
+            arrayOf(
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                DocumentsContract.Document.COLUMN_MIME_TYPE,
+            ),
+            null,
+            null,
+            null,
+        )?.use { cursor ->
+            val idCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+            val nameCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+            val mimeCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+            while (cursor.moveToNext()) {
+                val docId = if (idCol >= 0) cursor.getString(idCol) else null
+                val name = if (nameCol >= 0) cursor.getString(nameCol) else null
+                val mime = if (mimeCol >= 0) cursor.getString(mimeCol) else null
+                if (docId != null &&
+                    name == targetName &&
+                    mime != DocumentsContract.Document.MIME_TYPE_DIR
                 ) {
                     return@use DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
                 }

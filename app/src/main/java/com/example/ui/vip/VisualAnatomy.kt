@@ -183,7 +183,7 @@ fun VisualNumberAnatomyRow(
     val letterSpacing: TextUnit = if (compact) 0.2.sp else 0.6.sp
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        if (compact) {
+        if (compact && segments.size <= 5) {
             Row(
                 modifier = modifier,
                 horizontalArrangement = Arrangement.spacedBy(chipSpacing),

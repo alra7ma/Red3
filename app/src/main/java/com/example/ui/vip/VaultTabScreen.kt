@@ -53,6 +53,7 @@ import com.example.ui.theme.SignalEmerald
 import com.example.vip.SpecAnalyzer
 import com.example.vip.VipAnalysisResult
 import com.example.vip.VipVaultEntry
+import com.example.vip.isFlexVipSource
 
 @Composable
 fun VaultTabScreen(
@@ -355,8 +356,11 @@ fun VaultTabScreen(
                         isUnavailable -> Color(0xFFB91C1C)
                         else -> MaterialTheme.colorScheme.error
                     }
-                    val analyzedItem = remember(entry.number, analyzedMap) {
-                        analyzedMap[entry.number] ?: SpecAnalyzer.analyzeSingleNumber(entry.number)
+                    val analyzedItem = remember(entry.number, entry.sourceUrl, analyzedMap) {
+                        analyzedMap[entry.number] ?: SpecAnalyzer.analyzeSingleNumber(
+                            rawInput = entry.number,
+                            includeExtendedPartitions = isFlexVipSource(entry.sourceUrl),
+                        )
                     }
                     Card(
                         modifier = Modifier

@@ -851,7 +851,10 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
                 }
             }
             val result = withContext(Dispatchers.Default) {
-                SpecAnalyzer.analyzeHtmlFast(html) { telemetry ->
+                SpecAnalyzer.analyzeHtmlFast(
+                    rawHtml = html,
+                    includeExtendedPartitions = isFlexVipSource(normalizedSource),
+                ) { telemetry ->
                     if (normalizeVipSourceUrl(_uiState.value.targetUrl) == normalizedSource) {
                         _uiState.update { state ->
                             if (state.analysisTelemetry.analyzedCount == telemetry.analyzedCount &&

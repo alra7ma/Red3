@@ -5,11 +5,13 @@
 -->
 <data-extraction-rules>
     <cloud-backup>
-        <exclude domain="file" path="datastore" />
-        <exclude domain="database" path="." />
+        <exclude domain="file" path="datastore/vip_vault_store.preferences_pb" />
+        <exclude domain="file" path="datastore/vip_run_archive.preferences_pb" />
+        <exclude domain="sharedpref" path="red_counter_backup_storage.xml" />
     </cloud-backup>
     <device-transfer>
-        <exclude domain="file" path="datastore" />
-        <exclude domain="database" path="." />
+        <exclude domain="file" path="datastore/vip_vault_store.preferences_pb" />
+        <exclude domain="file" path="datastore/vip_run_archive.preferences_pb" />
+        <exclude domain="sharedpref" path="red_counter_backup_storage.xml" />
     </device-transfer>
 </data-extraction-rules>

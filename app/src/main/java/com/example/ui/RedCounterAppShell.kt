@@ -3,6 +3,7 @@ package com.example.ui
 import android.Manifest
 import android.net.Uri
 import android.os.Build
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -325,7 +326,27 @@ fun RedCounterMonitorRoot(
             pendingExportAfterFolderPick = false
             saveBackupToTree(uri)
         } else {
-            backupFolderStatusText = "المجلد مرتبط وجاهز للحفظ المباشر"
+            coroutineScope.launch {
+                val hasData = viewModel.hasExistingUserData()
+                if (!hasData) {
+                    val latestJson = withContext(Dispatchers.IO) {
+                        BackupStorageHelper.readLatestBackupJsonFromTree(context, uri)
+                    }
+                    if (!latestJson.isNullOrBlank() && viewModel.tryAutoRestoreFromJson(latestJson)) {
+                        backupFolderStatusText = "تم استرجاع بياناتك السابقة تلقائياً"
+                        Toast.makeText(
+                            context,
+                            "تم استرجاع بياناتك السابقة تلقائياً",
+                            Toast.LENGTH_LONG,
+                        ).show()
+                        return@launch
+                    }
+                } else {
+                    (context.applicationContext as? com.example.RedCounterApp)
+                        ?.scheduleAutoBackup(immediate = true)
+                }
+                backupFolderStatusText = "المجلد مرتبط وجاهز للحفظ المباشر"
+            }
         }
     }
 
