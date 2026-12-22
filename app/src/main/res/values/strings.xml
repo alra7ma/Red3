@@ -93,7 +93,6 @@
     <string name="dashboard_background_activity_chip">العمل في الخلفية</string>
     <string name="dashboard_overlay_permission_chip">الزر العائم</string>
     <string name="dashboard_unrestricted_data_chip">الاستخدام غير المقيد للبيانات</string>
-    <string name="settings_open_backup_folder">فتح مجلد النسخ الاحتياطية</string>
     <string name="settings_import_all_backups_in_folder">استيراد كل النسخ في المجلد</string>
     <string name="dashboard_backup_folder_permissions_title">صلاحيات الوصول إلى مجلد النسخ الاحتياطي</string>
     <string name="dashboard_backup_folder_permission_chip">ربط مجلد «عداد الأرقام»</string>

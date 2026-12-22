@@ -126,7 +126,7 @@ internal fun CustomChartFilterDialog(
     val parsedValue = valueInput.trim().toIntOrNull()
     val isValidValue = parsedValue != null && parsedValue in 1..selectedUnit.maxValue
     val previewCount = remember(selectedUnit, parsedValue, isValidValue, validSnapshots, lastKnownCount, lastCheckTimestampMs) {
-        if (!isValidValue || parsedValue == null) {
+        if (parsedValue == null || parsedValue !in 1..selectedUnit.maxValue) {
             null
         } else {
             buildTelemetryChartPoints(

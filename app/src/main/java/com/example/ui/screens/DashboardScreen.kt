@@ -71,7 +71,9 @@ fun DashboardScreen(
 ) {
     val prefs = state.prefs
     val runtime = state.runtime
-    val activeProfile = state.counters.firstOrNull { it.key == prefs.activeCounterKey }
+    val activeProfile = remember(state.counters, prefs.activeCounterKey) {
+        state.counters.firstOrNull { it.key == prefs.activeCounterKey }
+    }
     val isActive = activeProfile?.isMonitoringEnabled ?: prefs.isMonitoringEnabled
     val isActiveCheckingNow = runtime.isCounterChecking(prefs.activeCounterKey) ||
         (runtime.checkingCounterKeys.isEmpty() && runtime.isCheckingNow)
@@ -100,9 +102,9 @@ fun DashboardScreen(
         ((it - nowMs) / 1000L).coerceAtLeast(0L)
     }
 
-    val activeAccentColor = Color(
-        activeProfile?.effectiveAccentColorArgb ?: CounterAccentPalette.CRIMSON_ARGB
-    )
+    val activeAccentColor = remember(activeProfile?.effectiveAccentColorArgb) {
+        Color(activeProfile?.effectiveAccentColorArgb ?: CounterAccentPalette.CRIMSON_ARGB)
+    }
     val activeIntervalSeconds = activeProfile?.effectiveIntervalSeconds(prefs.intervalSeconds)
         ?: prefs.intervalSeconds
     val monitoringIntervalLabel = remember(activeIntervalSeconds) {
@@ -155,7 +157,7 @@ fun DashboardScreen(
             !hasNotificationPermission ||
             !hasOverlayPermission
         if (needsUnifiedPermissions) {
-            item(key = "dashboard_unified_permissions") {
+            item(key = "dashboard_unified_permissions", contentType = "permissions_strip") {
                 UnifiedPermissionsStrip(
                     isIgnoringBatteryOptimizations = isIgnoringBatteryOptimizations,
                     isBackgroundRestricted = isBackgroundRestricted,
@@ -175,7 +177,7 @@ fun DashboardScreen(
         }
 
         if (!isBackupFolderLinked) {
-            item(key = "dashboard_backup_folder_permissions") {
+            item(key = "dashboard_backup_folder_permissions", contentType = "permissions_strip") {
                 BackupFolderPermissionStrip(
                     onRequestBackupFolderAccess = onRequestBackupFolderAccess,
                 )
@@ -183,7 +185,7 @@ fun DashboardScreen(
         }
 
         if (prefs.needsAlertToneSelection) {
-            item(key = "dashboard_alert_tone_prompt") {
+            item(key = "dashboard_alert_tone_prompt", contentType = "prompt_button") {
                 AlertTonePromptButton(
                     onPickAlertTone = onPickAlertTone,
                 )
@@ -191,7 +193,7 @@ fun DashboardScreen(
         }
 
         if (state.counters.isNotEmpty()) {
-            item(key = "dashboard_counter_switcher") {
+            item(key = "dashboard_counter_switcher", contentType = "counter_switcher") {
                 CounterSwitcherBar(
                     counters = state.counters,
                     activeCounterKey = prefs.activeCounterKey,
@@ -200,7 +202,7 @@ fun DashboardScreen(
             }
         }
 
-        item(key = "dashboard_hero_counter") {
+        item(key = "dashboard_hero_counter", contentType = "hero_card") {
             val inQuietNow = prefs.quietHoursEnabled && QuietHoursHelper.isWithinQuietHours(
                 nowMs = nowMs,
                 startMinutes = prefs.quietStartMinutes,
@@ -230,7 +232,7 @@ fun DashboardScreen(
         }
 
         if (prefs.lastChangedTimestampMs != null || effectiveLastSuddenIncreaseTimestampMs != null) {
-            item(key = "dashboard_cadence_stopwatch") {
+            item(key = "dashboard_cadence_stopwatch", contentType = "cadence_strip") {
                 CadenceAndStopwatchStrip(
                     lastChangedTimestampMs = prefs.lastChangedTimestampMs,
                     lastSuddenIncreaseTimestampMs = effectiveLastSuddenIncreaseTimestampMs,
@@ -240,14 +242,14 @@ fun DashboardScreen(
             }
         }
 
-        item(key = "dashboard_telemetry_stats") {
+        item(key = "dashboard_telemetry_stats", contentType = "stats_grid") {
             TelemetryStatsGrid(
                 decreasedSinceLastSuddenIncrease = state.decreasedSinceLastSuddenIncrease,
                 lastCheckMs = state.lastCompletedCheckTimestampMs,
             )
         }
 
-        item(key = "dashboard_telemetry_sparkline") {
+        item(key = "dashboard_telemetry_sparkline", contentType = "chart_card") {
             TelemetrySparklineCard(
                 points = state.chartPoints,
                 lastKnownCount = prefs.lastKnownCount,
@@ -270,7 +272,7 @@ fun DashboardScreen(
             )
         }
 
-        item(key = "dashboard_snapshot_cleanup") {
+        item(key = "dashboard_snapshot_cleanup", contentType = "cleanup_card") {
             val activeKey = activeProfile?.key ?: prefs.activeCounterKey
             val activeTitle = activeProfile?.title ?: prefs.activeCounterName
             SnapshotCleanupCard(
@@ -286,7 +288,7 @@ fun DashboardScreen(
             )
         }
 
-        item(key = "dashboard_golden_hours_heatmap") {
+        item(key = "dashboard_golden_hours_heatmap", contentType = "heatmap_card") {
             DropHeatmapCard(snapshots = activeHeatmapSnapshots)
         }
     }

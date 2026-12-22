@@ -94,25 +94,35 @@ fun HeroCounterCard(
     onStopMonitoring: () -> Unit,
     onCheckNow: () -> Unit,
 ) {
-    val pulseTransition = rememberInfiniteTransition(label = "radarPulse")
-    val pulseScale by pulseTransition.animateFloat(
-        initialValue = 1f,
-        targetValue = 1.45f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1100),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "pulseScale",
-    )
-    val pulseAlpha by pulseTransition.animateFloat(
-        initialValue = 0.7f,
-        targetValue = 0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1100),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "pulseAlpha",
-    )
+    val shouldPulse = isMonitoringActive && !isPausedNoInternet
+    val pulseScale: Float
+    val pulseAlpha: Float
+    if (shouldPulse) {
+        val pulseTransition = rememberInfiniteTransition(label = "radarPulse")
+        val animatedScale by pulseTransition.animateFloat(
+            initialValue = 1f,
+            targetValue = 1.45f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(1100),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "pulseScale",
+        )
+        val animatedAlpha by pulseTransition.animateFloat(
+            initialValue = 0.7f,
+            targetValue = 0f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(1100),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "pulseAlpha",
+        )
+        pulseScale = animatedScale
+        pulseAlpha = animatedAlpha
+    } else {
+        pulseScale = 1f
+        pulseAlpha = 0f
+    }
 
     val cardBorderBrush = remember(isMonitoringActive) {
         if (isMonitoringActive) {
@@ -291,7 +301,7 @@ fun HeroCounterCard(
                                     style = MaterialTheme.typography.labelSmall.copy(
                                         fontFamily = JetBrainsMonoFamily,
                                     ),
-                                    color = Color(0xFFD0D5E0),
+                                    color = Color.White.copy(alpha = 0.84f),
                                     maxLines = 1,
                                     softWrap = false,
                                     overflow = TextOverflow.Ellipsis,
@@ -411,7 +421,7 @@ fun HeroCounterCard(
                     Text(
                         text = stringResource(R.string.no_reading_hint),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = Color(0xFF9EA5B5),
+                        color = Color.White.copy(alpha = 0.68f),
                     )
                 }
 

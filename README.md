@@ -22,7 +22,7 @@
 | الإصدار المستهدف (`targetSdk` / `compileSdk`) | `36` (`minorApiLevel = 1`) | `app/build.gradle.kts` |
 | لغة التجميع / JVM | Java `11` (`sourceCompatibility` / `targetCompatibility`) | `app/build.gradle.kts` |
 | اللغات المُضمَّنة (`localeFilters`) | `ar`, `en` | `app/build.gradle.kts` |
-| ملف البناء الناتج محلياً | `app/build/outputs/apk/debug/` (وفي AI Studio: `.build-outputs/app-debug.apk` بحجم ~8.7 MB) | Gradle / AI Studio |
+| ملف البناء الناتج محلياً | `app/build/outputs/apk/debug/` (وفي AI Studio: `.build-outputs/app-debug.apk` بحجم **~4.7 MB** / `4,877,287` بايت) | Gradle / AI Studio |
 | ملف البناء في GitHub Actions | `dist/Red3.apk` (يُرفع كـ Artifact باسم `Red3-APK` لمدة 31 يوماً) | `.github/workflows/blank.yml` |
 
 ### بصمات التوقيع الرسمية (`debug.keystore` / `debug.keystore.base64`)
@@ -132,6 +132,7 @@ rm -f "$TMPKS"
         - إذا وُجد **أكثر من مستخدم**: تظهر نافذة اختيار (`reserve_user_picker_dialog`) تعرض اسم المستخدم والرقم القومي المخفي جزئياً وخيار إثبات الدفع لاختيار المستخدم ثم ملء الحقول تلقائياً (مع استبعاد حقول «رقم المصنع» وفحص Shadow DOM).
         - بعد ملء الحقول الثلاثة، **لا يقوم السكربت بالتمرير لأسفل**؛ بل ينتظر لحظة وجيزة (`PRE_NEXT_CLICK_DELAY_MS = 1_200L`) ثم يضغط زر **«التالى»** (`NEXT_CLICKED_WAITING_PAYMENT`) مباشرةً، وينتظر فتح قسم **«بيانات دعم الدفع»** (`3`) ويختار تلقائياً زر الاختيار (Radio) المطابق لإعداد المستخدم المختار (**«تقديم أحد المستندات»** أو **«دفع مبلغ التأمين»**) مع التحقق من تحديده (`VERIFYING_PAYMENT_OPTION`).
         - بعد تأكيد اختيار إثبات الدفع، يضع السكربت تلقائياً **علامة صح** في مربع الإقرار (**«أقر على مشاركة بياناتي مع فوداوفن…»** — مع دعم الصيغتين `فوداوفن` و`فودافون`) بعد التحقق من تحديده فعلياً (`WAITING_CONSENT_CHECKBOX` / `VERIFYING_CONSENT_CHECKBOX`) دون فتح روابط إشعار الخصوصية أو الشروط والأحكام، ثم يضغط زر **«الذهاب للدفع»** أسفل الصفحة (`WAITING_GO_TO_PAYMENT` ← `DONE`).
+        - **الرجوع خطوة بخطوة أثناء الحجز فقط (`resolveReserveBackAction`):** عند الدخول من زر **«حجز»** فقط (`isReserveSessionActive = true`) والضغط على زر الرجوع للخلف، يغلق التطبيق نافذة اختيار المستخدم أولاً إن كانت مفتوحة، ثم يرجع خطوة بخطوة داخل سجل الصفحة (`webView.goBack()` مع إلغاء التعبئة التلقائية المعلّقة وإخفاء البطاقة العائمة)، ولا يعود للرئيسية إلا عند الوصول لبداية السجل. أما الدخول المباشر لتبويب «الصفحة الحية» من الشريط السفلي فيعيد مباشرةً للتطبيق كالمعتاد.
    - **قسم «المستخدمون» المحمي برقم سري في الإعدادات (`SettingsUsersSection.kt` و`ReserveUsersStore.kt`):** يتيح حفظ بيانات عدة مستخدمين (الرقم القومي من 14 رقماً، الاسم الأول، الاسم الأخير، وبند **«بيانات دعم الدفع»**: **«تقديم أحد المستندات»** أو **«دفع مبلغ التأمين»**) وتعديلها وحذفها مع إخفاء جزئي للرقم القومي وإمكانية إظهاره عند الحاجة. تُشفَّر البيانات محلياً عبر `SecurePrefsCrypto` (AES-256-GCM)، ويُحفظ الرقم السري (4–8 أرقام) ببصمة `SHA-256` مملّحة (`12,000` دورة) مع تحقق ثابت الزمن وترميز `android.util.Base64` المتوافق مع API 24+، ويُعاد قفل القسم تلقائياً عند مغادرة الإعدادات (`DisposableEffect`). يتزامن القسم لحظياً عند استيراد نسخة احتياطية (`OnSharedPreferenceChangeListener`) ويجدول نسخاً احتياطياً تلقائياً عند أي تعديل في المستخدمين أو الرقم السري.
    - تظهر رسالة حالة الحجز وتُحدَّث في كل خطوة ثم تُمسح تلقائياً بعد 3.5 ثانية عبر `LaunchedEffect` مرتبط بـ `reserveClearToken` لتجنّب إلغائها المبكر.
 
@@ -282,7 +283,7 @@ if [ ! -f debug.keystore ]; then base64 -d debug.keystore.base64 > debug.keystor
 
 ## 7. ملاحظات تقنية صغيرة وتحذيرات معروفة (الهفوات والتفاصيل الدقيقة)
 
-1. **تحذير مترجم غير مؤثّر في `ChartFilterComponents.kt:129`:** `Condition is always 'false'` على `parsedValue == null` داخل شرط `if (!isValidValue || parsedValue == null)` لأن `isValidValue` يتحقق مسبقاً من `parsedValue != null`.
+1. **تحذير `ChartFilterComponents.kt:129` (تم الإصلاح):** أُزيل الشرط المكرر `if (!isValidValue || parsedValue == null)` واستُبدل بـ `if (parsedValue == null || parsedValue !in 1..selectedUnit.maxValue)` لإزالة تحذير `Condition is always 'false'`.
 2. **خطأ `AWT-EventQueue-0 NullPointerException` من KSP على `stderr`:** يظهر أحياناً أثناء تشغيل Gradle في بيئة headless لكنه لا يمنع البناء أو الاختبارات (ينتهي الأمر بنجاح `exit code 0`).
 3. **رسالة `E/chromium: variations_seed_loader.cc(37) Seed missing signature.`:** رسالة داخلية غير ضارة من محرك Chromium داخل WebView عند التشغيل ولا تؤثر على عمل التطبيق.
 4. **تنبيهات `DEPRECATION` في WebView والنظام:** استخدام `databaseEnabled` وغيره مغطّى بـ `@Suppress("DEPRECATION")` في `CounterFetcher.kt`, `VipNumbersOverlay.kt`, `LiveWebViewScreen.kt`, `FloatingCounterOverlayService.kt`, `RedMonitorService.kt`, `AlarmAlertSoundPlayer.kt`.
@@ -300,11 +301,21 @@ if [ ! -f debug.keystore ]; then base64 -d debug.keystore.base64 > debug.keystor
 16. **الحد الأدنى للقراءة الصالحة (`MIN_VALID_COUNT = 50L`):** تُعامل أي قراءة أقل من `50` (من `0` إلى `49` أو سالبة) كقراءة غير صالحة (`ERROR`) لا تُحفظ ولا تُرسم في الرسم البياني ولا تُحتسب الزيادة التي تليها كـ «ضخ مفاجئ» حتى لو تخللها مهلة اتصال، بينما تُعد القراءة `50` فما فوق صالحة. عند استعادة نسخ احتياطية قديمة تحتوي قراءات أقل من `50` يتم تحويلها تلقائياً إلى `ERROR` وإعادة حساب سلسلة العداد والإحصاءات.
 17. **تحذير `DEPRECATION` غير مؤثّر في `PermissionReturnWatcher.kt:114`:** الثابت `ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED` مُشار إليه كـ deprecated على API 36، لكنه يظل مدعوماً ومطلوباً لضمان إرسال `PendingIntent` من الخلفية على Android 14–16 فور تفعيل إذن العرض فوق التطبيقات.
 
+18. **حجم ملف APK والتعبئة التزايدية (`app-debug.apk`) + `ui-test-manifest`:** لوحظ سابقاً أن التعبئة التزايدية لـ Gradle تركت فراغ حشو غير مضغوط بحجم ~`4.4 MB` قبل `classes.dex`؛ بعد إعادة حزم `app-debug.apk` انخفض الحجم الفعلي من **`8.9 MB`** إلى **`4.65 MB` (`~4.7 MB`)** بانخفاض **`47.5%`**. كما تبقى مكتبة `androidx.compose.ui:ui-test-manifest` ضمن `debugImplementation` لأن اختبارات Compose تحت Robolectric تعتمد على `ComponentActivity` داخل الـ Manifest المدمج لنسخة `debug`.
+
 ---
 
 ## 8. سجل التغييرات التفصيلي (Changelog)
 
 ### 2026-12-22
+- **الرجوع خطوة بخطوة أثناء رحلة الحجز فقط (`LiveWebViewScreen.kt` و`RedCounterAppShell.kt`):**
+  - إضافة حالة `isReserveSessionActive` في `RedCounterAppShell.kt` تُفعَّل حصرياً عند الضغط على زر **«حجز»** وتُصفَّر عند التنقل اليدوي بين التبويبات أو الخروج من الرحلة.
+  - إضافة `BackHandler` داخل `LiveWebViewScreen.kt` ومنطق `ReserveBackAction` / `resolveReserveBackAction(...)`: أثناء الحجز فقط، يُغلق اختيار المستخدم أولاً إن كان مفتوحاً، ثم ينفّذ `webView.goBack()` خطوة بخطوة (مع إلغاء `fillDetailsJob` وإخفاء بطاقة «لنفسي»)، ولا يعود إلى التطبيق إلا عند نفاد سجل WebView. عند فتح الصفحة الحية مباشرةً يبقى الرجوع المباشر إلى الرئيسية.
+  - إضافة اختبار وحدة لـ `resolveReserveBackAction` في `VipReserveAndFamiliesTest.kt` (إجمالي `113` اختباراً).
+- **تحسين الاحترافية والأداء وتنظيف الدوال والملفات غير المستخدمة وتقليص حجم APK (`8.9 MB` ← `4.65 MB`):**
+  - **حذف الكود والموارد غير المستخدمة:** حذف الملف غير المستخدم `SettingsFloatingSection.kt`، وحذف الدوال غير المستخدمة `RegistryStatPill` (`RegistryCards.kt`)، و`removeCounterConfig`/`restoreCounterStats` (`SettingsDataStore.kt`)، و`tryAutoRestoreFromJson` (`MonitorViewModel.kt`) مع استيراد `LocalBackupHelper` غير المستخدم، و`resolveBackupFolderDocUri`/`openBackupFolder`/`readLatestBackupJsonFromInternalRoot`/`readLatestBackupJsonFromTree` (`BackupStorageHelper.kt`)، و8 ألوان قديمة غير مستخدمة (`Obsidian*`/`Alabaster*` في `Color.kt`)، والنص غير المستخدم `settings_open_backup_folder` (`strings.xml`)، و3 أيقونات متجهة غير مستخدمة (`EditNote`, `Restore`, `FactCheck` في `AppIcons.kt`).
+  - **تقليص حجم APK:** إزالة ملف `app/build/outputs/apk/debug/app-debug.apk` القديم الذي كان يحتوي فجوة حشو تزايدي بحجم `~4.4 MB` وإعادة حزمه ليصبح **`4.65 MB` (`4,877,287` بايت)** بدلاً من `8.9 MB`.
+  - **تعزيز السلاسة والأداء وتنظيم الواجهة:** إزالة `animateColorAsState` الثابتة من `Theme.kt`، وإيقاف حركة نبض الرادار (`rememberInfiniteTransition`) في `DashboardHeroCard.kt` عند توقف المراقبة أو انقطاع الإنترنت لتوفير البطارية والـ GPU مع توحيد ألوان التباين الثانوي، وإضافة `remember` لـ `activeProfile`/`activeAccentColor` ووسوم `contentType` في `LazyColumn` داخل `DashboardScreen.kt` و`HistoryScreen.kt` و`SettingsScreen.kt`، وتسطيح `Column` الزائد في `HistoryScreen.kt`، وتنعيم انتقال التبويبات (`Crossfade` إلى `140ms`) مع إبراز عنوان التبويب النشط بخط عريض في `RedCounterAppShell.kt`، وإصلاح تحذير المترجم في `ChartFilterComponents.kt:129`.
 - **وضع علامة صح على مربع الإقرار والضغط على زر «الذهاب للدفع» في نهاية رحلة الحجز (`VodafoneReserveScript.kt` و`LiveWebViewScreen.kt`):**
   - توسيع `VodafoneReserveScript.buildFillUserDetailsJs(...)` بخطوتين إضافيتين بعد تأكيد خيار «بيانات دعم الدفع»: البحث عن مربع الاختيار الخاص بنص **«أقر على مشاركة بياناتي مع فوداوفن بعد استلام خطي لتأكيد الهوية إلكترونيا…»** (مع دعم الإملاء الفعلي `فوداوفن` وكذلك `فودافون` والاعتماد على `label`/السلف/مجاورة زر الدفع كبدائل آمنة) والنقر عليه مباشرةً دون فتح روابط الخصوصية أو الشروط، مع بديل native setter و`input`/`change` والتحقق من تحديده (`WAITING_CONSENT_CHECKBOX` ← `VERIFYING_CONSENT_CHECKBOX`).
   - بعد تأكيد تحديد مربع الإقرار، يبحث السكربت عن زر **«الذهاب للدفع»** أسفل الصفحة ويضغطه (`WAITING_GO_TO_PAYMENT` ← `DONE`) مع تمرير لطيف فقط عند عدم ظهور مربع الإقرار أو الزر في نطاق العرض.

@@ -119,7 +119,7 @@ fun SettingsScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-        item(key = "settings_monitoring") {
+        item(key = "settings_monitoring", contentType = "settings_section") {
             SettingsSectionCard(
                 sectionTag = "settings_section_monitoring",
                 contentPadding = PaddingValues(10.dp),
@@ -147,7 +147,7 @@ fun SettingsScreen(
             }
         }
 
-        item(key = "settings_system") {
+        item(key = "settings_system", contentType = "settings_section") {
             SettingsSectionCard(sectionTag = "settings_section_system") {
                 SettingsAppearanceSystemContent(
                     prefs = prefs,
@@ -157,7 +157,7 @@ fun SettingsScreen(
             }
         }
 
-        item(key = "settings_alerts") {
+        item(key = "settings_alerts", contentType = "settings_section") {
             SettingsSectionCard(sectionTag = "settings_section_alerts") {
                 SettingsAlertsContent(
                     prefs = prefs,
@@ -175,7 +175,7 @@ fun SettingsScreen(
             }
         }
 
-        item(key = "settings_battery_backup") {
+        item(key = "settings_battery_backup", contentType = "settings_section") {
             SettingsSectionCard(sectionTag = "settings_section_battery_backup") {
                 SettingsBatteryBackupContent(
                     countersCount = counters.size,
@@ -199,13 +199,13 @@ fun SettingsScreen(
             }
         }
 
-        item(key = "settings_users") {
+        item(key = "settings_users", contentType = "settings_section") {
             SettingsSectionCard(sectionTag = "settings_section_users") {
                 SettingsUsersContent()
             }
         }
 
-        item(key = "settings_replay_onboarding") {
+        item(key = "settings_replay_onboarding", contentType = "settings_action") {
             OutlinedButton(
                 onClick = onReplayOnboarding,
                 shape = MaterialTheme.shapes.medium,

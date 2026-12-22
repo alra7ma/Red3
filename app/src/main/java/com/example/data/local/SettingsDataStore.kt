@@ -346,16 +346,6 @@ class SettingsDataStore(private val context: Context) {
         }
     }
 
-    suspend fun removeCounterConfig(counterKey: String) {
-        context.monitorDataStore.edit { prefs ->
-            val map = readCounterConfigs(prefs).toMutableMap()
-            if (map.remove(counterKey) != null) {
-                prefs[Keys.COUNTER_CONFIGS_JSON] = serializeCounterConfigs(map)
-            }
-            prefs.remove(monitoringEnabledKey(counterKey))
-        }
-    }
-
     private fun serializeCounterConfigs(configs: Map<String, CounterConfig>): String =
         SettingsJsonCodec.encodeCounterConfigs(configs)
 
@@ -615,12 +605,6 @@ class SettingsDataStore(private val context: Context) {
     suspend fun resetStats(counterKey: String) {
         context.monitorDataStore.edit { prefs ->
             clearCounterStats(prefs, counterKey)
-        }
-    }
-
-    suspend fun restoreCounterStats(counterKey: String, stats: CounterStats) {
-        context.monitorDataStore.edit { prefs ->
-            writeCounterStats(prefs, counterKey, stats)
         }
     }
 

@@ -1,8 +1,6 @@
 package com.example.ui.theme
 
 import android.os.Build
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -14,7 +12,6 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
@@ -141,21 +138,14 @@ fun RedCounterTheme(
     content: @Composable () -> Unit,
 ) {
     val effectiveDark = darkTheme || oledMode
-    val animatedAccent by animateColorAsState(
-        targetValue = CarbonEmeraldBundle.primary,
-        animationSpec = tween(durationMillis = 120),
-        label = "theme_accent",
-    )
-    val animatedBundle = CarbonEmeraldBundle.copy(primary = animatedAccent)
-
     val colorScheme = when {
-        oledMode -> buildOledColorScheme(animatedBundle)
+        oledMode -> buildOledColorScheme(CarbonEmeraldBundle)
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             val context = LocalContext.current
             if (effectiveDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
-        effectiveDark -> buildDarkColorScheme(animatedBundle)
-        else -> buildLightColorScheme(animatedBundle)
+        effectiveDark -> buildDarkColorScheme(CarbonEmeraldBundle)
+        else -> buildLightColorScheme(CarbonEmeraldBundle)
     }
 
     CompositionLocalProvider(

@@ -115,6 +115,7 @@ fun RedCounterMonitorRoot(
     var pendingOverlayEnableAfterGrant by remember { mutableStateOf(false) }
     var pendingReserveNumber by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingReserveNonce by rememberSaveable { mutableLongStateOf(0L) }
+    var isReserveSessionActive by rememberSaveable { mutableStateOf(false) }
     var vipTabLaunch by remember {
         mutableStateOf(
             VipNumbersLaunch(
@@ -146,6 +147,7 @@ fun RedCounterMonitorRoot(
         }
         pendingReserveNumber = cleanNumber
         pendingReserveNonce += 1L
+        isReserveSessionActive = true
         currentTab = AppTab.LIVE_PAGE
         Toast.makeText(
             context,
@@ -710,11 +712,13 @@ fun RedCounterMonitorRoot(
         if (tab == AppTab.VIP && currentTab != AppTab.VIP) {
             tabBeforeVip = currentTab
         }
+        isReserveSessionActive = false
         currentTab = tab
     }
     val fullscreenChartController = remember { com.example.ui.components.FullscreenChartHostController() }
 
     BackHandler(enabled = currentTab != AppTab.DASHBOARD && !isVipStandaloneActive) {
+        isReserveSessionActive = false
         currentTab = AppTab.DASHBOARD
     }
 
@@ -789,6 +793,7 @@ fun RedCounterMonitorRoot(
                                 label = {
                                     Text(
                                         text = stringResource(tab.titleRes),
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                         maxLines = 1,
                                         softWrap = false,
                                         overflow = TextOverflow.Ellipsis,
@@ -822,6 +827,7 @@ fun RedCounterMonitorRoot(
                                 label = {
                                     Text(
                                         text = stringResource(tab.titleRes),
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                         maxLines = 1,
                                         softWrap = false,
                                         overflow = TextOverflow.Ellipsis,
@@ -848,7 +854,7 @@ fun RedCounterMonitorRoot(
                     }
                     Crossfade(
                         targetState = currentTab,
-                        animationSpec = tween(durationMillis = 85),
+                        animationSpec = tween(durationMillis = 140),
                         label = "tab_crossfade",
                         modifier = contentWidthModifier,
                     ) { tab ->
@@ -910,6 +916,11 @@ fun RedCounterMonitorRoot(
                                 pendingReserveNumber = pendingReserveNumber,
                                 reserveRequestNonce = pendingReserveNonce,
                                 onReserveHandled = { pendingReserveNumber = null },
+                                isReserveFlowActive = isReserveSessionActive,
+                                onExitReserveFlow = {
+                                    isReserveSessionActive = false
+                                    currentTab = AppTab.DASHBOARD
+                                },
                             )
 
                             AppTab.VIP -> {

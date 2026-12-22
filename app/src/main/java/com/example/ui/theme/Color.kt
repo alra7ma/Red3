@@ -5,20 +5,10 @@ import androidx.compose.ui.graphics.Color
 val VodafoneCrimson = Color(0xFFE60000)
 val VodafoneDeepRed = Color(0xFFB8000F)
 
-val ObsidianBg = Color(0xFF0C0D12)
-val ObsidianSurface = Color(0xFF14161D)
-val ObsidianSurfaceHigh = Color(0xFF1E222C)
-val ObsidianOutline = Color(0xFF2D3242)
-
 val OledPureBlack = Color(0xFF000000)
 val OledSurface = Color(0xFF07090F)
 val OledSurfaceHigh = Color(0xFF101420)
 val OledOutline = Color(0xFF232A3D)
-
-val AlabasterBg = Color(0xFFF8F9FC)
-val AlabasterSurface = Color(0xFFFFFFFF)
-val AlabasterSurfaceHigh = Color(0xFFEEF1F7)
-val AlabasterOutline = Color(0xFFDCE1EC)
 
 val SignalEmerald = Color(0xFF00C853)
 val SignalEmeraldDark = Color(0xFF003919)

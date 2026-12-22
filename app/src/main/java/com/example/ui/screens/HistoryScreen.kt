@@ -206,41 +206,39 @@ fun HistoryScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            item(key = "history_title_and_actions") {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "سجل $headingCounterLabel (${CountFormatter.formatCount(filtered.size)})",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.weight(1f),
-                        )
-                        if (realSnapshots.size > 1) {
-                            TextButton(
-                                onClick = { showConfirmClear = true },
-                                modifier = Modifier.testTag("clear_history_button"),
-                                colors = ButtonDefaults.textButtonColors(
-                                    contentColor = MaterialTheme.colorScheme.error,
-                                ),
-                            ) {
-                                Icon(
-                                    imageVector = AppIcons.Filled.DeleteSweep,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(modifier = Modifier.size(6.dp))
-                                Text(text = stringResource(R.string.btn_clear_history))
-                            }
+            item(key = "history_title_and_actions", contentType = "header") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "سجل $headingCounterLabel (${CountFormatter.formatCount(filtered.size)})",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (realSnapshots.size > 1) {
+                        TextButton(
+                            onClick = { showConfirmClear = true },
+                            modifier = Modifier.testTag("clear_history_button"),
+                            colors = ButtonDefaults.textButtonColors(
+                                contentColor = MaterialTheme.colorScheme.error,
+                            ),
+                        ) {
+                            Icon(
+                                imageVector = AppIcons.Filled.DeleteSweep,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.size(6.dp))
+                            Text(text = stringResource(R.string.btn_clear_history))
                         }
                     }
                 }
             }
 
-            item(key = "history_snapshot_cleanup") {
+            item(key = "history_snapshot_cleanup", contentType = "cleanup_card") {
                 SnapshotCleanupCard(
                     counterKey = activeCounterKey,
                     counterLabel = selectedCounterLabel,
@@ -256,7 +254,7 @@ fun HistoryScreen(
             }
 
             if (filtered.isEmpty()) {
-                item(key = "empty_history_notice") {
+                item(key = "empty_history_notice", contentType = "empty_notice") {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         shape = MaterialTheme.shapes.large,
@@ -305,7 +303,7 @@ fun HistoryScreen(
                     }
                 }
             } else {
-                items(filtered, key = { it.id }) { snapshot ->
+                items(filtered, key = { it.id }, contentType = { "snapshot_row" }) { snapshot ->
                     val isZeroAnchor = snapshot.isZeroBaselineAnchor()
                     val isLatestReal = snapshot.id == latestRealSnapshotId
                     SnapshotRowCard(

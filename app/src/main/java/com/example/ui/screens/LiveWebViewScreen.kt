@@ -14,6 +14,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -89,6 +90,8 @@ fun LiveWebViewScreen(
     pendingReserveNumber: String? = null,
     reserveRequestNonce: Long = 0L,
     onReserveHandled: () -> Unit = {},
+    isReserveFlowActive: Boolean = false,
+    onExitReserveFlow: () -> Unit = {},
     loadReserveUsers: (() -> List<ReserveUserProfile>)? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -212,6 +215,35 @@ fun LiveWebViewScreen(
             webView.setBackgroundColor(themeSpec.backgroundArgb)
             runCatching {
                 webView.evaluateJavascript(WebViewThemeScript.buildApplyThemeJs(themeSpec), null)
+            }
+        }
+    }
+
+    val isReserveBackInterceptActive = isReserveFlowActive ||
+        (reserveRequestNonce > 0L && !pendingReserveNumber.isNullOrBlank())
+    BackHandler(enabled = isReserveBackInterceptActive && webViewAlive) {
+        when (
+            resolveReserveBackAction(
+                isReserveFlowActive = isReserveBackInterceptActive,
+                isUserPickerOpen = pickerUsers != null,
+                canWebViewGoBack = runCatching { webView.canGoBack() }.getOrDefault(false),
+            )
+        ) {
+            ReserveBackAction.DISMISS_USER_PICKER -> {
+                pickerUsers = null
+            }
+            ReserveBackAction.WEBVIEW_GO_BACK -> {
+                fillDetailsJob?.cancel()
+                fillDetailsJob = null
+                showChooseMyselfPrompt = false
+                reserveStatusText = null
+                runCatching { webView.goBack() }
+            }
+            ReserveBackAction.EXIT_TO_APP -> {
+                fillDetailsJob?.cancel()
+                fillDetailsJob = null
+                showChooseMyselfPrompt = false
+                onExitReserveFlow()
             }
         }
     }
@@ -862,4 +894,21 @@ fun LiveWebViewScreen(
             }
         }
     }
+}
+
+internal enum class ReserveBackAction {
+    EXIT_TO_APP,
+    DISMISS_USER_PICKER,
+    WEBVIEW_GO_BACK,
+}
+
+internal fun resolveReserveBackAction(
+    isReserveFlowActive: Boolean,
+    isUserPickerOpen: Boolean,
+    canWebViewGoBack: Boolean,
+): ReserveBackAction = when {
+    !isReserveFlowActive -> ReserveBackAction.EXIT_TO_APP
+    isUserPickerOpen -> ReserveBackAction.DISMISS_USER_PICKER
+    canWebViewGoBack -> ReserveBackAction.WEBVIEW_GO_BACK
+    else -> ReserveBackAction.EXIT_TO_APP
 }

@@ -406,4 +406,48 @@ class VipReserveAndFamiliesTest {
         assertEquals(1, afterDelete.size)
         assertEquals("u2", afterDelete[0].id)
     }
+
+    @Test
+    fun `reserve back navigation steps back only during active reserve flow`() {
+        assertEquals(
+            com.example.ui.screens.ReserveBackAction.EXIT_TO_APP,
+            com.example.ui.screens.resolveReserveBackAction(
+                isReserveFlowActive = false,
+                isUserPickerOpen = false,
+                canWebViewGoBack = true,
+            ),
+        )
+        assertEquals(
+            com.example.ui.screens.ReserveBackAction.EXIT_TO_APP,
+            com.example.ui.screens.resolveReserveBackAction(
+                isReserveFlowActive = false,
+                isUserPickerOpen = true,
+                canWebViewGoBack = true,
+            ),
+        )
+        assertEquals(
+            com.example.ui.screens.ReserveBackAction.DISMISS_USER_PICKER,
+            com.example.ui.screens.resolveReserveBackAction(
+                isReserveFlowActive = true,
+                isUserPickerOpen = true,
+                canWebViewGoBack = true,
+            ),
+        )
+        assertEquals(
+            com.example.ui.screens.ReserveBackAction.WEBVIEW_GO_BACK,
+            com.example.ui.screens.resolveReserveBackAction(
+                isReserveFlowActive = true,
+                isUserPickerOpen = false,
+                canWebViewGoBack = true,
+            ),
+        )
+        assertEquals(
+            com.example.ui.screens.ReserveBackAction.EXIT_TO_APP,
+            com.example.ui.screens.resolveReserveBackAction(
+                isReserveFlowActive = true,
+                isUserPickerOpen = false,
+                canWebViewGoBack = false,
+            ),
+        )
+    }
 }
