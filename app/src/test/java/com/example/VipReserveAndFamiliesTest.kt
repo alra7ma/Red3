@@ -293,21 +293,31 @@ class VipReserveAndFamiliesTest {
     }
 
     @Test
-    fun `fill user details script embeds escaped profile fields and excludes factory serial input`() {
+    fun `fill user details script embeds escaped profile fields excludes factory serial and selects payment proof after next`() {
         val js = VodafoneReserveScript.buildFillUserDetailsJs(
             nationalId = "2990101-1234567",
             firstName = "أحمد",
             lastName = "محمد",
+            paymentProofOption = "DEPOSIT",
+            attemptNonce = 42L,
         )
         assertTrue(js.contains("29901011234567"))
         assertTrue(js.contains("أحمد"))
         assertTrue(js.contains("محمد"))
+        assertTrue(js.contains("DEPOSIT"))
+        assertTrue(js.contains("fill_42"))
         assertTrue(js.contains("المصنع"))
         assertTrue(js.contains("el.maxLength === 14"))
         assertTrue(js.contains("الرقم القومي"))
         assertTrue(js.contains("الاسم الاول"))
         assertTrue(js.contains("الاسم الاخير"))
-        assertTrue(js.contains("allFilled"))
+        assertTrue(js.contains("التالي"))
+        assertTrue(js.contains("NEXT_CLICKED_WAITING_PAYMENT"))
+        assertTrue(js.contains("بيانات دعم الدفع"))
+        assertTrue(js.contains("تقديم احد المستندات"))
+        assertTrue(js.contains("دفع مبلغ التامين"))
+        assertTrue(js.contains("VERIFYING_PAYMENT_OPTION"))
+        assertTrue(js.contains("paymentSelected"))
         assertTrue(js.contains("queryAllDeep"))
     }
 
@@ -340,26 +350,43 @@ class VipReserveAndFamiliesTest {
             nationalId = "29901011234567",
             firstName = "أحمد",
             lastName = "علي",
+            paymentProofOption = com.example.util.PaymentProofOption.DOCUMENTS,
         )
         val u2 = com.example.util.ReserveUserProfile(
             id = "u2",
             nationalId = "30002027654321",
             firstName = "سارة",
             lastName = "حسن",
+            paymentProofOption = com.example.util.PaymentProofOption.DEPOSIT,
         )
         assertEquals("••••••••••4567", u1.maskedNationalId())
         assertEquals("أحمد علي", u1.fullName)
+        assertEquals(
+            com.example.util.PaymentProofOption.DOCUMENTS,
+            com.example.util.PaymentProofOption.fromStored(null),
+        )
+        assertEquals(
+            com.example.util.PaymentProofOption.DEPOSIT,
+            com.example.util.PaymentProofOption.fromStored("DEPOSIT"),
+        )
 
         store.upsertUser(u1)
         store.upsertUser(u2)
         val loaded = store.loadUsers()
         assertEquals(2, loaded.size)
         assertEquals("29901011234567", loaded[0].nationalId)
+        assertEquals(com.example.util.PaymentProofOption.DOCUMENTS, loaded[0].paymentProofOption)
         assertEquals("سارة حسن", loaded[1].fullName)
+        assertEquals(com.example.util.PaymentProofOption.DEPOSIT, loaded[1].paymentProofOption)
 
-        val updated = u1.copy(firstName = "محمود")
+        val updated = u1.copy(
+            firstName = "محمود",
+            paymentProofOption = com.example.util.PaymentProofOption.DEPOSIT,
+        )
         store.upsertUser(updated)
-        assertEquals("محمود علي", store.loadUsers().first { it.id == "u1" }.fullName)
+        val reloadedU1 = store.loadUsers().first { it.id == "u1" }
+        assertEquals("محمود علي", reloadedU1.fullName)
+        assertEquals(com.example.util.PaymentProofOption.DEPOSIT, reloadedU1.paymentProofOption)
 
         store.deleteUser("u1")
         val afterDelete = store.loadUsers()

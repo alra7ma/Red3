@@ -24,6 +24,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -42,6 +43,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.example.ui.icons.AppIcons
+import com.example.util.PaymentProofOption
 import com.example.util.ReserveUserProfile
 import com.example.util.ReserveUsersStore
 
@@ -312,6 +314,12 @@ fun SettingsUsersContent() {
                                         color = MaterialTheme.colorScheme.primary,
                                     )
                                 }
+                                Text(
+                                    text = "إثبات الدفع: ${user.paymentProofOption.label}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.testTag("reserve_user_payment_option_${user.id}"),
+                                )
                             }
                             IconButton(
                                 onClick = {
@@ -394,6 +402,9 @@ private fun ReserveUserEditDialog(
     var nationalId by remember(initialUser) { mutableStateOf(initialUser?.nationalId.orEmpty()) }
     var firstName by remember(initialUser) { mutableStateOf(initialUser?.firstName.orEmpty()) }
     var lastName by remember(initialUser) { mutableStateOf(initialUser?.lastName.orEmpty()) }
+    var paymentProofOption by remember(initialUser) {
+        mutableStateOf(initialUser?.paymentProofOption ?: PaymentProofOption.DOCUMENTS)
+    }
     var errorText by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
@@ -440,6 +451,55 @@ private fun ReserveUserEditDialog(
                         .fillMaxWidth()
                         .testTag("user_last_name_input"),
                 )
+                Spacer(modifier = Modifier.padding(top = 2.dp))
+                Text(
+                    text = "بيانات دعم الدفع",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                PaymentProofOption.entries.forEach { option ->
+                    val selected = paymentProofOption == option
+                    Surface(
+                        onClick = { paymentProofOption = option },
+                        shape = MaterialTheme.shapes.small,
+                        color = if (selected) {
+                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                        } else {
+                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+                        },
+                        border = BorderStroke(
+                            width = 1.dp,
+                            color = if (selected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
+                            },
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("user_payment_option_${option.name}"),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(
+                                selected = selected,
+                                onClick = { paymentProofOption = option },
+                            )
+                            Text(
+                                text = option.label,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                    }
+                }
                 errorText?.let { msg ->
                     Text(
                         text = msg,
@@ -471,6 +531,7 @@ private fun ReserveUserEditDialog(
                                 nationalId = cleanId,
                                 firstName = cleanFirst,
                                 lastName = cleanLast,
+                                paymentProofOption = paymentProofOption,
                             ),
                         )
                     }

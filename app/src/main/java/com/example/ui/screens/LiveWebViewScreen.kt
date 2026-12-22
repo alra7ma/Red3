@@ -350,17 +350,22 @@ fun LiveWebViewScreen(
         fillDetailsJob?.cancel()
         fillDetailsJob = scope.launch {
             reserveStatusText = "جاري إدخال بيانات ${user.fullName}…"
+            val attemptNonce = System.currentTimeMillis()
             val js = VodafoneReserveScript.buildFillUserDetailsJs(
                 nationalId = user.nationalId,
                 firstName = user.firstName,
                 lastName = user.lastName,
+                paymentProofOption = user.paymentProofOption.name,
+                attemptNonce = attemptNonce,
             )
             var nidDone = false
             var firstDone = false
             var lastDone = false
             var allDone = false
+            var nextDone = false
+            var paymentDone = false
             var attempt = 0
-            while (attempt < 18 && !allDone && webViewAlive && currentPageTrusted) {
+            while (attempt < 36 && !paymentDone && webViewAlive && currentPageTrusted) {
                 attempt += 1
                 val rawResult = kotlinx.coroutines.suspendCancellableCoroutine<String?> { cont ->
                     runCatching {
@@ -379,13 +384,34 @@ fun LiveWebViewScreen(
                     nidDone = parsed?.optBoolean("nationalIdFilled") == true || nidDone
                     firstDone = parsed?.optBoolean("firstNameFilled") == true || firstDone
                     lastDone = parsed?.optBoolean("lastNameFilled") == true || lastDone
-                    allDone = parsed?.optBoolean("allFilled") == true
-                    if (allDone) break
+                    allDone = parsed?.optBoolean("allFilled") == true || allDone
+                    nextDone = parsed?.optBoolean("nextClicked") == true || nextDone
+                    paymentDone = parsed?.optBoolean("paymentSelected") == true
+                    when (parsed?.optString("status").orEmpty()) {
+                        "WAITING_FIELDS" -> {
+                            reserveStatusText = "جاري إدخال بيانات ${user.fullName}…"
+                        }
+                        "FIELDS_FILLED_WAITING_NEXT" -> {
+                            reserveStatusText = "تم إدخال بيانات ${user.fullName} • جاري الضغط على «التالي»…"
+                        }
+                        "NEXT_CLICKED_WAITING_PAYMENT", "WAITING_PAYMENT_SECTION" -> {
+                            reserveStatusText = "تم الضغط على «التالي» • بانتظار «بيانات دعم الدفع»…"
+                        }
+                        "VERIFYING_PAYMENT_OPTION" -> {
+                            reserveStatusText = "جاري اختيار «${user.paymentProofOption.label}»…"
+                        }
+                        "DONE" -> {
+                            paymentDone = true
+                            break
+                        }
+                    }
                 }
-                delay(550L)
+                delay(600L)
             }
             reserveStatusText = when {
-                allDone -> "تم إدخال بيانات ${user.fullName} بنجاح"
+                paymentDone -> "تم إدخال بيانات ${user.fullName} واختيار «${user.paymentProofOption.label}»"
+                nextDone -> "تم الضغط على «التالي» • تحقق من اختيار «${user.paymentProofOption.label}»"
+                allDone -> "تم إدخال بيانات ${user.fullName} • اضغط «التالي» للمتابعة"
                 nidDone || firstDone || lastDone -> "تم إدخال جزء من بيانات ${user.fullName} • تحقق من باقي الحقول"
                 else -> "لم يتم العثور على حقول البيانات • تأكد من اختيار «لنفسي» ثم حاول مجدداً"
             }
@@ -756,6 +782,11 @@ fun LiveWebViewScreen(
                                             text = user.maskedNationalId(),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = colorScheme.onSurfaceVariant,
+                                        )
+                                        Text(
+                                            text = user.paymentProofOption.label,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = colorScheme.primary,
                                         )
                                     }
                                 }

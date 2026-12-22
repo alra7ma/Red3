@@ -986,16 +986,40 @@ object VodafoneReserveScript {
         nationalId: String,
         firstName: String,
         lastName: String,
+        paymentProofOption: String = "DOCUMENTS",
+        attemptNonce: Long = 0L,
     ): String {
         val escapedNationalId = JSONObject.quote(nationalId.filter { it.isDigit() })
         val escapedFirstName = JSONObject.quote(firstName.trim())
         val escapedLastName = JSONObject.quote(lastName.trim())
+        val normalizedOption = if (paymentProofOption.equals("DEPOSIT", ignoreCase = true)) "DEPOSIT" else "DOCUMENTS"
+        val escapedOption = JSONObject.quote(normalizedOption)
+        val escapedStateKey = JSONObject.quote("fill_${attemptNonce}")
 
         return """
         (function() {
             var nationalId = $escapedNationalId;
             var firstName = $escapedFirstName;
             var lastName = $escapedLastName;
+            var paymentOption = $escapedOption;
+            var stateKey = $escapedStateKey;
+
+            if (!window.__vfFillStates) {
+                window.__vfFillStates = {};
+            }
+            if (!window.__vfFillStates[stateKey]) {
+                window.__vfFillStates[stateKey] = {
+                    nationalIdFilled: false,
+                    firstNameFilled: false,
+                    lastNameFilled: false,
+                    nextClicked: false,
+                    nextClickedAt: 0,
+                    paymentClicked: false,
+                    paymentSelected: false,
+                    scrollDownCount: 0
+                };
+            }
+            var state = window.__vfFillStates[stateKey];
 
             function queryAllDeep(selector, root) {
                 var results = [];
@@ -1035,6 +1059,35 @@ object VodafoneReserveScript {
                     .replace(/ة/g, "ه");
             }
 
+            function isVisible(el) {
+                if (!el) return false;
+                var style = window.getComputedStyle(el);
+                if (!style || style.display === "none" || style.visibility === "hidden" || parseFloat(style.opacity || "1") === 0) {
+                    return false;
+                }
+                var rect = el.getBoundingClientRect();
+                return rect.width > 0 && rect.height > 0;
+            }
+
+            function isVisibleAllowZeroOpacity(el) {
+                if (!el) return false;
+                var style = window.getComputedStyle(el);
+                if (!style || style.display === "none" || style.visibility === "hidden") {
+                    return false;
+                }
+                var rect = el.getBoundingClientRect();
+                return rect.width > 0 && rect.height > 0;
+            }
+
+            function isDisabled(el) {
+                if (!el) return true;
+                if (el.disabled === true) return true;
+                if ((el.getAttribute("aria-disabled") || "").toLowerCase() === "true") return true;
+                var cls = typeof el.className === "string" ? el.className : "";
+                if (/\bdisabled\b/i.test(cls)) return true;
+                return false;
+            }
+
             function isUsableInput(el) {
                 if (!el || el.disabled || el.readOnly) return false;
                 var type = (el.getAttribute("type") || "text").toLowerCase();
@@ -1042,12 +1095,7 @@ object VodafoneReserveScript {
                     type === "button" || type === "password" || type === "file" || type === "email" || type === "search") {
                     return false;
                 }
-                var style = window.getComputedStyle(el);
-                if (!style || style.display === "none" || style.visibility === "hidden" || parseFloat(style.opacity || "1") === 0) {
-                    return false;
-                }
-                var rect = el.getBoundingClientRect();
-                return rect.width > 0 && rect.height > 0;
+                return isVisible(el);
             }
 
             function getInputMeta(el) {
@@ -1088,92 +1136,370 @@ object VodafoneReserveScript {
                 el.dispatchEvent(new Event("blur", { bubbles: true, composed: true }));
             }
 
-            var inputs = queryAllDeep("input, textarea").filter(isUsableInput);
-            var nidInput = null;
-            var firstInput = null;
-            var lastInput = null;
+            function dispatchTapClick(el, shouldScroll) {
+                if (!el) return false;
+                if (shouldScroll) {
+                    try { el.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (e) {}
+                }
+                try {
+                    if (typeof PointerEvent === "function") {
+                        el.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true, composed: true, view: window }));
+                    }
+                } catch (e) {}
+                try { el.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, composed: true, view: window })); } catch (e) {}
+                try {
+                    if (typeof PointerEvent === "function") {
+                        el.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, cancelable: true, composed: true, view: window }));
+                    }
+                } catch (e) {}
+                try { el.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, cancelable: true, composed: true, view: window })); } catch (e) {}
+                try {
+                    el.click();
+                    return true;
+                } catch (e) {}
+                try {
+                    el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, composed: true, view: window }));
+                    return true;
+                } catch (e) {}
+                return false;
+            }
 
-            for (var i = 0; i < inputs.length; i++) {
-                var el = inputs[i];
-                var meta = getInputMeta(el);
-                if (meta.indexOf("المصنع") !== -1 || meta.indexOf("factory") !== -1 || meta.indexOf("serial") !== -1) {
-                    continue;
+            function makeResponse(status) {
+                var allFilled = (!nationalId || state.nationalIdFilled) &&
+                    (!firstName || state.firstNameFilled) &&
+                    (!lastName || state.lastNameFilled);
+                return JSON.stringify({
+                    status: status,
+                    nationalIdFilled: state.nationalIdFilled,
+                    firstNameFilled: state.firstNameFilled,
+                    lastNameFilled: state.lastNameFilled,
+                    allFilled: allFilled,
+                    nextClicked: state.nextClicked,
+                    paymentSelected: state.paymentSelected
+                });
+            }
+
+            function isPaymentHeadingText(rawText) {
+                var t = normArabic(rawText);
+                return t.indexOf("اثباتات القدره") !== -1 ||
+                    t.indexOf("القدره علي الدفع الشهري") !== -1 ||
+                    (t.indexOf("بيانات دعم الدفع") !== -1 && t.indexOf("اختار واحد") !== -1);
+            }
+
+            function isPaymentSectionOpen() {
+                var bodyText = normArabic(document.body ? (document.body.innerText || document.body.textContent || "") : "");
+                if (bodyText.indexOf("تقديم احد المستندات") !== -1 || bodyText.indexOf("دفع مبلغ التامين") !== -1) {
+                    return true;
                 }
-                if (!nidInput && (
-                    meta.indexOf("الرقم القومي") !== -1 ||
-                    meta.indexOf("رقم البطاقه") !== -1 ||
-                    meta.indexOf("national") !== -1 ||
-                    meta.indexOf("idnumber") !== -1 ||
-                    meta.indexOf("id_number") !== -1 ||
-                    /\bnid\b/.test(meta) ||
-                    el.maxLength === 14
-                )) {
-                    nidInput = el;
-                    continue;
-                }
-                if (!firstInput && (
-                    meta.indexOf("الاسم الاول") !== -1 ||
-                    meta.indexOf("اسمك الاول") !== -1 ||
-                    meta.indexOf("first name") !== -1 ||
-                    meta.indexOf("firstname") !== -1 ||
-                    meta.indexOf("first_name") !== -1 ||
-                    /\bfname\b/.test(meta)
-                )) {
-                    firstInput = el;
-                    continue;
-                }
-                if (!lastInput && (
-                    meta.indexOf("الاسم الاخير") !== -1 ||
-                    meta.indexOf("اسم العائله") !== -1 ||
-                    meta.indexOf("اللقب") !== -1 ||
-                    meta.indexOf("last name") !== -1 ||
-                    meta.indexOf("lastname") !== -1 ||
-                    meta.indexOf("last_name") !== -1 ||
-                    meta.indexOf("surname") !== -1 ||
-                    meta.indexOf("familyname") !== -1 ||
-                    /\blname\b/.test(meta)
-                )) {
-                    lastInput = el;
+                return isPaymentHeadingText(bodyText);
+            }
+
+            function matchesTargetPaymentText(rawText) {
+                var t = normArabic(rawText);
+                if (!t || t.length > 320) return false;
+                if (paymentOption === "DEPOSIT") {
+                    if (t.indexOf("تقديم احد المستندات") !== -1) return false;
+                    return t.indexOf("دفع مبلغ التامين") !== -1 ||
+                        (t.indexOf("مبلغ التامين") !== -1 && t.indexOf("250") !== -1);
+                } else {
+                    if (t.indexOf("دفع مبلغ التامين") !== -1) return false;
+                    return t.indexOf("تقديم احد المستندات") !== -1 ||
+                        t.indexOf("رخصه السياره") !== -1 ||
+                        t.indexOf("بطاقه عضويه النادي") !== -1;
                 }
             }
 
-            var nationalIdFilled = false;
-            var firstNameFilled = false;
-            var lastNameFilled = false;
+            function findNextButton() {
+                var candidates = queryAllDeep("button, a, [role='button'], input[type='button'], input[type='submit']");
+                var best = null;
+                var bestScore = -1e9;
+                for (var i = 0; i < candidates.length; i++) {
+                    var el = candidates[i];
+                    if (!isVisible(el) || isDisabled(el)) continue;
+                    var raw = el.tagName === "INPUT" ? (el.value || "") : (el.textContent || el.innerText || el.getAttribute("aria-label") || "");
+                    var t = normArabic(raw);
+                    if (t !== "التالي" && t !== "next" && t !== "continue") continue;
 
-            if (nidInput && nationalId) {
-                if ((nidInput.value || "").replace(/[^\d]/g, "") !== nationalId) {
-                    setNativeValue(nidInput, nationalId);
+                    var score = 100;
+                    if (t === "التالي") score += 120;
+                    if (el.tagName === "BUTTON") score += 40;
+                    var p = el.parentElement;
+                    for (var d = 0; p && p !== document.body && d < 5; d++) {
+                        var pt = normArabic(p.textContent || "");
+                        if (pt.indexOf("رقم قومي ساريه") !== -1 ||
+                            pt.indexOf("المستندات التاليه") !== -1 ||
+                            pt.indexOf("استلام الشريحه") !== -1) {
+                            score += 220;
+                            break;
+                        }
+                        if (pt.indexOf("بيانات دعم الدفع") !== -1) {
+                            score += 80;
+                        }
+                        p = p.parentElement;
+                    }
+                    if (score > bestScore) {
+                        bestScore = score;
+                        best = el;
+                    }
                 }
-                nationalIdFilled = true;
+                return best;
             }
-            if (firstInput && firstName) {
-                if (norm(firstInput.value || "") !== norm(firstName)) {
-                    setNativeValue(firstInput, firstName);
+
+            function findLabelTextForRadio(radioEl) {
+                if (!radioEl) return "";
+                var parts = [];
+                if (radioEl.id) {
+                    try {
+                        var lbl = document.querySelector("label[for='" + radioEl.id + "']");
+                        if (lbl) parts.push(lbl.textContent || lbl.innerText || "");
+                    } catch (e) {}
                 }
-                firstNameFilled = true;
-            }
-            if (lastInput && lastName) {
-                if (norm(lastInput.value || "") !== norm(lastName)) {
-                    setNativeValue(lastInput, lastName);
+                var ariaLbl = radioEl.getAttribute("aria-label") || "";
+                if (ariaLbl) parts.push(ariaLbl);
+                var p = radioEl.parentElement;
+                for (var d = 0; p && p !== document.body && d < 4; d++) {
+                    var txt = norm(p.textContent || p.innerText || "");
+                    if (txt.length > 0 && txt.length <= 320) {
+                        parts.push(txt);
+                        // Stop once we have enough text identifying one option without grabbing both options
+                        var nt = normArabic(txt);
+                        var hasDocs = nt.indexOf("تقديم احد المستندات") !== -1;
+                        var hasDep = nt.indexOf("دفع مبلغ التامين") !== -1;
+                        if (hasDocs !== hasDep) {
+                            return txt;
+                        }
+                        if (hasDocs && hasDep) break;
+                    }
+                    p = p.parentElement;
                 }
-                lastNameFilled = true;
+                return parts.join(" ");
             }
 
-            var allFilled = (!nationalId || nationalIdFilled) &&
-                (!firstName || firstNameFilled) &&
-                (!lastName || lastNameFilled);
+            function findTargetPaymentRadioControl() {
+                // 1. Direct scan of native radios and ARIA radios (including opacity:0 styled radios)
+                var radios = queryAllDeep("input[type='radio'], [role='radio']");
+                for (var i = 0; i < radios.length; i++) {
+                    var r = radios[i];
+                    if (r.disabled || !isVisibleAllowZeroOpacity(r)) continue;
+                    var assocText = findLabelTextForRadio(r);
+                    if (matchesTargetPaymentText(assocText)) {
+                        return { radio: r, clickTarget: r };
+                    }
+                }
 
-            if (!allFilled) {
-                try { window.scrollBy({ top: 320, behavior: "smooth" }); } catch (e) { window.scrollBy(0, 320); }
+                // 2. Fallback: find the matching option text node and inspect its wrapper for a radio or clickable row
+                var textNodes = queryAllDeep("label, p, span, div, li");
+                var bestEl = null;
+                var bestArea = Infinity;
+                for (var j = 0; j < textNodes.length; j++) {
+                    var el = textNodes[j];
+                    if (el.children.length > 5 || !isVisible(el)) continue;
+                    var raw = norm(el.textContent || el.innerText || "");
+                    if (!matchesTargetPaymentText(raw)) continue;
+                    var rect = el.getBoundingClientRect();
+                    var area = rect.width * rect.height;
+                    if (area > 0 && area < bestArea) {
+                        bestArea = area;
+                        bestEl = el;
+                    }
+                }
+                if (!bestEl) return null;
+
+                var cur = bestEl;
+                for (var depth = 0; cur && cur !== document.body && depth < 5; depth++) {
+                    var innerRadio = cur.querySelector ? cur.querySelector("input[type='radio'], [role='radio']") : null;
+                    if (innerRadio) {
+                        return { radio: innerRadio, clickTarget: cur };
+                    }
+                    var ct = normArabic(cur.textContent || "");
+                    if (ct.indexOf("تقديم احد المستندات") !== -1 && ct.indexOf("دفع مبلغ التامين") !== -1) {
+                        break;
+                    }
+                    if (cur.tagName === "LABEL" || cur.getAttribute("role") === "radio") {
+                        return { radio: cur, clickTarget: cur };
+                    }
+                    cur = cur.parentElement;
+                }
+                return { radio: null, clickTarget: bestEl };
             }
 
-            return JSON.stringify({
-                nationalIdFilled: nationalIdFilled,
-                firstNameFilled: firstNameFilled,
-                lastNameFilled: lastNameFilled,
-                allFilled: allFilled
-            });
+            function isRadioChecked(target) {
+                if (!target) return false;
+                var r = target.radio;
+                if (r) {
+                    if (r.tagName === "INPUT" && r.checked === true) return true;
+                    if ((r.getAttribute("aria-checked") || "").toLowerCase() === "true") return true;
+                    var cls = typeof r.className === "string" ? r.className : "";
+                    if (/\b(checked|selected|active)\b/i.test(cls)) return true;
+                }
+                var c = target.clickTarget;
+                if (c) {
+                    if ((c.getAttribute("aria-checked") || "").toLowerCase() === "true") return true;
+                    var cCls = typeof c.className === "string" ? c.className : "";
+                    if (/\b(checked|selected|active)\b/i.test(cCls)) return true;
+                }
+                return false;
+            }
+
+            if (state.paymentSelected) {
+                return makeResponse("DONE");
+            }
+
+            // Step 1: Fill National ID, First Name, Last Name (skip if payment section is already open)
+            if (!state.nextClicked && !isPaymentSectionOpen()) {
+                var inputs = queryAllDeep("input, textarea").filter(isUsableInput);
+                var nidInput = null;
+                var firstInput = null;
+                var lastInput = null;
+
+                for (var i = 0; i < inputs.length; i++) {
+                    var el = inputs[i];
+                    var meta = getInputMeta(el);
+                    if (meta.indexOf("المصنع") !== -1 || meta.indexOf("factory") !== -1 || meta.indexOf("serial") !== -1) {
+                        continue;
+                    }
+                    if (!nidInput && (
+                        meta.indexOf("الرقم القومي") !== -1 ||
+                        meta.indexOf("رقم البطاقه") !== -1 ||
+                        meta.indexOf("national") !== -1 ||
+                        meta.indexOf("idnumber") !== -1 ||
+                        meta.indexOf("id_number") !== -1 ||
+                        /\bnid\b/.test(meta) ||
+                        el.maxLength === 14
+                    )) {
+                        nidInput = el;
+                        continue;
+                    }
+                    if (!firstInput && (
+                        meta.indexOf("الاسم الاول") !== -1 ||
+                        meta.indexOf("اسمك الاول") !== -1 ||
+                        meta.indexOf("first name") !== -1 ||
+                        meta.indexOf("firstname") !== -1 ||
+                        meta.indexOf("first_name") !== -1 ||
+                        /\bfname\b/.test(meta)
+                    )) {
+                        firstInput = el;
+                        continue;
+                    }
+                    if (!lastInput && (
+                        meta.indexOf("الاسم الاخير") !== -1 ||
+                        meta.indexOf("اسم العائله") !== -1 ||
+                        meta.indexOf("اللقب") !== -1 ||
+                        meta.indexOf("last name") !== -1 ||
+                        meta.indexOf("lastname") !== -1 ||
+                        meta.indexOf("last_name") !== -1 ||
+                        meta.indexOf("surname") !== -1 ||
+                        meta.indexOf("familyname") !== -1 ||
+                        /\blname\b/.test(meta)
+                    )) {
+                        lastInput = el;
+                    }
+                }
+
+                if (nidInput && nationalId) {
+                    if ((nidInput.value || "").replace(/[^\d]/g, "") !== nationalId) {
+                        setNativeValue(nidInput, nationalId);
+                    }
+                    state.nationalIdFilled = true;
+                }
+                if (firstInput && firstName) {
+                    if (norm(firstInput.value || "") !== norm(firstName)) {
+                        setNativeValue(firstInput, firstName);
+                    }
+                    state.firstNameFilled = true;
+                }
+                if (lastInput && lastName) {
+                    if (norm(lastInput.value || "") !== norm(lastName)) {
+                        setNativeValue(lastInput, lastName);
+                    }
+                    state.lastNameFilled = true;
+                }
+
+                var allFilled = (!nationalId || state.nationalIdFilled) &&
+                    (!firstName || state.firstNameFilled) &&
+                    (!lastName || state.lastNameFilled);
+                if (!allFilled) {
+                    if (state.scrollDownCount < 4) {
+                        state.scrollDownCount++;
+                        try { window.scrollBy({ top: 320, behavior: "smooth" }); } catch (e) { window.scrollBy(0, 320); }
+                    }
+                    return makeResponse("WAITING_FIELDS");
+                }
+
+                // Step 2: Scroll down slightly and click "التالى"
+                var nextBtn = findNextButton();
+                if (!nextBtn) {
+                    if (state.scrollDownCount < 8) {
+                        state.scrollDownCount++;
+                        try { window.scrollBy({ top: 360, behavior: "smooth" }); } catch (e) { window.scrollBy(0, 360); }
+                    }
+                    return makeResponse("FIELDS_FILLED_WAITING_NEXT");
+                }
+                try { nextBtn.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (e) {}
+                dispatchTapClick(nextBtn, false);
+                state.nextClicked = true;
+                state.nextClickedAt = Date.now();
+                return makeResponse("NEXT_CLICKED_WAITING_PAYMENT");
+            } else {
+                state.nationalIdFilled = true;
+                state.firstNameFilled = true;
+                state.lastNameFilled = true;
+                state.nextClicked = true;
+            }
+
+            // Step 3: Wait for "بيانات دعم الدفع" page/section to open and check the matching option
+            if (!isPaymentSectionOpen()) {
+                if (state.scrollDownCount < 10) {
+                    state.scrollDownCount++;
+                    try { window.scrollBy({ top: 280, behavior: "smooth" }); } catch (e) { window.scrollBy(0, 280); }
+                }
+                return makeResponse("WAITING_PAYMENT_SECTION");
+            }
+
+            var target = findTargetPaymentRadioControl();
+            if (!target) {
+                return makeResponse("WAITING_PAYMENT_SECTION");
+            }
+
+            if (isRadioChecked(target)) {
+                state.paymentSelected = true;
+                return makeResponse("DONE");
+            }
+
+            if (!state.paymentClicked) {
+                try { (target.clickTarget || target.radio).scrollIntoView({ behavior: "smooth", block: "center" }); } catch (e) {}
+                if (target.radio && target.radio.tagName === "INPUT" && target.radio.type === "radio") {
+                    try {
+                        var chkSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "checked");
+                        if (chkSetter && chkSetter.set) {
+                            chkSetter.set.call(target.radio, true);
+                        } else {
+                            target.radio.checked = true;
+                        }
+                    } catch (e) {
+                        target.radio.checked = true;
+                    }
+                    target.radio.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+                    target.radio.dispatchEvent(new Event("change", { bubbles: true, composed: true }));
+                    dispatchTapClick(target.radio, false);
+                    if (!target.radio.checked && target.clickTarget && target.clickTarget !== target.radio) {
+                        dispatchTapClick(target.clickTarget, false);
+                    }
+                } else {
+                    dispatchTapClick(target.clickTarget || target.radio, false);
+                }
+                state.paymentClicked = true;
+                return makeResponse("VERIFYING_PAYMENT_OPTION");
+            }
+
+            if (isRadioChecked(target)) {
+                state.paymentSelected = true;
+                return makeResponse("DONE");
+            }
+
+            // Retry click once more if still unchecked
+            dispatchTapClick(target.clickTarget || target.radio, false);
+            return makeResponse("VERIFYING_PAYMENT_OPTION");
         })();
         """.trimIndent()
     }

@@ -8,11 +8,23 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.UUID
 
+enum class PaymentProofOption(val label: String) {
+    DOCUMENTS("تقديم أحد المستندات"),
+    DEPOSIT("دفع مبلغ التأمين"),
+    ;
+
+    companion object {
+        fun fromStored(raw: String?): PaymentProofOption =
+            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: DOCUMENTS
+    }
+}
+
 data class ReserveUserProfile(
     val id: String = UUID.randomUUID().toString(),
     val nationalId: String,
     val firstName: String,
     val lastName: String,
+    val paymentProofOption: PaymentProofOption = PaymentProofOption.DOCUMENTS,
 ) {
     val fullName: String
         get() = listOf(firstName.trim(), lastName.trim()).filter { it.isNotEmpty() }.joinToString(" ")
@@ -91,6 +103,9 @@ class ReserveUsersStore(context: Context) {
                                 nationalId = nationalId,
                                 firstName = firstName,
                                 lastName = lastName,
+                                paymentProofOption = PaymentProofOption.fromStored(
+                                    obj.optString("paymentProofOption"),
+                                ),
                             ),
                         )
                     }
@@ -107,7 +122,8 @@ class ReserveUsersStore(context: Context) {
                     .put("id", user.id)
                     .put("nationalId", user.nationalId.filter { it.isDigit() })
                     .put("firstName", user.firstName.trim())
-                    .put("lastName", user.lastName.trim()),
+                    .put("lastName", user.lastName.trim())
+                    .put("paymentProofOption", user.paymentProofOption.name),
             )
         }
         val encrypted = SecurePrefsCrypto.encrypt(arr.toString())
