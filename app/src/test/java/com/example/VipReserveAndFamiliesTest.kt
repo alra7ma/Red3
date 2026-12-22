@@ -264,8 +264,12 @@ class VipReserveAndFamiliesTest {
     }
 
     @Test
-    fun `reserve script sanitizes digits and targets line chip above counter then bottom button after 2s`() {
-        val js = VodafoneReserveScript.buildReserveNumberJs("010 4333-3506", attemptNonce = 7L)
+    fun `reserve script sanitizes digits and targets full flow through plan and myself selection`() {
+        val js = VodafoneReserveScript.buildReserveNumberJs(
+            phoneNumber = "010 4333-3506",
+            attemptNonce = 7L,
+            resumeStage = VodafoneReserveScript.STAGE_AFTER_PLAN_CHOSEN,
+        )
         assertTrue(js.contains("01043333506"))
         assertTrue(js.contains("043333506"))
         assertTrue(js.contains("43333506"))
@@ -275,5 +279,14 @@ class VipReserveAndFamiliesTest {
         assertTrue(js.contains("CARD_CLICKED_WAITING_DELAY"))
         assertTrue(js.contains("اختر هذا الخط"))
         assertTrue(js.contains("isFixedOrSticky"))
+        assertTrue(js.contains("اختار باقه"))
+        assertTrue(js.contains("red+ essential"))
+        assertTrue(js.contains("بتشتري لمين"))
+        assertTrue(js.contains("لنفسي"))
+        assertTrue(js.contains("AFTER_PLAN_CHOSEN"))
+        assertTrue(js.contains("queryAllDeep"))
+        assertTrue(js.contains("selectNativeOption"))
+        assertTrue(js.contains("VERIFYING_MYSELF_SELECTION"))
+        assertTrue(js.contains("isMyselfConfirmedInDom"))
     }
 }

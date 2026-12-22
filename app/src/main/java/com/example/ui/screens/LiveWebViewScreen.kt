@@ -212,16 +212,21 @@ fun LiveWebViewScreen(
             return@LaunchedEffect
         }
 
-        val js = VodafoneReserveScript.buildReserveNumberJs(
-            phoneNumber = numberToReserve,
-            attemptNonce = reserveRequestNonce,
-        )
         var finished = false
         var inputEverFilled = false
         var cardEverClicked = false
+        var lineButtonClicked = false
+        var planEverClicked = false
+        var whoDropdownOpened = false
+        var resumeStage = VodafoneReserveScript.STAGE_START
         var attempt = 0
-        while (attempt < 45 && !finished && webViewAlive && currentPageTrusted) {
+        while (attempt < 90 && !finished && webViewAlive && currentPageTrusted) {
             attempt += 1
+            val js = VodafoneReserveScript.buildReserveNumberJs(
+                phoneNumber = numberToReserve,
+                attemptNonce = reserveRequestNonce,
+                resumeStage = resumeStage,
+            )
             val rawResult = kotlinx.coroutines.suspendCancellableCoroutine<String?> { cont ->
                 runCatching {
                     webView.evaluateJavascript(js) { res ->
@@ -245,6 +250,19 @@ fun LiveWebViewScreen(
                 if (parsed?.optBoolean("cardClicked") == true) {
                     cardEverClicked = true
                 }
+                if (parsed?.optBoolean("buttonClicked") == true) {
+                    lineButtonClicked = true
+                    if (resumeStage == VodafoneReserveScript.STAGE_START) {
+                        resumeStage = VodafoneReserveScript.STAGE_AFTER_LINE_CHOSEN
+                    }
+                }
+                if (parsed?.optBoolean("planClicked") == true) {
+                    planEverClicked = true
+                    resumeStage = VodafoneReserveScript.STAGE_AFTER_PLAN_CHOSEN
+                }
+                if (parsed?.optBoolean("whoDropdownClicked") == true) {
+                    whoDropdownOpened = true
+                }
                 when (status) {
                     "INPUT_FILLED_WAITING_CARD" -> {
                         reserveStatusText = "تم لصق $numberToReserve • جاري الضغط على الخط أعلى العداد…"
@@ -258,15 +276,31 @@ fun LiveWebViewScreen(
                         reserveStatusText = "جاري الضغط على «إختر هذا الخط» أسفل الصفحة…"
                         nextDelayMs = 450L
                     }
-                    "CLICKED" -> {
+                    "LINE_CHOSEN_WAITING_PLAN", "WAITING_PLAN_BUTTON" -> {
+                        reserveStatusText = "تم اختيار الخط $numberToReserve • بانتظار زر «إختار باقة»…"
+                        nextDelayMs = 650L
+                    }
+                    "PLAN_CLICKED_WAITING_SUMMARY", "WAITING_BUYING_FOR_WHO" -> {
+                        reserveStatusText = "تم اختيار الباقة • جاري الوصول إلى «بتشتري لمين؟»…"
+                        nextDelayMs = 650L
+                    }
+                    "DROPDOWN_OPENED_WAITING_OPTION" -> {
+                        reserveStatusText = "جاري اختيار «لنفسي»…"
+                        nextDelayMs = 450L
+                    }
+                    "VERIFYING_MYSELF_SELECTION" -> {
+                        reserveStatusText = "تم الضغط على «لنفسي» • جاري التأكيد…"
+                        nextDelayMs = 350L
+                    }
+                    "DONE" -> {
                         finished = true
-                        reserveStatusText = "تم اختيار $numberToReserve والضغط على «إختر هذا الخط»"
+                        reserveStatusText = "تم تجهيز $numberToReserve واختيار الباقة و«لنفسي»"
                         break
                     }
                 }
-                if (parsed?.optBoolean("buttonClicked") == true) {
+                if (parsed?.optBoolean("myselfSelected") == true) {
                     finished = true
-                    reserveStatusText = "تم اختيار $numberToReserve والضغط على «إختر هذا الخط»"
+                    reserveStatusText = "تم تجهيز $numberToReserve واختيار الباقة و«لنفسي»"
                     break
                 }
             }
@@ -276,6 +310,9 @@ fun LiveWebViewScreen(
         lastHandledReserveNonce = reserveRequestNonce
         if (!finished) {
             reserveStatusText = when {
+                whoDropdownOpened -> "تم فتح قائمة «بتشتري لمين؟» • اختر «لنفسي»"
+                planEverClicked -> "تم اختيار الباقة • انزل إلى «بتشتري لمين؟» واختر «لنفسي»"
+                lineButtonClicked -> "تم اختيار $numberToReserve • اضغط «إختار باقة» عند ظهورها"
                 cardEverClicked -> "تم اختيار الخط $numberToReserve • اضغط «إختر هذا الخط» أسفل الصفحة"
                 inputEverFilled -> "تم لصق $numberToReserve • اختر الخط أعلى العداد ثم اضغط «إختر هذا الخط»"
                 else -> "تم نسخ $numberToReserve • الصقه في خانة البحث إن لم تظهر تلقائياً"
