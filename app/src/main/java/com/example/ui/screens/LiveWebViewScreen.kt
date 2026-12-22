@@ -57,6 +57,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.example.R
 import com.example.data.parser.CounterTextParser
 import com.example.data.web.VodafoneCounterScript
+import com.example.data.web.VodafoneReserveScript
 import com.example.data.web.WebResourceBlocker
 import com.example.data.web.WebViewThemeScript
 import com.example.data.web.WebViewThemeSpec
@@ -76,6 +77,9 @@ fun LiveWebViewScreen(
     targetUrl: String,
     counterSelector: String,
     onLiveReadingDetected: (totalCount: Long, rawText: String, source: String) -> Unit,
+    pendingReserveNumber: String? = null,
+    reserveRequestNonce: Long = 0L,
+    onReserveHandled: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -118,6 +122,9 @@ fun LiveWebViewScreen(
     var webViewGeneration by remember { mutableIntStateOf(0) }
     var webViewAlive by remember(webViewGeneration) { mutableStateOf(true) }
     var currentPageTrusted by remember(targetUrl, webViewGeneration) { mutableStateOf(false) }
+    var reserveStatusText by remember { mutableStateOf<String?>(null) }
+    var reserveClearToken by remember { mutableIntStateOf(0) }
+    var lastHandledReserveNonce by remember { mutableStateOf(0L) }
 
     val expectedHost = remember(targetUrl) {
         runCatching { Uri.parse(targetUrl).host?.lowercase() }.getOrNull()
@@ -192,6 +199,69 @@ fun LiveWebViewScreen(
             runCatching {
                 webView.evaluateJavascript(WebViewThemeScript.buildApplyThemeJs(themeSpec), null)
             }
+        }
+    }
+
+    LaunchedEffect(reserveRequestNonce, pendingReserveNumber, webViewAlive, currentPageTrusted, isLoading) {
+        val numberToReserve = pendingReserveNumber?.filter { it.isDigit() }.orEmpty()
+        if (reserveRequestNonce <= 0L || numberToReserve.isBlank() || reserveRequestNonce == lastHandledReserveNonce) {
+            return@LaunchedEffect
+        }
+        reserveStatusText = "تم نسخ $numberToReserve • جاري فتح خانة الحجز…"
+        if (!webViewAlive || !currentPageTrusted || isLoading) {
+            return@LaunchedEffect
+        }
+
+        val js = VodafoneReserveScript.buildReserveNumberJs(numberToReserve)
+        var finished = false
+        var inputEverFilled = false
+        var attempt = 0
+        while (attempt < 35 && !finished && webViewAlive && currentPageTrusted) {
+            attempt += 1
+            val rawResult = kotlinx.coroutines.suspendCancellableCoroutine<String?> { cont ->
+                runCatching {
+                    webView.evaluateJavascript(js) { res ->
+                        if (cont.isActive) cont.resumeWith(Result.success(res))
+                    }
+                }.onFailure {
+                    if (cont.isActive) cont.resumeWith(Result.success(null))
+                }
+            }
+            if (rawResult != null && rawResult != "null") {
+                val parsed = runCatching {
+                    val unquoted = JSONObject("{\"v\":$rawResult}").getString("v")
+                    JSONObject(unquoted)
+                }.getOrNull()
+                val status = parsed?.optString("status").orEmpty()
+                if (parsed?.optBoolean("inputFilled") == true) {
+                    inputEverFilled = true
+                    reserveStatusText = "تم لصق $numberToReserve • جاري الضغط على «اختر هذا الخط»…"
+                }
+                if (status == "CLICKED" || parsed?.optBoolean("buttonClicked") == true) {
+                    finished = true
+                    reserveStatusText = "تم لصق $numberToReserve والضغط على «اختر هذا الخط»"
+                    break
+                }
+            }
+            delay(700L)
+        }
+
+        lastHandledReserveNonce = reserveRequestNonce
+        if (!finished) {
+            reserveStatusText = if (inputEverFilled) {
+                "تم لصق $numberToReserve • اضغط «اختر هذا الخط» عند ظهوره"
+            } else {
+                "تم نسخ $numberToReserve • الصقه في خانة البحث إن لم تظهر تلقائياً"
+            }
+        }
+        reserveClearToken += 1
+        onReserveHandled()
+    }
+
+    LaunchedEffect(reserveClearToken) {
+        if (reserveClearToken > 0) {
+            delay(3_500L)
+            reserveStatusText = null
         }
     }
 
@@ -412,6 +482,26 @@ fun LiveWebViewScreen(
                     .align(Alignment.TopCenter)
                     .statusBarsPadding(),
             )
+        }
+
+        reserveStatusText?.let { statusMsg ->
+            Card(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(top = 12.dp, start = 16.dp, end = 16.dp),
+                shape = MaterialTheme.shapes.medium,
+                colors = CardDefaults.cardColors(containerColor = colorScheme.surface.copy(alpha = 0.96f)),
+                border = BorderStroke(1.dp, colorScheme.primary.copy(alpha = 0.45f)),
+            ) {
+                Text(
+                    text = statusMsg,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = colorScheme.onSurface,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                )
+            }
         }
 
         if (mainFrameError != null) {

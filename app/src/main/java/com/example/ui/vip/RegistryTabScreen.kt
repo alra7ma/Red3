@@ -51,6 +51,7 @@ fun RegistryTabScreen(
     starredNumbers: Set<String> = emptySet(),
     onToggleStar: (AnalyzedNumber) -> Unit = {},
     onAddAllToVault: (List<AnalyzedNumber>) -> Unit = {},
+    onReserveNumber: (String) -> Unit = {},
     onCopied: (String) -> Unit = {},
 ) {
     if (analysisResult == null || analysisResult.analyzedNumbers.isEmpty()) {
@@ -252,6 +253,7 @@ fun RegistryTabScreen(
                                             context.copyPlainTextToClipboard(item.number)
                                             onCopied("تم نسخ ${item.number}")
                                         },
+                                        onReserve = { onReserveNumber(item.number) },
                                     )
                                 }
                             }

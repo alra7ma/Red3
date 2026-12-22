@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -35,6 +36,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.ui.icons.AppIcons
@@ -189,6 +192,9 @@ internal fun AnalyzedNumberCard(
     isStarred: Boolean,
     onToggleStar: () -> Unit,
     onCopy: () -> Unit,
+    onReserve: (() -> Unit)? = null,
+    showReserveButton: Boolean = onReserve != null,
+    cardTagPrefix: String = "registry",
 ) {
     val palette = VipColors.statusPalette(item.acceptanceStatus)
     val isOled = LocalOledProMode.current
@@ -204,7 +210,7 @@ internal fun AnalyzedNumberCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .testTag("registry_card_${item.number}"),
+            .testTag("${cardTagPrefix}_card_${item.number}"),
         shape = MaterialTheme.shapes.medium,
         border = cardBorder,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -239,13 +245,20 @@ internal fun AnalyzedNumberCard(
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (showReserveButton && onReserve != null) {
+                            ReserveNumberChipButton(
+                                number = item.number,
+                                onClick = onReserve,
+                                tag = "${cardTagPrefix}_reserve_${item.number}",
+                            )
+                        }
                         Box(
                             modifier = Modifier
                                 .width(32.dp)
                                 .height(48.dp)
                                 .clip(CircleShape)
                                 .clickable(role = Role.Button, onClick = onToggleStar)
-                                .testTag("registry_star_${item.number}"),
+                                .testTag("${cardTagPrefix}_star_${item.number}"),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
@@ -261,7 +274,7 @@ internal fun AnalyzedNumberCard(
                                 .height(48.dp)
                                 .clip(CircleShape)
                                 .clickable(role = Role.Button, onClick = onCopy)
-                                .testTag("registry_copy_${item.number}"),
+                                .testTag("${cardTagPrefix}_copy_${item.number}"),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
@@ -311,6 +324,42 @@ internal fun AnalyzedNumberCard(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+internal fun ReserveNumberChipButton(
+    number: String,
+    onClick: () -> Unit,
+    tag: String,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .widthIn(min = 48.dp)
+            .height(48.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = "حجز $number" }
+            .padding(horizontal = 2.dp)
+            .testTag(tag),
+        contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            shape = RoundedCornerShape(8.dp),
+            color = MaterialTheme.colorScheme.primaryContainer,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+        ) {
+            Text(
+                text = "حجز",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+            )
         }
     }
 }

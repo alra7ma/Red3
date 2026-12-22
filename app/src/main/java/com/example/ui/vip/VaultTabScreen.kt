@@ -62,6 +62,7 @@ fun VaultTabScreen(
     onUpdateNote: (number: String, note: String) -> Unit,
     onRemoveEntry: (String) -> Unit,
     onClearVault: () -> Unit = {},
+    onReserveNumber: (number: String, sourceUrl: String) -> Unit = { _, _ -> },
     onCopied: (String) -> Unit,
 ) {
     val isDarkTheme = LocalIsDarkTheme.current
@@ -412,6 +413,14 @@ fun VaultTabScreen(
                                         )
                                     }
                                 }
+                            }
+
+                            if (!isUnavailable) {
+                                ReserveNumberChipButton(
+                                    number = entry.number,
+                                    onClick = { onReserveNumber(entry.number, entry.sourceUrl) },
+                                    tag = "vault_reserve_btn_${entry.number}",
+                                )
                             }
 
                             IconButton(

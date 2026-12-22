@@ -43,6 +43,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -82,6 +83,7 @@ import com.example.ui.theme.SignalEmerald
 import com.example.ui.vip.VipNumbersOverlay
 import com.example.util.BackupStorageHelper
 import com.example.util.SystemSettingsHelper
+import com.example.util.copyPlainTextToClipboard
 import com.example.vip.VipNumbersViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -109,6 +111,8 @@ fun RedCounterMonitorRoot(
     var currentTab by rememberSaveable { mutableStateOf(AppTab.DASHBOARD) }
     var tabBeforeVip by rememberSaveable { mutableStateOf(AppTab.DASHBOARD) }
     var pendingOverlayEnableAfterGrant by remember { mutableStateOf(false) }
+    var pendingReserveNumber by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingReserveNonce by rememberSaveable { mutableLongStateOf(0L) }
     var vipTabLaunch by remember {
         mutableStateOf(
             VipNumbersLaunch(
@@ -125,6 +129,28 @@ fun RedCounterMonitorRoot(
     val activeAccent = Color(
         activeCounter?.effectiveAccentColorArgb ?: CounterAccentPalette.CRIMSON_ARGB
     )
+
+    fun handleReserveNumber(number: String, sourceUrl: String) {
+        val cleanNumber = number.filter { it.isDigit() }
+        if (cleanNumber.isBlank()) return
+        context.copyPlainTextToClipboard(cleanNumber)
+        val targetCounterKey = if (com.example.vip.isFlexVipSource(sourceUrl)) {
+            MonitorTarget.KEY_FLEX
+        } else {
+            MonitorTarget.KEY_RED
+        }
+        if (state.prefs.activeCounterKey != targetCounterKey) {
+            viewModel.selectCounter(targetCounterKey)
+        }
+        pendingReserveNumber = cleanNumber
+        pendingReserveNonce += 1L
+        currentTab = AppTab.LIVE_PAGE
+        Toast.makeText(
+            context,
+            "تم نسخ $cleanNumber وفتح الصفحة الحية للحجز",
+            Toast.LENGTH_SHORT,
+        ).show()
+    }
 
     if (pendingVipLaunch != null) {
         val incomingVip by pendingVipLaunch.collectAsStateWithLifecycle()
@@ -722,6 +748,9 @@ fun RedCounterMonitorRoot(
                                 targetUrl = state.prefs.effectiveTargetUrl,
                                 counterSelector = state.prefs.effectiveCssSelector,
                                 onLiveReadingDetected = viewModel::onLivePageReading,
+                                pendingReserveNumber = pendingReserveNumber,
+                                reserveRequestNonce = pendingReserveNonce,
+                                onReserveHandled = { pendingReserveNumber = null },
                             )
 
                             AppTab.VIP -> {
@@ -761,6 +790,7 @@ fun RedCounterMonitorRoot(
                                     flexTargetCount = flexTargetCount,
                                     isEmbeddedTab = false,
                                     onClose = { currentTab = tabBeforeVip },
+                                    onReserveNumber = ::handleReserveNumber,
                                     vipViewModel = vipViewModel,
                                 )
                             }

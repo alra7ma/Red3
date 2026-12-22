@@ -27,12 +27,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.ui.icons.AppIcons
 import com.example.util.copyPlainTextToClipboard
+import com.example.vip.AnalyzedNumber
 import com.example.vip.VipAnalysisResult
 import com.example.vip.VipMetricsCalculator
 
 @Composable
 fun FamiliesTabScreen(
     analysisResult: VipAnalysisResult?,
+    newlyArrivedNumbers: Set<String> = emptySet(),
+    starredNumbers: Set<String> = emptySet(),
+    onToggleStar: (AnalyzedNumber) -> Unit = {},
+    onReserveNumber: (String) -> Unit = {},
     onCopied: (String) -> Unit = {},
 ) {
     if (analysisResult == null || analysisResult.analyzedNumbers.isEmpty()) {
@@ -69,14 +74,19 @@ fun FamiliesTabScreen(
 
     val context = LocalContext.current
     var familyStepFilter by remember { mutableStateOf(FamilyStepFilter.ALL) }
+    var includeAllNumbers by remember { mutableStateOf(false) }
 
-    val familyBuckets = remember(analysisResult) {
-        val acceptedNums = analysisResult.analyzedNumbers
+    val analyzedNumbersByNumber = remember(analysisResult) {
+        analysisResult.analyzedNumbers.associateBy { it.number }
+    }
+
+    val familyBuckets = remember(analysisResult, includeAllNumbers) {
+        val sourceNums = analysisResult.analyzedNumbers
             .asSequence()
-            .filter { it.isAccepted }
+            .filter { includeAllNumbers || it.isAccepted }
             .map { it.number }
             .toList()
-        VipMetricsCalculator.computeFamilyStepBuckets(acceptedNums)
+        VipMetricsCalculator.computeFamilyStepBuckets(sourceNums)
     }
 
     Box(
@@ -100,6 +110,13 @@ fun FamiliesTabScreen(
                     context.copyPlainTextToClipboard(num)
                     onCopied("تم نسخ $num")
                 },
+                analyzedNumbersByNumber = analyzedNumbersByNumber,
+                newlyArrivedNumbers = newlyArrivedNumbers,
+                starredNumbers = starredNumbers,
+                onToggleStar = onToggleStar,
+                onReserveNumber = onReserveNumber,
+                includeAllNumbers = includeAllNumbers,
+                onToggleIncludeAllNumbers = { includeAllNumbers = !includeAllNumbers },
             )
 
             item(key = "families_bottom_spacer") {

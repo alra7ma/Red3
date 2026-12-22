@@ -2,34 +2,28 @@ package com.example.ui.vip
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import com.example.ui.theme.JetBrainsMonoFamily
+import com.example.ui.components.CenteredChartChip
+import com.example.vip.AnalyzedNumber
 import com.example.vip.FamilyStepBucket
+import com.example.vip.SpecAnalyzer
 
 enum class FamilyStepFilter(
     val label: String,
@@ -48,21 +42,51 @@ fun LazyListScope.familyExplorerItems(
     familyStepFilter: FamilyStepFilter,
     onSelectFilter: (FamilyStepFilter) -> Unit,
     onCopyNumber: (String) -> Unit,
+    analyzedNumbersByNumber: Map<String, AnalyzedNumber> = emptyMap(),
+    newlyArrivedNumbers: Set<String> = emptySet(),
+    starredNumbers: Set<String> = emptySet(),
+    onToggleStar: (AnalyzedNumber) -> Unit = {},
+    onReserveNumber: (String) -> Unit = {},
+    includeAllNumbers: Boolean = false,
+    onToggleIncludeAllNumbers: () -> Unit = {},
 ) {
     item(key = "family_filter_row") {
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            items(FamilyStepFilter.entries, key = { it.name }) { filter ->
-                FilterChip(
-                    selected = familyStepFilter == filter,
-                    onClick = { onSelectFilter(filter) },
-                    label = { Text(filter.label) },
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag("family_filter_${filter.name}"),
-                )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                FamilyStepFilter.entries.forEach { filter ->
+                    val chipWeight = when (filter) {
+                        FamilyStepFilter.ALL -> 0.95f
+                        FamilyStepFilter.STEP_1 -> 0.95f
+                        FamilyStepFilter.STEP_10 -> 0.98f
+                        FamilyStepFilter.STEP_100 -> 1.02f
+                        FamilyStepFilter.STEP_1000 -> 1.10f
+                    }
+                    CenteredChartChip(
+                        selected = familyStepFilter == filter,
+                        onClick = { onSelectFilter(filter) },
+                        label = filter.label,
+                        modifier = Modifier
+                            .weight(chipWeight)
+                            .testTag("family_filter_${filter.name}"),
+                    )
+                }
             }
+            CenteredChartChip(
+                selected = includeAllNumbers,
+                onClick = onToggleIncludeAllNumbers,
+                label = if (includeAllNumbers) "من كل الأرقام" else "من المقبولة فقط",
+                selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                selectedContentColor = MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("family_scope_toggle"),
+            )
         }
     }
 
@@ -88,7 +112,11 @@ fun LazyListScope.familyExplorerItems(
                 Spacer(modifier = Modifier.height(6.dp))
             }
             Text(
-                text = "سلسلة بفارق $arabicStep (${bucket.chains.size})",
+                text = if (bucket.chains.isEmpty()) {
+                    "سلسلة بفارق $arabicStep"
+                } else {
+                    "سلسلة بفارق $arabicStep (${bucket.chains.size})"
+                },
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
             )
@@ -107,10 +135,17 @@ fun LazyListScope.familyExplorerItems(
                 items = bucket.chains,
                 key = { "chain_${step}_${it.numbers.firstOrNull().orEmpty()}_${it.length}" },
             ) { chain ->
+                val groupTag = "family_chain_${step}_${chain.numbers.firstOrNull().orEmpty()}"
                 FamilyGroupCard(
                     title = "سلسلة بفارق $arabicStep (طول ${chain.length})",
                     numbers = chain.numbers,
+                    analyzedNumbersByNumber = analyzedNumbersByNumber,
+                    newlyArrivedNumbers = newlyArrivedNumbers,
+                    starredNumbers = starredNumbers,
+                    cardTagPrefix = groupTag,
+                    onToggleStar = onToggleStar,
                     onCopy = onCopyNumber,
+                    onReserve = onReserveNumber,
                 )
             }
         }
@@ -119,7 +154,11 @@ fun LazyListScope.familyExplorerItems(
             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.18f))
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "زوج بفارق $arabicStep (${bucket.pairs.size})",
+                text = if (bucket.pairs.isEmpty()) {
+                    "زوج بفارق $arabicStep"
+                } else {
+                    "زوج بفارق $arabicStep (${bucket.pairs.size})"
+                },
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
             )
@@ -138,31 +177,45 @@ fun LazyListScope.familyExplorerItems(
                 items = bucket.pairs,
                 key = { "pair_${step}_${it.numbers.firstOrNull().orEmpty()}_${it.numbers.lastOrNull().orEmpty()}" },
             ) { pair ->
+                val groupTag = "family_pair_${step}_${pair.numbers.firstOrNull().orEmpty()}"
                 FamilyGroupCard(
                     title = "زوج بفارق $arabicStep",
                     numbers = pair.numbers,
+                    analyzedNumbersByNumber = analyzedNumbersByNumber,
+                    newlyArrivedNumbers = newlyArrivedNumbers,
+                    starredNumbers = starredNumbers,
+                    cardTagPrefix = groupTag,
+                    onToggleStar = onToggleStar,
                     onCopy = onCopyNumber,
+                    onReserve = onReserveNumber,
                 )
             }
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun FamilyGroupCard(
+internal fun FamilyGroupCard(
     title: String,
     numbers: List<String>,
+    analyzedNumbersByNumber: Map<String, AnalyzedNumber>,
+    newlyArrivedNumbers: Set<String>,
+    starredNumbers: Set<String>,
+    cardTagPrefix: String,
+    onToggleStar: (AnalyzedNumber) -> Unit,
     onCopy: (String) -> Unit,
+    onReserve: (String) -> Unit,
 ) {
     Surface(
         shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)),
-        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("${cardTagPrefix}_box"),
     ) {
         Column(
-            modifier = Modifier.padding(12.dp),
+            modifier = Modifier.padding(10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
@@ -170,34 +223,22 @@ private fun FamilyGroupCard(
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(horizontal = 2.dp),
             )
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    numbers.forEach { num ->
-                        Surface(
-                            onClick = { onCopy(num) },
-                            shape = MaterialTheme.shapes.small,
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                            ) {
-                                Text(
-                                    text = num,
-                                    style = MaterialTheme.typography.labelLarge.copy(
-                                        fontFamily = JetBrainsMonoFamily,
-                                        fontWeight = FontWeight.Bold,
-                                    ),
-                                )
-                            }
-                        }
-                    }
+            numbers.forEach { num ->
+                val analyzedItem = remember(num, analyzedNumbersByNumber) {
+                    analyzedNumbersByNumber[num] ?: SpecAnalyzer.analyzeSingleNumber(rawInput = num)
+                }
+                if (analyzedItem != null) {
+                    AnalyzedNumberCard(
+                        item = analyzedItem,
+                        isNewDrop = analyzedItem.number in newlyArrivedNumbers,
+                        isStarred = analyzedItem.number in starredNumbers,
+                        onToggleStar = { onToggleStar(analyzedItem) },
+                        onCopy = { onCopy(analyzedItem.number) },
+                        onReserve = { onReserve(analyzedItem.number) },
+                        cardTagPrefix = cardTagPrefix,
+                    )
                 }
             }
         }

@@ -49,9 +49,16 @@ import com.example.vip.StatRow20
 import com.example.vip.VipAnalysisResult
 import com.example.vip.VipMetricsCalculator
 
+private data class StatNumberGroup(
+    val title: String,
+    val numbers: List<String>,
+    val tagPrefix: String,
+)
+
 private data class SelectedStatNumbers(
     val title: String,
     val numbers: List<AnalyzedNumber>,
+    val groups: List<StatNumberGroup> = emptyList(),
 )
 
 @Composable
@@ -60,6 +67,7 @@ fun StatsTabScreen(
     newlyArrivedNumbers: Set<String> = emptySet(),
     starredNumbers: Set<String> = emptySet(),
     onToggleStar: (AnalyzedNumber) -> Unit = {},
+    onReserveNumber: (String) -> Unit = {},
     onCopiedReport: (String) -> Unit,
 ) {
     if (analysisResult == null) {
@@ -104,7 +112,7 @@ fun StatsTabScreen(
     }
 
     val totalBase = analysisResult.analyzedNumbers.size.coerceAtLeast(1)
-    val (displayedRows, numbersByRowIndex) = remember(analysisResult, acceptedSorted) {
+    val (displayedRows, numbersByRowIndex, groupsByRowIndex) = remember(analysisResult, acceptedSorted) {
         val orderMap = mapOf(
             8 to 0,   // المقبولون بحسب المجموعة 1
             9 to 1,   // المقبولون بحسب المجموعة 2
@@ -122,6 +130,7 @@ fun StatsTabScreen(
         val buckets = VipMetricsCalculator.computeFamilyStepBuckets(acceptedNums)
 
         val numbersMap = HashMap<Int, List<AnalyzedNumber>>()
+        val groupsMap = HashMap<Int, List<StatNumberGroup>>()
         numbersMap[5] = acceptedSorted.filter { it.acceptanceStatus == AcceptanceStatus.ACCEPTED_REFERENCE_ONLY }
         numbersMap[6] = acceptedSorted.filter { it.acceptanceStatus == AcceptanceStatus.ACCEPTED_PATTERN_ONLY }
         numbersMap[7] = acceptedSorted.filter { it.acceptanceStatus == AcceptanceStatus.ACCEPTED_DUAL }
@@ -144,6 +153,20 @@ fun StatsTabScreen(
         ).flatMapIndexed { pairIdx, (step, arabicStep) ->
             val bucket = buckets[step]
             val baseIdx = 18 + (pairIdx * 2)
+            val chainGroups = bucket?.chains.orEmpty().map { chain ->
+                StatNumberGroup(
+                    title = "سلسلة بفارق $arabicStep (طول ${chain.length})",
+                    numbers = chain.numbers,
+                    tagPrefix = "stats_chain_${step}_${chain.numbers.firstOrNull().orEmpty()}",
+                )
+            }
+            val pairGroups = bucket?.pairs.orEmpty().map { pair ->
+                StatNumberGroup(
+                    title = "زوج بفارق $arabicStep",
+                    numbers = pair.numbers,
+                    tagPrefix = "stats_pair_${step}_${pair.numbers.firstOrNull().orEmpty()}",
+                )
+            }
             val chainNumbers = bucket?.chains
                 ?.flatMap { it.numbers }
                 ?.distinct()
@@ -158,23 +181,25 @@ fun StatsTabScreen(
                 .orEmpty()
             numbersMap[baseIdx] = chainNumbers
             numbersMap[baseIdx + 1] = pairNumbers
+            groupsMap[baseIdx] = chainGroups
+            groupsMap[baseIdx + 1] = pairGroups
             listOf(
                 StatRow20(
                     index = baseIdx,
                     label = "سلسلة بفارق $arabicStep",
-                    count = bucket?.chains?.size ?: 0,
+                    count = chainGroups.size,
                     note = "طول ≥ 3",
                 ),
                 StatRow20(
                     index = baseIdx + 1,
                     label = "زوج بفارق $arabicStep",
-                    count = bucket?.pairs?.size ?: 0,
+                    count = pairGroups.size,
                     note = "خارج السلاسل",
                 ),
             )
         }
 
-        (coreAndPatternRows + familyRows) to numbersMap
+        Triple(coreAndPatternRows + familyRows, numbersMap, groupsMap)
     }
 
     val activeDetail = selectedStat
@@ -186,6 +211,7 @@ fun StatsTabScreen(
             starredNumbers = starredNumbers,
             onBack = { selectedStat = null },
             onToggleStar = onToggleStar,
+            onReserveNumber = onReserveNumber,
             onCopyNumber = { number ->
                 context.copyPlainTextToClipboard(number)
                 onCopiedReport("تم نسخ $number")
@@ -213,7 +239,8 @@ fun StatsTabScreen(
                     else -> row.label
                 }
                 val rowNumbers = numbersByRowIndex[row.index].orEmpty()
-                val isClickable = rowNumbers.isNotEmpty()
+                val rowGroups = groupsByRowIndex[row.index].orEmpty()
+                val isClickable = rowNumbers.isNotEmpty() || rowGroups.isNotEmpty()
                 val ratio = if (row.index in 2..17) {
                     (row.count.toFloat() / totalBase.toFloat()).coerceIn(0f, 1f)
                 } else {
@@ -222,7 +249,7 @@ fun StatsTabScreen(
                 Surface(
                     onClick = {
                         if (isClickable) {
-                            selectedStat = SelectedStatNumbers(displayLabel, rowNumbers)
+                            selectedStat = SelectedStatNumbers(displayLabel, rowNumbers, rowGroups)
                         }
                     },
                     enabled = isClickable,
@@ -317,8 +344,13 @@ private fun StatsNumbersDetailView(
     starredNumbers: Set<String>,
     onBack: () -> Unit,
     onToggleStar: (AnalyzedNumber) -> Unit,
+    onReserveNumber: (String) -> Unit,
     onCopyNumber: (String) -> Unit,
 ) {
+    val analyzedNumbersByNumber = remember(detail.numbers) {
+        detail.numbers.associateBy { it.number }
+    }
+    val headerCount = if (detail.groups.isNotEmpty()) detail.groups.size else detail.numbers.size
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -368,7 +400,7 @@ private fun StatsNumbersDetailView(
                             color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
                         ) {
                             Text(
-                                text = detail.numbers.size.toString(),
+                                text = headerCount.toString(),
                                 style = MaterialTheme.typography.titleSmall.copy(
                                     fontFamily = JetBrainsMonoFamily,
                                     fontWeight = FontWeight.Bold,
@@ -382,14 +414,35 @@ private fun StatsNumbersDetailView(
                 }
             }
 
-            items(detail.numbers, key = { it.number }) { item ->
-                AnalyzedNumberCard(
-                    item = item,
-                    isNewDrop = item.number in newlyArrivedNumbers,
-                    isStarred = item.number in starredNumbers,
-                    onToggleStar = { onToggleStar(item) },
-                    onCopy = { onCopyNumber(item.number) },
-                )
+            if (detail.groups.isNotEmpty()) {
+                itemsIndexed(
+                    items = detail.groups,
+                    key = { idx, group -> "${group.tagPrefix}_$idx" },
+                ) { _, group ->
+                    FamilyGroupCard(
+                        title = group.title,
+                        numbers = group.numbers,
+                        analyzedNumbersByNumber = analyzedNumbersByNumber,
+                        newlyArrivedNumbers = newlyArrivedNumbers,
+                        starredNumbers = starredNumbers,
+                        cardTagPrefix = group.tagPrefix,
+                        onToggleStar = onToggleStar,
+                        onCopy = onCopyNumber,
+                        onReserve = onReserveNumber,
+                    )
+                }
+            } else {
+                items(detail.numbers, key = { it.number }) { item ->
+                    AnalyzedNumberCard(
+                        item = item,
+                        isNewDrop = item.number in newlyArrivedNumbers,
+                        isStarred = item.number in starredNumbers,
+                        onToggleStar = { onToggleStar(item) },
+                        onCopy = { onCopyNumber(item.number) },
+                        onReserve = { onReserveNumber(item.number) },
+                        cardTagPrefix = "stats",
+                    )
+                }
             }
 
             item(key = "stats_detail_bottom_spacer") { Spacer(modifier = Modifier.height(16.dp)) }

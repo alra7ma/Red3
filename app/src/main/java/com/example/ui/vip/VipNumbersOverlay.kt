@@ -97,6 +97,7 @@ fun VipNumbersOverlay(
     flexTargetCount: Long? = null,
     isEmbeddedTab: Boolean = false,
     onClose: () -> Unit = {},
+    onReserveNumber: (number: String, sourceUrl: String) -> Unit = { _, _ -> },
     vipViewModel: VipNumbersViewModel = viewModel(),
 ) {
     val context = LocalContext.current
@@ -493,11 +494,20 @@ fun VipNumbersOverlay(
                                         onAddAllToVault = { items ->
                                             vipViewModel.addAllAcceptedToVault(items)
                                         },
+                                        onReserveNumber = { number ->
+                                            onReserveNumber(number, uiState.targetUrl)
+                                        },
                                         onCopied = {},
                                     )
 
                                     VipTab.FAMILIES -> FamiliesTabScreen(
                                         analysisResult = uiState.analysisResult,
+                                        newlyArrivedNumbers = uiState.newlyArrivedNumbers,
+                                        starredNumbers = starredNumbers,
+                                        onToggleStar = toggleStar,
+                                        onReserveNumber = { number ->
+                                            onReserveNumber(number, uiState.targetUrl)
+                                        },
                                         onCopied = {},
                                     )
 
@@ -506,6 +516,9 @@ fun VipNumbersOverlay(
                                         newlyArrivedNumbers = uiState.newlyArrivedNumbers,
                                         starredNumbers = starredNumbers,
                                         onToggleStar = toggleStar,
+                                        onReserveNumber = { number ->
+                                            onReserveNumber(number, uiState.targetUrl)
+                                        },
                                         onCopiedReport = {},
                                     )
 
@@ -517,6 +530,9 @@ fun VipNumbersOverlay(
                                             vipViewModel.removeFromVault(number)
                                         },
                                         onClearVault = vipViewModel::clearVault,
+                                        onReserveNumber = { number, sourceUrl ->
+                                            onReserveNumber(number, sourceUrl)
+                                        },
                                         onCopied = {},
                                     )
                                 }
