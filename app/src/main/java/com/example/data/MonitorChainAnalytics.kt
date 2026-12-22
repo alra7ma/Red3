@@ -311,7 +311,7 @@ internal object MonitorChainAnalytics {
         return excluded
     }
 
-    internal const val BASELINE_ANCHOR_OFFSET = 15L
+    internal const val BASELINE_ANCHOR_OFFSET = 10L
 
     fun injectZeroBaselineAnchorForCounter(
         snapshots: List<MonitorSnapshotEntity>,

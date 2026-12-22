@@ -326,9 +326,14 @@ class NotificationHelper(private val context: Context) {
         alertToneUriString: String,
         isTest: Boolean = false,
     ) {
-        // Always emit alert sound on the ALARM stream (even under Silent / Vibrate / DND).
+        // Always emit alert sound on the ALARM stream (even under Silent / Vibrate / DND),
+        // and directly drive alarm-usage vibration when enabled in Settings.
         // App's own Sleep/Quiet Hours mode already suppresses calls to showFlashDropAlert.
-        AlarmAlertSoundPlayer.play(context, alertToneUriString)
+        AlarmAlertSoundPlayer.play(
+            context = context,
+            alertToneUriString = alertToneUriString,
+            vibrationEnabled = vibrationEnabled,
+        )
 
         if (!hasNotificationPermission()) return
 

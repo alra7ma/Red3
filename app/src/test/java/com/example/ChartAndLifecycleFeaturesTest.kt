@@ -217,17 +217,17 @@ class ChartAndLifecycleFeaturesTest {
         val initial = repo.snapshotsFlow.first().sortedWith(compareBy({ it.timestampMs }, { it.id }))
         assertEquals(5, initial.size)
         val zeroAnchor = initial[0]
-        assertEquals(85L, zeroAnchor.currentCount)
+        assertEquals(90L, zeroAnchor.currentCount)
         assertFalse(repo.deleteSnapshotById(zeroAnchor.id))
         val s1 = initial[1]
         assertNull(s1.previousCount)
         assertEquals(0L, s1.delta)
         assertEquals(ChangeDirection.BASELINE, s1.direction)
-        // Chart series projects the first valid reading as +15 above the permanent baseline anchor
+        // Chart series projects the first valid reading as +10 above the permanent baseline anchor
         val chartInitial = repo.chartSeriesFlow.first()
-        assertEquals(85L, chartInitial[0].currentCount)
-        assertEquals(85L, chartInitial[1].previousCount)
-        assertEquals(15L, chartInitial[1].delta)
+        assertEquals(90L, chartInitial[0].currentCount)
+        assertEquals(90L, chartInitial[1].previousCount)
+        assertEquals(10L, chartInitial[1].delta)
         assertEquals(ChangeDirection.INCREASED, chartInitial[1].direction)
         val s2 = initial[2]
         val s3 = initial[3]
@@ -646,6 +646,73 @@ class ChartAndLifecycleFeaturesTest {
     }
 
     @Test
+    fun `SettingsScreen hides floating preview card and shows it for 3 seconds on enable`() {
+        val sampleCounters = listOf(
+            CounterProfile(
+                key = MonitorTarget.KEY_RED,
+                preset = MonitorPreset.VODAFONE_RED,
+                title = "فودافون ريد",
+                shortTitle = "ريد",
+                url = MonitorTarget.RED_URL,
+                cssSelector = "",
+                stats = CounterStats(lastKnownCount = 921L),
+            ),
+        )
+        var enabledState = false
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            RedCounterTheme {
+                SettingsScreen(
+                    prefs = MonitorPreferences(floatingOverlayEnabled = enabledState),
+                    counters = sampleCounters,
+                    isIgnoringBatteryOptimizations = true,
+                    isBackgroundDataUnrestricted = true,
+                    hasOverlayPermission = true,
+                    formatInterval = { "$it ث" },
+                    onFlashDropAlertChange = {},
+                    onAutoVipSnapshotChange = {},
+                    onPersistentNotificationChange = {},
+                    onQuietHoursEnabledChange = {},
+                    onQuietStartMinutesChange = {},
+                    onQuietEndMinutesChange = {},
+                    onMorningSummaryEnabledChange = {},
+                    onTestMorningSummary = {},
+                    onVibrationChange = {},
+                    onSelectAlertTone = { _, _ -> },
+                    onThemeModeChange = {},
+                    onThemePaletteChange = {},
+                    onRequestIgnoreBatteryOptimizations = {},
+                    onRequestUnrestrictedData = {},
+                    onFloatingOverlayChange = { enabledState = it },
+                    onRequestOverlayPermission = {},
+                    onTestAlert = {},
+                    onSelectCounter = {},
+                    onUpdateCounterConfig = { _, _ -> },
+                    onReplayOnboarding = {},
+                    onExportLocalBackup = {},
+                    onImportLocalBackup = {},
+                )
+            }
+        }
+        composeRule.mainClock.advanceTimeBy(100L)
+        composeRule.onNodeWithTag("floating_overlay_hint_notice").assertDoesNotExist()
+        composeRule.onNodeWithTag("floating_overlay_customizer_card").assertDoesNotExist()
+
+        composeRule.onNodeWithTag("switch_floating_overlay").performClick()
+        composeRule.mainClock.advanceTimeBy(500L)
+        composeRule.onNodeWithTag("floating_overlay_hint_notice").assertExists()
+        composeRule.onNodeWithTag("floating_overlay_customizer_card").assertExists()
+        composeRule.onNodeWithText("الضغط على جسم العداد").assertExists()
+        composeRule.onNodeWithText("فحص فوري").assertExists()
+        composeRule.onNodeWithText("الضغط مطولاً").assertExists()
+        composeRule.onNodeWithText("فتح التطبيق").assertExists()
+
+        composeRule.mainClock.advanceTimeBy(3_500L)
+        composeRule.onNodeWithTag("floating_overlay_hint_notice").assertDoesNotExist()
+        composeRule.onNodeWithTag("floating_overlay_customizer_card").assertDoesNotExist()
+    }
+
+    @Test
     fun `deleteSmallIncreasesByCounterKey deletes only 1 to 9 increases and preserves sudden jumps`() = runTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
@@ -681,15 +748,15 @@ class ChartAndLifecycleFeaturesTest {
         assertEquals(2, deletedCount)
 
         val remaining = repo.snapshotsFlow.first().sortedWith(compareBy({ it.timestampMs }, { it.id }))
-        assertEquals(listOf(85L, 100L, 111L, 106L, 140L), remaining.map { it.currentCount })
-        // History keeps the first real reading as BASELINE (synthetic +15 is chart-only)
+        assertEquals(listOf(90L, 100L, 111L, 106L, 140L), remaining.map { it.currentCount })
+        // History keeps the first real reading as BASELINE (synthetic +10 is chart-only)
         assertNull(remaining[1].previousCount)
         assertEquals(0L, remaining[1].delta)
         assertEquals(ChangeDirection.BASELINE, remaining[1].direction)
-        // Chart series projects the first real reading as +15 from the baseline anchor
+        // Chart series projects the first real reading as +10 from the baseline anchor
         val chartRemaining = repo.chartSeriesFlow.first()
-        assertEquals(85L, chartRemaining[1].previousCount)
-        assertEquals(15L, chartRemaining[1].delta)
+        assertEquals(90L, chartRemaining[1].previousCount)
+        assertEquals(10L, chartRemaining[1].delta)
         assertEquals(ChangeDirection.INCREASED, chartRemaining[1].direction)
         // Sudden jump boundary 100 -> 111 (+11) is preserved
         assertEquals(11L, remaining[2].delta)
@@ -899,19 +966,12 @@ class ChartAndLifecycleFeaturesTest {
         composeRule.onNodeWithTag("theme_palette_CRYSTAL_DAY").assertDoesNotExist()
         composeRule.onNodeWithText("أضف زر «مراقب الأرقام» لشريط الإشعارات السريع.").assertDoesNotExist()
 
-        // Floating preview card sits below Appearance and is directly visible without expanding.
-        composeRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("floating_overlay_customizer_card"))
-        val (_, systemBottom) = unclippedRange("settings_section_system")
-        val (floatingTop, _) = unclippedRange("settings_section_floating")
-        assertTrue(
-            "Expected settings_section_floating.top ($floatingTop) >= settings_section_system.bottom ($systemBottom)",
-            floatingTop >= systemBottom,
-        )
+        // Floating preview card is removed from Settings and only shown as a 3s notice on enable.
+        composeRule.onNodeWithTag("settings_section_floating").assertDoesNotExist()
+        composeRule.onNodeWithTag("floating_overlay_customizer_card").assertDoesNotExist()
         composeRule.onNodeWithTag("grant_overlay_permission_button").assertDoesNotExist()
         composeRule.onNodeWithText("إذا ظهرت القائمة العامة، اختر «عداد الأرقام» ثم فعّل «السماح بظهور التطبيق فوق التطبيقات الأخرى».")
             .assertDoesNotExist()
-        composeRule.onNodeWithTag("floating_overlay_customizer_card").assertExists()
 
         // Battery & Data buttons are stacked on separate rows; backup buttons renamed & batch import removed.
         composeRule.onNodeWithTag("settings_list")

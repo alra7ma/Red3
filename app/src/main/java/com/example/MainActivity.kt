@@ -2,6 +2,7 @@ package com.example
 
 import android.content.Intent
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -20,6 +21,7 @@ import com.example.model.AppThemeMode
 import com.example.model.CounterAccentPalette
 import com.example.model.MonitorPreset
 import com.example.model.MonitorTarget
+import com.example.notifications.AlarmAlertSoundPlayer
 import com.example.ui.MonitorViewModel
 import com.example.ui.RedCounterMonitorRoot
 import com.example.ui.navigation.AppTab
@@ -96,6 +98,17 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleIncomingIntent(intent)
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN &&
+            AlarmAlertSoundPlayer.isVolumeKey(event.keyCode) &&
+            AlarmAlertSoundPlayer.isPlaying()
+        ) {
+            AlarmAlertSoundPlayer.stopActive()
+            return true
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     private fun handleIncomingIntent(incoming: Intent?) {
