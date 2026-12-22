@@ -212,7 +212,7 @@ fun SettingsBatteryBackupContent(
         }
     }
 
-    if (onChangeBackupFolder != null) {
+    if (onChangeBackupFolder != null && !isBackupFolderLinked) {
         OutlinedButton(
             onClick = onChangeBackupFolder,
             shape = MaterialTheme.shapes.medium,
@@ -223,11 +223,7 @@ fun SettingsBatteryBackupContent(
                 .testTag("change_backup_folder_button"),
         ) {
             Text(
-                text = if (isBackupFolderLinked) {
-                    stringResource(R.string.settings_open_backup_folder)
-                } else {
-                    "ربط مجلد «عداد الأرقام» التلقائي"
-                },
+                text = "ربط مجلد «عداد الأرقام» التلقائي",
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -244,7 +240,7 @@ fun SettingsBatteryBackupContent(
             shape = MaterialTheme.shapes.medium,
             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
             modifier = Modifier
-                .weight(0.8f)
+                .weight(1f)
                 .heightIn(min = 48.dp)
                 .testTag("export_local_backup_button"),
         ) {
@@ -262,12 +258,12 @@ fun SettingsBatteryBackupContent(
             border = outlinedBorder,
             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
             modifier = Modifier
-                .weight(1.6f)
+                .weight(1f)
                 .heightIn(min = 48.dp)
                 .testTag("import_local_backup_button"),
         ) {
             Text(
-                text = "استيراد عدة نسخ",
+                text = "استيراد",
                 style = MaterialTheme.typography.labelLarge,
                 textAlign = TextAlign.Center,
                 maxLines = 2,

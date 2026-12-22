@@ -105,6 +105,7 @@ data class LocalBackupPayload(
     val vipSpecPreferences: BackupVipSpecPreferences? = null,
     val monitoredCounterKeys: Set<String> = emptySet(),
     val rawMonitorPreferences: Map<String, RawPreferenceValue> = emptyMap(),
+    val alertToneData: BackupAlertToneData? = null,
 ) {
     val isFullBackup: Boolean
         get() = version >= 3
@@ -139,6 +140,7 @@ object LocalBackupHelper {
         appPackage: String = "",
         appVersionName: String = "",
         appVersionCode: Int = 0,
+        alertToneData: BackupAlertToneData? = null,
     ): String {
         val safeActiveKey = if (prefs.activeCounterKey == MonitorTarget.KEY_FLEX) {
             MonitorTarget.KEY_FLEX
@@ -173,6 +175,16 @@ object LocalBackupHelper {
             put("vibrationEnabled", prefs.vibrationEnabled)
             put("alertToneUri", prefs.alertToneUri)
             put("alertToneTitle", prefs.alertToneTitle)
+            if (alertToneData != null && alertToneData.base64Data.isNotBlank()) {
+                put(
+                    "alertToneData",
+                    JSONObject().apply {
+                        put("fileName", alertToneData.fileName)
+                        put("mimeType", alertToneData.mimeType)
+                        put("base64Data", alertToneData.base64Data)
+                    },
+                )
+            }
             put("showPersistentNotification", prefs.showPersistentNotification)
             put("hasCompletedOnboarding", prefs.hasCompletedOnboarding)
             put("themeMode", prefs.themeMode.name)
@@ -317,6 +329,7 @@ object LocalBackupHelper {
                     put("includesAllMonitorSnapshots", true)
                     put("includesAllMonitorPreferences", true)
                     put("includesAllVipData", vipVaultEntries != null && vipArchivedRuns != null && vipSpecPreferences != null)
+                    put("hasEmbeddedAlertTone", alertToneData != null && alertToneData.base64Data.isNotBlank())
                     put(
                         "counts",
                         JSONObject().apply {
@@ -383,8 +396,8 @@ object LocalBackupHelper {
                     if (!isSupportedCounterKey(key)) continue
                     val s = statsObj.optJSONObject(key) ?: continue
                     statsMap[key] = CounterStats(
-                        lastKnownCount = optNullableLong(s, "lastKnownCount")?.takeIf { it > 0L },
-                        previousCount = optNullableLong(s, "previousCount")?.takeIf { it > 0L },
+                        lastKnownCount = optNullableLong(s, "lastKnownCount")?.takeIf { it >= MonitorTarget.MIN_VALID_COUNT },
+                        previousCount = optNullableLong(s, "previousCount")?.takeIf { it >= MonitorTarget.MIN_VALID_COUNT },
                         lastDelta = s.optLong("lastDelta", 0L),
                         lastDirection = runCatching {
                             ChangeDirection.valueOf(s.optString("lastDirection", ChangeDirection.UNCHANGED.name))
@@ -401,8 +414,8 @@ object LocalBackupHelper {
                         totalChecksCount = s.optInt("totalChecksCount", 0).coerceAtLeast(0),
                         increaseAlertsCount = s.optInt("increaseAlertsCount", 0).coerceAtLeast(0),
                         decreaseEventsCount = s.optInt("decreaseEventsCount", 0).coerceAtLeast(0),
-                        minObservedCount = optNullableLong(s, "minObservedCount")?.takeIf { it > 0L },
-                        maxObservedCount = optNullableLong(s, "maxObservedCount")?.takeIf { it > 0L },
+                        minObservedCount = optNullableLong(s, "minObservedCount")?.takeIf { it >= MonitorTarget.MIN_VALID_COUNT },
+                        maxObservedCount = optNullableLong(s, "maxObservedCount")?.takeIf { it >= MonitorTarget.MIN_VALID_COUNT },
                     )
                 }
             }
@@ -422,15 +435,15 @@ object LocalBackupHelper {
                         ChangeDirection.valueOf(o.optString("direction", ChangeDirection.UNCHANGED.name))
                     }.getOrDefault(ChangeDirection.UNCHANGED)
                     val rawCurrentCount = optNullableLong(o, "currentCount")
-                    val rawPrevCount = optNullableLong(o, "previousCount")?.takeIf { it > 0L }
-                    val isInvalidZeroCurrent = rawCurrentCount != null && rawCurrentCount <= 0L
-                    val normalizedCurrent = rawCurrentCount?.takeIf { it > 0L }
+                    val rawPrevCount = optNullableLong(o, "previousCount")?.takeIf { it >= MonitorTarget.MIN_VALID_COUNT }
+                    val isInvalidLowCurrent = rawCurrentCount != null && rawCurrentCount < MonitorTarget.MIN_VALID_COUNT
+                    val normalizedCurrent = rawCurrentCount?.takeIf { it >= MonitorTarget.MIN_VALID_COUNT }
                     val normalizedDirection = when {
-                        isInvalidZeroCurrent -> ChangeDirection.ERROR
+                        isInvalidLowCurrent -> ChangeDirection.ERROR
                         rawPrevCount == null && normalizedCurrent != null && direction != ChangeDirection.ERROR -> ChangeDirection.BASELINE
                         else -> direction
                     }
-                    val normalizedDelta = if (isInvalidZeroCurrent || rawPrevCount == null) 0L else o.optLong("delta", 0L)
+                    val normalizedDelta = if (isInvalidLowCurrent || rawPrevCount == null) 0L else o.optLong("delta", 0L)
                     val rawErr = if (o.has("errorMessage") && !o.isNull("errorMessage")) {
                         o.optString("errorMessage").takeIf { it.isNotEmpty() }
                     } else null
@@ -445,8 +458,12 @@ object LocalBackupHelper {
                             direction = normalizedDirection,
                             rawCounterText = o.optString("rawCounterText", ""),
                             extractionSource = o.optString("extractionSource", ""),
-                            errorMessage = if (isInvalidZeroCurrent) {
-                                rawErr ?: "قراءة غير صالحة (0)"
+                            errorMessage = if (isInvalidLowCurrent) {
+                                rawErr ?: if (rawCurrentCount <= 0L) {
+                                    "قراءة غير صالحة (0)"
+                                } else {
+                                    "قراءة غير صالحة ($rawCurrentCount) — أقل من ${MonitorTarget.MIN_VALID_COUNT}"
+                                }
                             } else {
                                 rawErr
                             },
@@ -586,6 +603,15 @@ object LocalBackupHelper {
                 vipSpecPreferences = vipSpecPreferences,
                 monitoredCounterKeys = monitoredCounterKeys,
                 rawMonitorPreferences = rawMonitorPrefsMap,
+                alertToneData = root.optJSONObject("alertToneData")?.let { obj ->
+                    val b64 = obj.optString("base64Data", "")
+                    if (b64.isBlank()) null
+                    else BackupAlertToneData(
+                        fileName = obj.optString("fileName", "alert_tone.mp3"),
+                        mimeType = obj.optString("mimeType", "audio/mpeg"),
+                        base64Data = b64,
+                    )
+                },
             )
         }.getOrNull()
     }

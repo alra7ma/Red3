@@ -408,6 +408,7 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
 
     fun mergeMultipleBackupImportsDirectly(
         files: List<Pair<String, String>>,
+        replaceExisting: Boolean = false,
         onComplete: (importedFilesCount: Int, invalidFilesCount: Int, uniqueSnapshotsCount: Int) -> Unit,
     ) {
         if (files.isEmpty()) {
@@ -446,7 +447,7 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
                     includeSettings = true,
                     includeSnapshotsAndStats = true,
                     includeVipData = true,
-                    mode = BackupImportMode.MERGE,
+                    mode = if (replaceExisting) BackupImportMode.REPLACE else BackupImportMode.MERGE,
                 ),
             )
             syncPostBackupImportServices()

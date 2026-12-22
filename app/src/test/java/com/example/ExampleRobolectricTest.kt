@@ -332,4 +332,143 @@ class ExampleRobolectricTest {
             com.example.util.DropCadenceAnalyzer.analyze(all, nowMs = t0 + 200_000L).totalIncreaseDrops,
         )
     }
+
+    @Test
+    fun `readings below 50 are rejected as invalid, excluded from chart, and post-low recovery is not a surge`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val fetcher = com.example.data.web.WebViewCounterFetcher(context)
+
+        val lowJson = org.json.JSONObject.quote(
+            """{"found":true,"rawText":"49","source":"VODAFONE_FOOTER_COUNTER","selector":"#s"}"""
+        )
+        val parsedLow = fetcher.parseJsEvaluationResult(lowJson, "https://example.com", isCustomSelector = false)
+        org.junit.Assert.assertTrue(parsedLow is FetchCounterResult.Failure)
+        assertEquals("LOW_COUNT:49", (parsedLow as FetchCounterResult.Failure).rawSnippet)
+
+        val valid50Json = org.json.JSONObject.quote(
+            """{"found":true,"rawText":"50","source":"VODAFONE_FOOTER_COUNTER","selector":"#s"}"""
+        )
+        val parsed50 = fetcher.parseJsEvaluationResult(valid50Json, "https://example.com", isCustomSelector = false)
+        org.junit.Assert.assertTrue(parsed50 is FetchCounterResult.Success)
+        assertEquals(50L, (parsed50 as FetchCounterResult.Success).reading.totalCount)
+
+        val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        val settings = SettingsDataStore(context)
+        settings.resetStats(MonitorPreset.VODAFONE_RED)
+
+        val readings = ArrayDeque(
+            listOf(
+                FetchCounterResult.Success(
+                    CounterReading(100L, "1 - 12 of 100", "DOM_BELOW_NUMBERS", "#counter", "https://example.com")
+                ),
+                FetchCounterResult.Success(
+                    CounterReading(35L, "1 - 12 of 35", "DOM_BELOW_NUMBERS", "#counter", "https://example.com")
+                ),
+                FetchCounterResult.Failure(
+                    reason = "تعذر العثور على قراءة صحيحة بعد 5 محاولات",
+                    rawSnippet = "",
+                ),
+                FetchCounterResult.Success(
+                    CounterReading(125L, "1 - 12 of 125", "DOM_BELOW_NUMBERS", "#counter", "https://example.com")
+                ),
+            )
+        )
+        val fakeFetcher = object : CounterFetcher {
+            override suspend fun fetchCounter(url: String, customSelector: String): FetchCounterResult =
+                readings.removeFirst()
+
+            override suspend fun fetchCounterWithSnapshotOnIncrease(
+                url: String,
+                customSelector: String,
+                previousCount: Long?,
+                captureOnIncrease: Boolean,
+                scanIntervalSeconds: Int,
+            ): Pair<FetchCounterResult, String?> = readings.removeFirst() to null
+        }
+
+        val repo = MonitorRepository(
+            snapshotDao = db.monitorSnapshotDao(),
+            settingsStore = settings,
+            counterFetcher = fakeFetcher,
+            notificationHelper = NotificationHelper(context),
+        )
+
+        repo.performCounterCheck() // 100 baseline
+        val lowOutcome = repo.performCounterCheck() // 35 invalid (< 50)
+        assertEquals(ChangeDirection.ERROR, lowOutcome.direction)
+        assertEquals(100L, lowOutcome.currentCount)
+        repo.performCounterCheck() // timeout error
+        val recovery = repo.performCounterCheck() // 125 recovery
+
+        assertEquals(125L, recovery.currentCount)
+        assertEquals(25L, recovery.delta)
+        val prefs = repo.preferencesFlow.first()
+        org.junit.Assert.assertNull(prefs.lastSuddenIncreaseTimestampMs)
+
+        val storedAsc = db.monitorSnapshotDao().getAllByCounterKeyAscOnce(com.example.model.MonitorTarget.KEY_RED)
+        val postInvalid = com.example.data.MonitorChainAnalytics.findPostZeroReadingTimestamps(storedAsc)
+        org.junit.Assert.assertTrue(postInvalid.isNotEmpty())
+        assertEquals(
+            0,
+            com.example.ui.components.DropHeatmapCalculator.compute(storedAsc).totalJumps,
+        )
+        assertEquals(
+            0,
+            com.example.util.DropCadenceAnalyzer.analyze(storedAsc, nowMs = storedAsc.last().timestampMs + 10_000L).totalIncreaseDrops,
+        )
+
+        val t0 = 1_700_000_000_000L
+        val legacyLow = com.example.data.local.MonitorSnapshotEntity(
+            id = 91L,
+            monitorPreset = MonitorPreset.VODAFONE_RED,
+            counterKey = com.example.model.MonitorTarget.KEY_RED,
+            timestampMs = t0,
+            previousCount = 100L,
+            currentCount = 49L,
+            delta = -51L,
+            direction = ChangeDirection.DECREASED,
+            rawCounterText = "49",
+            extractionSource = "DOM",
+        )
+        val validSnap = com.example.data.local.MonitorSnapshotEntity(
+            id = 92L,
+            monitorPreset = MonitorPreset.VODAFONE_RED,
+            counterKey = com.example.model.MonitorTarget.KEY_RED,
+            timestampMs = t0 + 60_000L,
+            previousCount = 100L,
+            currentCount = 50L,
+            delta = -50L,
+            direction = ChangeDirection.DECREASED,
+            rawCounterText = "50",
+            extractionSource = "DOM",
+        )
+        assertEquals(
+            1,
+            com.example.ui.components.computeTelemetryChartPointsCount(
+                points = listOf(legacyLow, validSnap),
+                lastKnownCount = 45L,
+                lastCheckTimestampMs = t0 + 120_000L,
+            ),
+        )
+
+        val backupJson = """
+            {
+              "version": 5,
+              "activeCounterKey": "VODAFONE_RED",
+              "snapshots": [
+                {"counterKey":"VODAFONE_RED","timestampMs":1000,"currentCount":100,"delta":0,"direction":"BASELINE","rawCounterText":"100","extractionSource":"DOM"},
+                {"counterKey":"VODAFONE_RED","timestampMs":2000,"previousCount":100,"currentCount":30,"delta":-70,"direction":"DECREASED","rawCounterText":"30","extractionSource":"DOM"},
+                {"counterKey":"VODAFONE_RED","timestampMs":3000,"previousCount":30,"currentCount":120,"delta":90,"direction":"INCREASED","rawCounterText":"120","extractionSource":"DOM"}
+              ]
+            }
+        """.trimIndent()
+        val parsedBackup = com.example.util.LocalBackupHelper.parse(backupJson)!!
+        assertEquals(ChangeDirection.ERROR, parsedBackup.snapshots[1].direction)
+        org.junit.Assert.assertNull(parsedBackup.snapshots[1].currentCount)
+        org.junit.Assert.assertNull(parsedBackup.snapshots[2].previousCount)
+
+        db.close()
+    }
 }

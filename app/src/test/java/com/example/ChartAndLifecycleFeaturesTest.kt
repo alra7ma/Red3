@@ -869,6 +869,8 @@ class ChartAndLifecycleFeaturesTest {
                     onExportLocalBackup = {},
                     onImportLocalBackup = {},
                     onImportAllBackupsInFolder = {},
+                    isBackupFolderLinked = true,
+                    onChangeBackupFolder = {},
                 )
             }
         }
@@ -1028,9 +1030,12 @@ class ChartAndLifecycleFeaturesTest {
             .assertDoesNotExist()
         composeRule.onNodeWithText("تصدير").assertExists()
         composeRule.onNodeWithText("تصدير الكل").assertDoesNotExist()
-        composeRule.onNodeWithText("استيراد عدة نسخ").assertExists()
+        composeRule.onNodeWithText("استيراد").assertExists()
+        composeRule.onNodeWithText("استيراد عدة نسخ").assertDoesNotExist()
         composeRule.onNodeWithText("استيراد نسخة").assertDoesNotExist()
         composeRule.onNodeWithText("استيراد عدة نسخ دفعة واحدة").assertDoesNotExist()
+        composeRule.onNodeWithTag("change_backup_folder_button").assertDoesNotExist()
+        composeRule.onNodeWithText("فتح مجلد النسخ الاحتياطية").assertDoesNotExist()
 
         composeRule.onNodeWithTag("settings_list")
             .performScrollToNode(hasTestTag("import_all_folder_backups_button"))
@@ -1388,5 +1393,21 @@ class ChartAndLifecycleFeaturesTest {
         composeRule.onNodeWithText("مؤشر الندرة").assertDoesNotExist()
         composeRule.onNodeWithText("الإيقاع الصوتي").assertDoesNotExist()
         composeRule.onNodeWithTag("inspector_star_button").assertDoesNotExist()
+    }
+
+    @Test
+    fun `permission return watcher triggers only on false-to-true transition and targets dashboard`() {
+        assertTrue(com.example.util.PermissionReturnWatcher.shouldTriggerReturn(wasSatisfied = false, isNowSatisfied = true))
+        assertFalse(com.example.util.PermissionReturnWatcher.shouldTriggerReturn(wasSatisfied = false, isNowSatisfied = false))
+        assertFalse(com.example.util.PermissionReturnWatcher.shouldTriggerReturn(wasSatisfied = true, isNowSatisfied = true))
+        assertFalse(com.example.util.PermissionReturnWatcher.shouldTriggerReturn(wasSatisfied = true, isNowSatisfied = false))
+
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val returnIntent = com.example.util.PermissionReturnWatcher.buildReturnToMainIntent(context)
+        assertEquals(com.example.ui.navigation.AppTab.DASHBOARD.name, returnIntent.getStringExtra(com.example.MainActivity.EXTRA_OPEN_TAB))
+        assertTrue(com.example.util.InternalLaunchGuard.hasValidInternalToken(returnIntent))
+        assertTrue((returnIntent.flags and android.content.Intent.FLAG_ACTIVITY_NEW_TASK) != 0)
+        assertTrue((returnIntent.flags and android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP) != 0)
+        assertTrue((returnIntent.flags and android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP) != 0)
     }
 }

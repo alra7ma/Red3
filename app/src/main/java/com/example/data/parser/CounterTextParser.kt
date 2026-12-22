@@ -66,22 +66,22 @@ object CounterTextParser {
 
         // 1. "1 - 12 of 154" / "Showing 1-12 of 154"
         RANGE_OF_TOTAL_REGEX.find(withoutNoise)?.let { match ->
-            parsePositiveLong(match.groupValues[1])?.let { return it }
+            return parseValidLong(match.groupValues[1])
         }
 
         // 2. "of 154" / "من 154"
         OF_TOTAL_REGEX.find(withoutNoise)?.let { match ->
-            parsePositiveLong(match.groupValues[1])?.let { return it }
+            return parseValidLong(match.groupValues[1])
         }
 
         // 3. "Total: 154" / "Results: 154" / "إجمالي 154"
         LABELED_TOTAL_REGEX.find(withoutNoise)?.let { match ->
-            parsePositiveLong(match.groupValues[1])?.let { return it }
+            return parseValidLong(match.groupValues[1])
         }
 
         // 4. "154 Numbers" / "154 Results" / "154 رقم"
         NUMBER_BEFORE_LABEL_REGEX.find(withoutNoise)?.let { match ->
-            parsePositiveLong(match.groupValues[1])?.let { return it }
+            return parseValidLong(match.groupValues[1])
         }
 
         // 5. Fallback for isolated counter footer or Vodafone Red counter element
@@ -89,7 +89,7 @@ object CounterTextParser {
             val cleanedStandalone = TIME_OR_DATE_REGEX.replace(withoutNoise, " ").trim()
             if (cleanedStandalone.isNotEmpty()) {
                 val groupedMatches = GROUPED_THOUSANDS_REGEX.findAll(cleanedStandalone)
-                    .mapNotNull { parsePositiveLong(it.value) }
+                    .mapNotNull { parseValidLong(it.value) }
                     .toList()
                 if (groupedMatches.size == 1) {
                     return groupedMatches.first()
@@ -98,8 +98,8 @@ object CounterTextParser {
                 }
 
                 val matches = STANDALONE_INT_REGEX.findAll(cleanedStandalone)
-                    .mapNotNull { parsePositiveLong(it.groupValues[1]) }
-                    .filter { it in 1L..MAX_SUPPORTED_COUNT }
+                    .mapNotNull { parseValidLong(it.groupValues[1]) }
+                    .filter { it in com.example.model.MonitorTarget.MIN_VALID_COUNT..MAX_SUPPORTED_COUNT }
                     .toList()
                 if (matches.size == 1) {
                     return matches.first()
@@ -114,35 +114,35 @@ object CounterTextParser {
     }
 
     /**
-     * Returns true only when [rawText] explicitly represents a zero counter value (e.g., "0",
-     * "Total: 0", or "Showing 0 - 0 of 0"), so fetch diagnostics can report a temporary server zero
-     * error without ever treating 0 as a valid reading.
+     * Returns the parsed integer when [rawText] explicitly represents an invalid low counter value
+     * strictly below [com.example.model.MonitorTarget.MIN_VALID_COUNT] (e.g., 0..49), so fetch
+     * diagnostics can report the invalid reading without ever treating it as valid.
      */
-    fun isExplicitZeroCount(rawText: String, allowStandaloneInteger: Boolean = false): Boolean {
-        if (parseTotalCount(rawText, allowStandaloneInteger) != null) return false
+    fun parseInvalidLowCount(rawText: String, allowStandaloneInteger: Boolean = false): Long? {
+        if (parseTotalCount(rawText, allowStandaloneInteger) != null) return null
         val cleaned = normalizeDigits(rawText)
             .replace("\u00A0", " ")
             .replace(Regex("""\s+"""), " ")
             .trim()
-        if (cleaned.isEmpty()) return false
+        if (cleaned.isEmpty()) return null
 
         val withoutNoise = PAGE_INDICATOR_REGEX.replace(
             PHONE_NUMBER_REGEX.replace(cleaned, " "),
             " ",
         ).trim()
-        if (withoutNoise.isEmpty()) return false
+        if (withoutNoise.isEmpty()) return null
 
         RANGE_OF_TOTAL_REGEX.find(withoutNoise)?.let { match ->
-            if (parseZeroToken(match.groupValues[1])) return true
+            return parseLowLong(match.groupValues[1])
         }
         OF_TOTAL_REGEX.find(withoutNoise)?.let { match ->
-            if (parseZeroToken(match.groupValues[1])) return true
+            return parseLowLong(match.groupValues[1])
         }
         LABELED_TOTAL_REGEX.find(withoutNoise)?.let { match ->
-            if (parseZeroToken(match.groupValues[1])) return true
+            return parseLowLong(match.groupValues[1])
         }
         NUMBER_BEFORE_LABEL_REGEX.find(withoutNoise)?.let { match ->
-            if (parseZeroToken(match.groupValues[1])) return true
+            return parseLowLong(match.groupValues[1])
         }
 
         if (allowStandaloneInteger && !CURRENCY_ONLY_REGEX.containsMatchIn(withoutNoise)) {
@@ -151,22 +151,31 @@ object CounterTextParser {
                 val matches = STANDALONE_INT_REGEX.findAll(cleanedStandalone)
                     .map { it.groupValues[1] }
                     .toList()
-                if (matches.isNotEmpty() && parseZeroToken(matches.last())) {
-                    return true
+                if (matches.isNotEmpty()) {
+                    return parseLowLong(matches.last())
                 }
             }
         }
-        return false
+        return null
     }
 
-    private fun parsePositiveLong(token: String): Long? {
+    /**
+     * Returns true only when [rawText] explicitly represents a zero counter value (e.g., "0",
+     * "Total: 0", or "Showing 0 - 0 of 0"), so fetch diagnostics can report a temporary server zero
+     * error without ever treating 0 as a valid reading.
+     */
+    fun isExplicitZeroCount(rawText: String, allowStandaloneInteger: Boolean = false): Boolean =
+        parseInvalidLowCount(rawText, allowStandaloneInteger) == 0L
+
+    private fun parseValidLong(token: String): Long? {
         val digitsOnly = token.replace(",", "").replace(" ", "").trim()
         val value = digitsOnly.toLongOrNull() ?: return null
-        return if (value in 1L..MAX_SUPPORTED_COUNT) value else null
+        return if (value in com.example.model.MonitorTarget.MIN_VALID_COUNT..MAX_SUPPORTED_COUNT) value else null
     }
 
-    private fun parseZeroToken(token: String): Boolean {
+    private fun parseLowLong(token: String): Long? {
         val digitsOnly = token.replace(",", "").replace(" ", "").trim()
-        return digitsOnly.toLongOrNull() == 0L
+        val value = digitsOnly.toLongOrNull() ?: return null
+        return if (value in 0L until com.example.model.MonitorTarget.MIN_VALID_COUNT) value else null
     }
 }

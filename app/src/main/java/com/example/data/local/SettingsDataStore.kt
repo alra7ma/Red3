@@ -33,6 +33,9 @@ internal val Context.monitorDataStore: DataStore<Preferences> by
 
 class SettingsDataStore(private val context: Context) {
 
+    internal val appContext: Context
+        get() = context.applicationContext
+
     private object Keys {
         val MONITOR_PRESET = stringPreferencesKey("monitor_preset")
         val ACTIVE_COUNTER_KEY = stringPreferencesKey("active_counter_key")
@@ -361,6 +364,8 @@ class SettingsDataStore(private val context: Context) {
         restoreSettings: Boolean = true,
         restoreStats: Boolean = true,
         mergeMode: Boolean = false,
+        overrideAlertToneUri: String? = null,
+        overrideAlertToneTitle: String? = null,
     ) {
         context.monitorDataStore.edit { prefs ->
             if (restoreSettings) {
@@ -405,8 +410,9 @@ class SettingsDataStore(private val context: Context) {
                     } else if (payload.isMonitoringEnabled) {
                         prefs[monitoringEnabledKey(safeKey)] = true
                     }
-                    prefs[Keys.ALERT_TONE_URI] = payload.alertToneUri
-                    prefs[Keys.ALERT_TONE_TITLE] = payload.alertToneTitle
+                    prefs[Keys.ALERT_TONE_URI] = overrideAlertToneUri ?: payload.alertToneUri
+                    prefs[Keys.ALERT_TONE_TITLE] = (overrideAlertToneTitle ?: payload.alertToneTitle)
+                        .ifBlank { "النغمة الافتراضية" }
                     prefs[Keys.HAS_COMPLETED_ONBOARDING] = payload.hasCompletedOnboarding
                     prefs[Keys.FLOATING_OVERLAY_ENABLED] = payload.floatingOverlayEnabled
 
@@ -484,6 +490,9 @@ class SettingsDataStore(private val context: Context) {
                 payload.rawMonitorPreferences.forEach { (name, value) ->
                     if (name in managedKeyNames ||
                         name == Keys.MONITORING_ENABLED.name ||
+                        name == Keys.ALERT_TONE_URI.name ||
+                        name == Keys.ALERT_TONE_TITLE.name ||
+                        name == Keys.NEEDS_ALERT_TONE_SELECTION.name ||
                         name.endsWith("_monitoring_enabled") ||
                         SettingsStatsHelper.isCounterStatKeyName(name)
                     ) {
@@ -573,7 +582,7 @@ class SettingsDataStore(private val context: Context) {
         minAlertDelta: Long = MonitorTarget.INCREASE_ALERT_MIN_DELTA.toLong(),
         previousReadingWasZero: Boolean = false,
     ) {
-        if (newCount <= 0L) return
+        if (newCount < MonitorTarget.MIN_VALID_COUNT) return
         context.monitorDataStore.edit { prefs ->
             SettingsStatsHelper.recordCheckSuccess(
                 prefs = prefs,

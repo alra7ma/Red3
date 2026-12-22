@@ -38,18 +38,27 @@ internal object MonitorChainAnalytics {
         val toUpdate = mutableListOf<MonitorSnapshotEntity>()
 
         for (snap in remaining) {
-            if (snap.direction == ChangeDirection.ERROR || snap.currentCount == null || snap.currentCount <= 0L) {
-                val isLegacyZero = snap.currentCount != null && snap.currentCount <= 0L
+            if (snap.direction == ChangeDirection.ERROR ||
+                snap.currentCount == null ||
+                snap.currentCount < MonitorTarget.MIN_VALID_COUNT
+            ) {
+                val isLegacyInvalidLow = snap.currentCount != null && snap.currentCount < MonitorTarget.MIN_VALID_COUNT
                 if (isZeroReadingSnapshot(snap)) {
                     prevWasZero = true
                 }
-                if (isLegacyZero || snap.previousCount != prevValidCount) {
+                if (isLegacyInvalidLow || snap.previousCount != prevValidCount) {
+                    val invalidVal = snap.currentCount
+                    val invalidMsg = if (invalidVal != null && invalidVal > 0L) {
+                        "قراءة غير صالحة ($invalidVal) — أقل من ${MonitorTarget.MIN_VALID_COUNT}"
+                    } else {
+                        "قراءة غير صالحة (0)"
+                    }
                     toUpdate += snap.copy(
                         previousCount = prevValidCount,
                         currentCount = null,
                         delta = 0L,
                         direction = ChangeDirection.ERROR,
-                        errorMessage = snap.errorMessage ?: if (isLegacyZero) "قراءة غير صالحة (0)" else null,
+                        errorMessage = snap.errorMessage ?: if (isLegacyInvalidLow) invalidMsg else null,
                     )
                 }
             } else {
@@ -89,7 +98,7 @@ internal object MonitorChainAnalytics {
                 if (!prevWasZero &&
                     newDir == ChangeDirection.INCREASED &&
                     newPrev != null &&
-                    newPrev > 0L &&
+                    newPrev >= MonitorTarget.MIN_VALID_COUNT &&
                     newDelta >= MonitorTarget.INCREASE_ALERT_MIN_DELTA.toLong()
                 ) {
                     lastSuddenIncreaseMs = updated.timestampMs
@@ -205,7 +214,7 @@ internal object MonitorChainAnalytics {
             }
             if (snap.direction == ChangeDirection.ERROR ||
                 snap.currentCount == null ||
-                snap.currentCount <= 0L
+                snap.currentCount < MonitorTarget.MIN_VALID_COUNT
             ) {
                 if (isZeroReadingSnapshot(snap)) {
                     prevWasZero = true
@@ -219,7 +228,7 @@ internal object MonitorChainAnalytics {
             val isSudden = !prevWasZero &&
                 snap.direction == ChangeDirection.INCREASED &&
                 snap.previousCount != null &&
-                snap.previousCount > 0L &&
+                snap.previousCount >= MonitorTarget.MIN_VALID_COUNT &&
                 snap.delta >= safeThreshold
             val isInitialBaseline = snap.direction == ChangeDirection.BASELINE &&
                 snap.previousCount == null
@@ -263,24 +272,39 @@ internal object MonitorChainAnalytics {
         previousReadingWasZero: Boolean = false,
         minAlertDelta: Long = MonitorTarget.INCREASE_ALERT_MIN_DELTA.toLong(),
     ): Boolean {
-        if (!prefs.flashDropAlertEnabled || previousCount == null || previousCount <= 0L) return false
+        if (!prefs.flashDropAlertEnabled || previousCount == null || previousCount < MonitorTarget.MIN_VALID_COUNT) return false
         if (previousReadingWasZero) return false
         if (direction != ChangeDirection.INCREASED) return false
         return delta >= minAlertDelta.coerceAtLeast(1L)
     }
 
+    private val INVALID_LOW_PARENS_REGEX = Regex("""\((\d{1,2})\)""")
+
     fun isZeroReadingFailure(errorMessage: String?): Boolean {
         if (errorMessage.isNullOrBlank()) return false
-        return errorMessage.contains("(0)") || errorMessage.contains("ZERO_COUNT")
+        if (errorMessage.contains("(0)") ||
+            errorMessage.contains("ZERO_COUNT") ||
+            errorMessage.contains("LOW_COUNT:")
+        ) {
+            return true
+        }
+        if (errorMessage.contains("قراءة غير صالحة") || errorMessage.contains("أظهر الموقع القيمة")) {
+            val match = INVALID_LOW_PARENS_REGEX.find(errorMessage)
+            val value = match?.groupValues?.getOrNull(1)?.toLongOrNull()
+            if (value != null && value < MonitorTarget.MIN_VALID_COUNT) return true
+        }
+        return false
     }
 
     fun isZeroReadingSnapshot(snap: MonitorSnapshotEntity): Boolean {
         if (snap.isZeroBaselineAnchor()) return false
-        if (snap.currentCount != null && snap.currentCount <= 0L) return true
+        if (snap.currentCount != null && snap.currentCount < MonitorTarget.MIN_VALID_COUNT) return true
         if (snap.direction == ChangeDirection.ERROR) {
             if (isZeroReadingFailure(snap.errorMessage)) return true
             val raw = snap.rawCounterText.trim()
-            if (raw == "0" || raw == "ZERO_COUNT") return true
+            if (raw == "0" || raw == "ZERO_COUNT" || raw.startsWith("LOW_COUNT:")) return true
+            val parsedRaw = raw.toLongOrNull()
+            if (parsedRaw != null && parsedRaw < MonitorTarget.MIN_VALID_COUNT) return true
         }
         return false
     }
@@ -296,7 +320,7 @@ internal object MonitorChainAnalytics {
         for (snap in ordered) {
             if (snap.direction == ChangeDirection.ERROR ||
                 snap.currentCount == null ||
-                snap.currentCount <= 0L
+                snap.currentCount < MonitorTarget.MIN_VALID_COUNT
             ) {
                 if (isZeroReadingSnapshot(snap)) {
                     prevWasZero = true
@@ -323,11 +347,14 @@ internal object MonitorChainAnalytics {
         val earliestAnyTs = realSnapshots.minOfOrNull { it.timestampMs }
 
         val firstValid = realSnapshots
-            .filter { it.direction != ChangeDirection.ERROR && (it.currentCount ?: 0L) > 0L }
+            .filter {
+                it.direction != ChangeDirection.ERROR &&
+                    (it.currentCount ?: 0L) >= MonitorTarget.MIN_VALID_COUNT
+            }
             .minWithOrNull(compareBy<MonitorSnapshotEntity> { it.timestampMs }.thenBy { it.id })
 
         val anchorCount = firstValid?.currentCount?.let { firstCount ->
-            (firstCount - BASELINE_ANCHOR_OFFSET).coerceAtLeast(1L)
+            (firstCount - BASELINE_ANCHOR_OFFSET).coerceAtLeast(MonitorTarget.MIN_VALID_COUNT)
         } ?: 0L
 
         val anchor = buildZeroBaselineSnapshot(
@@ -339,7 +366,7 @@ internal object MonitorChainAnalytics {
         val projected = if (
             projectFirstAsIncrease &&
             firstValid != null &&
-            (firstValid.previousCount == null || firstValid.previousCount == 0L)
+            (firstValid.previousCount == null || firstValid.previousCount < MonitorTarget.MIN_VALID_COUNT)
         ) {
             val firstCount = firstValid.currentCount ?: 0L
             val firstDelta = firstCount - anchorCount

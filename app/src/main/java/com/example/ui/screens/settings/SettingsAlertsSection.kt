@@ -3,10 +3,13 @@ package com.example.ui.screens.settings
 import com.example.ui.icons.AppIcons
 import android.app.TimePickerDialog
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.MediaPlayer
 import android.media.Ringtone
 import android.media.RingtoneManager
 import android.net.Uri
 import android.provider.OpenableColumns
+import java.io.FileInputStream
 import android.text.format.DateFormat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -67,13 +70,29 @@ fun SettingsAlertsContent(
 ) {
     val context = LocalContext.current
     var previewRingtone by remember { mutableStateOf<Ringtone?>(null) }
+    var previewMediaPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
     var isPreviewPlaying by remember { mutableStateOf(false) }
 
-    LaunchedEffect(isPreviewPlaying, previewRingtone) {
+    fun stopTonePreview() {
+        runCatching { previewRingtone?.stop() }
+        previewRingtone = null
+        previewMediaPlayer?.let { mp ->
+            runCatching { if (mp.isPlaying) mp.stop() }
+            runCatching { mp.reset() }
+            runCatching { mp.release() }
+        }
+        previewMediaPlayer = null
+        isPreviewPlaying = false
+    }
+
+    LaunchedEffect(isPreviewPlaying, previewRingtone, previewMediaPlayer) {
         val ringtone = previewRingtone
-        while (isPreviewPlaying && ringtone != null) {
+        val mp = previewMediaPlayer
+        while (isPreviewPlaying && (ringtone != null || mp != null)) {
             kotlinx.coroutines.delay(300L)
-            if (runCatching { ringtone.isPlaying }.getOrDefault(false).not()) {
+            val stillPlaying = (ringtone != null && runCatching { ringtone.isPlaying }.getOrDefault(false)) ||
+                (mp != null && runCatching { mp.isPlaying }.getOrDefault(false))
+            if (!stillPlaying) {
                 isPreviewPlaying = false
                 break
             }
@@ -82,8 +101,7 @@ fun SettingsAlertsContent(
 
     DisposableEffect(Unit) {
         onDispose {
-            runCatching { previewRingtone?.stop() }
-            previewRingtone = null
+            stopTonePreview()
         }
     }
 
@@ -250,8 +268,7 @@ fun SettingsAlertsContent(
         if (prefs.alertToneUri.isNotBlank()) {
             TextButton(
                 onClick = {
-                    runCatching { previewRingtone?.stop() }
-                    isPreviewPlaying = false
+                    stopTonePreview()
                     onSelectAlertTone("", "النغمة الافتراضية")
                 },
                 modifier = Modifier.testTag("reset_tone_button"),
@@ -297,27 +314,57 @@ fun SettingsAlertsContent(
             IconButton(
                 onClick = {
                     if (isPreviewPlaying) {
-                        runCatching { previewRingtone?.stop() }
-                        isPreviewPlaying = false
+                        stopTonePreview()
                     } else {
-                        runCatching { previewRingtone?.stop() }
+                        stopTonePreview()
+                        val rawUri = prefs.alertToneUri
                         val uri = runCatching {
-                            if (prefs.alertToneUri.isNotBlank()) {
-                                Uri.parse(prefs.alertToneUri)
+                            if (rawUri.isNotBlank()) {
+                                Uri.parse(rawUri)
                             } else {
                                 RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
                             }
                         }.getOrNull()
-                        val started = runCatching {
-                            val ringtone = uri?.let { RingtoneManager.getRingtone(context, it) }
-                            previewRingtone = ringtone
-                            if (ringtone != null) {
-                                ringtone.play()
+                        val started = if (uri != null && uri.scheme.equals("file", ignoreCase = true) && !uri.path.isNullOrBlank()) {
+                            runCatching {
+                                val mp = MediaPlayer().apply {
+                                    setAudioAttributes(
+                                        AudioAttributes.Builder()
+                                            .setUsage(AudioAttributes.USAGE_ALARM)
+                                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                                            .build(),
+                                    )
+                                    FileInputStream(uri.path!!).use { fis ->
+                                        setDataSource(fis.fd)
+                                    }
+                                    setOnCompletionListener {
+                                        stopTonePreview()
+                                    }
+                                    setOnErrorListener { _, _, _ ->
+                                        stopTonePreview()
+                                        true
+                                    }
+                                    prepare()
+                                    start()
+                                }
+                                previewMediaPlayer = mp
                                 true
-                            } else {
+                            }.getOrElse {
+                                stopTonePreview()
                                 false
                             }
-                        }.getOrElse { false }
+                        } else {
+                            runCatching {
+                                val ringtone = uri?.let { RingtoneManager.getRingtone(context, it) }
+                                previewRingtone = ringtone
+                                if (ringtone != null) {
+                                    ringtone.play()
+                                    true
+                                } else {
+                                    false
+                                }
+                            }.getOrElse { false }
+                        }
                         isPreviewPlaying = started
                     }
                 },
@@ -334,8 +381,7 @@ fun SettingsAlertsContent(
 
     OutlinedButton(
         onClick = {
-            runCatching { previewRingtone?.stop() }
-            isPreviewPlaying = false
+            stopTonePreview()
             runCatching {
                 audioFilePickerLauncher.launch(arrayOf("audio/*"))
             }

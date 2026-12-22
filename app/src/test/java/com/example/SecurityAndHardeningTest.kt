@@ -70,11 +70,11 @@ class SecurityAndHardeningTest {
 
         settings.recordCheckSuccess(
             counterKey = counterKey,
-            newCount = 42L,
-            previousCount = 40L,
+            newCount = 142L,
+            previousCount = 140L,
             delta = 2L,
             direction = ChangeDirection.INCREASED,
-            rawText = "42",
+            rawText = "142",
             source = "DOM",
             timestampMs = 1_700_000_000_000L,
         )

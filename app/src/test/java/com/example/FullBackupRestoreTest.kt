@@ -533,4 +533,93 @@ class FullBackupRestoreTest {
         assertEquals(1_700_123_456_000L, parsed.counterStats[MonitorTarget.KEY_FLEX]?.lastSuddenIncreaseTimestampMs)
         assertEquals(rawPrefs, parsed.rawMonitorPreferences)
     }
+
+    @Test
+    fun `export embeds custom alert tone bytes and fresh install import restores playable internal file`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val tempAudio = java.io.File(context.cacheDir, "my_test_alarm.mp3")
+        val fakeAudioBytes = ByteArray(128) { idx -> (idx * 3 + 7).toByte() }
+        tempAudio.writeBytes(fakeAudioBytes)
+        val sourceToneUri = android.net.Uri.fromFile(tempAudio).toString()
+
+        val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        val settings = SettingsDataStore(context)
+        val vaultStore = VipVaultStore(context)
+        val archiveStore = VipRunArchiveStore(context)
+        val specStore = VipSpecPreferencesStore(context)
+        val fakeFetcher = object : CounterFetcher {
+            override suspend fun fetchCounter(url: String, customSelector: String): FetchCounterResult =
+                FetchCounterResult.Failure("unused")
+        }
+        val repo = MonitorRepository(
+            snapshotDao = db.monitorSnapshotDao(),
+            settingsStore = settings,
+            counterFetcher = fakeFetcher,
+            notificationHelper = NotificationHelper(context),
+            vipRunArchiveStore = archiveStore,
+            vipVaultStore = vaultStore,
+            vipSpecPrefsStore = specStore,
+        )
+
+        repo.setAlertTone(sourceToneUri, "my_test_alarm.mp3")
+        val savedPrefs = repo.preferencesFlow.first()
+        assertTrue(com.example.util.AlertToneStorageHelper.isStoredInternalToneUri(context, savedPrefs.alertToneUri))
+        assertEquals("my_test_alarm.mp3", savedPrefs.alertToneTitle)
+
+        val exportedJson = repo.exportLocalBackupJson()
+        val root = org.json.JSONObject(exportedJson)
+        assertTrue(root.getJSONObject("exportManifest").getBoolean("hasEmbeddedAlertTone"))
+        assertTrue(root.has("alertToneData"))
+
+        // Simulate uninstall/reinstall: delete original external file and internal copy, reset prefs.
+        tempAudio.delete()
+        com.example.util.AlertToneStorageHelper.clearStoredToneFile(context)
+        settings.setAlertTone("", "النغمة الافتراضية")
+        assertFalse(com.example.util.AlertToneStorageHelper.canPlayToneUri(context, sourceToneUri))
+
+        // Import backup into clean install.
+        val summary = repo.importLocalBackupJsonDetailed(exportedJson)
+        assertNotNull(summary)
+
+        val restoredPrefs = repo.preferencesFlow.first()
+        assertEquals("my_test_alarm.mp3", restoredPrefs.alertToneTitle)
+        assertFalse(restoredPrefs.needsAlertToneSelection)
+        assertTrue(com.example.util.AlertToneStorageHelper.isStoredInternalToneUri(context, restoredPrefs.alertToneUri))
+        assertTrue(com.example.util.AlertToneStorageHelper.canPlayToneUri(context, restoredPrefs.alertToneUri))
+        val restoredFile = com.example.util.AlertToneStorageHelper.resolveLocalFile(restoredPrefs.alertToneUri)!!
+        assertTrue(fakeAudioBytes.contentEquals(restoredFile.readBytes()))
+
+        // Batch import: older backup has embedded audio, newer backup has stale content:// URI without bytes.
+        val olderPayload = LocalBackupHelper.parse(exportedJson)!!.copy(exportedAtMs = 1_000L)
+        val newerPayload = olderPayload.copy(
+            exportedAtMs = 2_000L,
+            alertToneUri = "content://com.android.providers.media.documents/document/audio%3A99999",
+            alertToneTitle = "my_test_alarm.mp3",
+            alertToneData = null,
+        )
+        com.example.util.AlertToneStorageHelper.clearStoredToneFile(context)
+        settings.setAlertTone("", "النغمة الافتراضية")
+
+        repo.importMultipleBackupPayloads(
+            payloads = listOf(olderPayload, newerPayload),
+            selection = BackupImportSelection(
+                mode = BackupImportMode.REPLACE,
+                includeSettings = true,
+                includeSnapshotsAndStats = true,
+                includeVipData = true,
+            ),
+        )
+        val batchRestored = repo.preferencesFlow.first()
+        assertEquals("my_test_alarm.mp3", batchRestored.alertToneTitle)
+        assertFalse(batchRestored.needsAlertToneSelection)
+        assertTrue(com.example.util.AlertToneStorageHelper.canPlayToneUri(context, batchRestored.alertToneUri))
+        val batchFile = com.example.util.AlertToneStorageHelper.resolveLocalFile(batchRestored.alertToneUri)!!
+        assertTrue(fakeAudioBytes.contentEquals(batchFile.readBytes()))
+
+        com.example.util.AlertToneStorageHelper.clearStoredToneFile(context)
+        db.close()
+    }
 }
+

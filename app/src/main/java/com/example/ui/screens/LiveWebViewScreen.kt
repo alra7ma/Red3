@@ -212,11 +212,15 @@ fun LiveWebViewScreen(
             return@LaunchedEffect
         }
 
-        val js = VodafoneReserveScript.buildReserveNumberJs(numberToReserve)
+        val js = VodafoneReserveScript.buildReserveNumberJs(
+            phoneNumber = numberToReserve,
+            attemptNonce = reserveRequestNonce,
+        )
         var finished = false
         var inputEverFilled = false
+        var cardEverClicked = false
         var attempt = 0
-        while (attempt < 35 && !finished && webViewAlive && currentPageTrusted) {
+        while (attempt < 45 && !finished && webViewAlive && currentPageTrusted) {
             attempt += 1
             val rawResult = kotlinx.coroutines.suspendCancellableCoroutine<String?> { cont ->
                 runCatching {
@@ -227,31 +231,54 @@ fun LiveWebViewScreen(
                     if (cont.isActive) cont.resumeWith(Result.success(null))
                 }
             }
+            var nextDelayMs = 600L
             if (rawResult != null && rawResult != "null") {
                 val parsed = runCatching {
                     val unquoted = JSONObject("{\"v\":$rawResult}").getString("v")
                     JSONObject(unquoted)
                 }.getOrNull()
                 val status = parsed?.optString("status").orEmpty()
+                val remainingMs = parsed?.optLong("remainingMs", 0L) ?: 0L
                 if (parsed?.optBoolean("inputFilled") == true) {
                     inputEverFilled = true
-                    reserveStatusText = "تم لصق $numberToReserve • جاري الضغط على «اختر هذا الخط»…"
                 }
-                if (status == "CLICKED" || parsed?.optBoolean("buttonClicked") == true) {
+                if (parsed?.optBoolean("cardClicked") == true) {
+                    cardEverClicked = true
+                }
+                when (status) {
+                    "INPUT_FILLED_WAITING_CARD" -> {
+                        reserveStatusText = "تم لصق $numberToReserve • جاري الضغط على الخط أعلى العداد…"
+                        nextDelayMs = 650L
+                    }
+                    "CARD_CLICKED_WAITING_DELAY" -> {
+                        reserveStatusText = "تم اختيار الخط $numberToReserve • انتظار ثانيتين…"
+                        nextDelayMs = remainingMs.coerceIn(100L, VodafoneReserveScript.POST_CARD_CLICK_DELAY_MS) + 60L
+                    }
+                    "WAITING_BOTTOM_BUTTON" -> {
+                        reserveStatusText = "جاري الضغط على «إختر هذا الخط» أسفل الصفحة…"
+                        nextDelayMs = 450L
+                    }
+                    "CLICKED" -> {
+                        finished = true
+                        reserveStatusText = "تم اختيار $numberToReserve والضغط على «إختر هذا الخط»"
+                        break
+                    }
+                }
+                if (parsed?.optBoolean("buttonClicked") == true) {
                     finished = true
-                    reserveStatusText = "تم لصق $numberToReserve والضغط على «اختر هذا الخط»"
+                    reserveStatusText = "تم اختيار $numberToReserve والضغط على «إختر هذا الخط»"
                     break
                 }
             }
-            delay(700L)
+            delay(nextDelayMs)
         }
 
         lastHandledReserveNonce = reserveRequestNonce
         if (!finished) {
-            reserveStatusText = if (inputEverFilled) {
-                "تم لصق $numberToReserve • اضغط «اختر هذا الخط» عند ظهوره"
-            } else {
-                "تم نسخ $numberToReserve • الصقه في خانة البحث إن لم تظهر تلقائياً"
+            reserveStatusText = when {
+                cardEverClicked -> "تم اختيار الخط $numberToReserve • اضغط «إختر هذا الخط» أسفل الصفحة"
+                inputEverFilled -> "تم لصق $numberToReserve • اختر الخط أعلى العداد ثم اضغط «إختر هذا الخط»"
+                else -> "تم نسخ $numberToReserve • الصقه في خانة البحث إن لم تظهر تلقائياً"
             }
         }
         reserveClearToken += 1
@@ -293,7 +320,7 @@ fun LiveWebViewScreen(
                             allowStandaloneInteger = activeSelector.isNotBlank() ||
                                 source == "VODAFONE_FOOTER_COUNTER",
                         )
-                        val validCount = count?.takeIf { it > 0L }
+                        val validCount = count?.takeIf { it >= com.example.model.MonitorTarget.MIN_VALID_COUNT }
                         val isFirstDetection = detectedCount == null && validCount != null
                         if (validCount != null) {
                             detectedCount = validCount

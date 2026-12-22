@@ -66,11 +66,15 @@ class NotificationHelper(private val context: Context) {
     }
 
     private fun resolveToneUri(alertToneUriString: String): Uri {
-        return if (alertToneUriString.isNotBlank()) {
-            runCatching { Uri.parse(alertToneUriString) }
-                .getOrElse { RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION) }
+        val defaultUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+        if (alertToneUriString.isBlank()) return defaultUri
+        val parsed = runCatching { Uri.parse(alertToneUriString) }.getOrNull() ?: return defaultUri
+        return if (parsed.scheme.equals("file", ignoreCase = true)) {
+            // Private app files cannot be read by system_server for NotificationChannel.setSound.
+            // Sudden-increase alerts play the exact private file directly via AlarmAlertSoundPlayer.
+            defaultUri
         } else {
-            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+            parsed
         }
     }
 

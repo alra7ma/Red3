@@ -267,7 +267,13 @@ internal object AlarmAlertSoundPlayer {
                     val ok = runCatching {
                         candidatePlayer.reset()
                         candidatePlayer.setAudioAttributes(alarmAttributes)
-                        candidatePlayer.setDataSource(appContext, uri)
+                        if (uri.scheme.equals("file", ignoreCase = true) && !uri.path.isNullOrBlank()) {
+                            java.io.FileInputStream(uri.path!!).use { fis ->
+                                candidatePlayer.setDataSource(fis.fd)
+                            }
+                        } else {
+                            candidatePlayer.setDataSource(appContext, uri)
+                        }
                         candidatePlayer.prepare()
                         true
                     }.getOrDefault(false)

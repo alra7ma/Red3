@@ -31,6 +31,7 @@ object BackupStorageHelper {
     private const val KEY_LAST_BACKUP_FILE = "last_backup_file"
     private const val KEY_LAST_BACKUP_TIME_MS = "last_backup_time_ms"
     private const val KEY_VIP_AUTO_RESTORE_HANDLED = "vip_auto_restore_handled"
+    private const val KEY_FRESH_INSTALL_IMPORT_PROMPTED = "fresh_install_import_prompted"
 
     fun buildBackupFileName(date: Date = Date()): String {
         val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(date)
@@ -158,6 +159,16 @@ object BackupStorageHelper {
     fun markVipAutoRestoreHandled(context: Context) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
             putBoolean(KEY_VIP_AUTO_RESTORE_HANDLED, true)
+        }
+    }
+
+    fun hasPromptedFreshInstallImport(context: Context): Boolean =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_FRESH_INSTALL_IMPORT_PROMPTED, false)
+
+    fun markFreshInstallImportPrompted(context: Context) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
+            putBoolean(KEY_FRESH_INSTALL_IMPORT_PROMPTED, true)
         }
     }
 

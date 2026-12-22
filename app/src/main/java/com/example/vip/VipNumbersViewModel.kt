@@ -273,8 +273,9 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
                         if (snap.timestampMs in excluded) continue
                         if (snap.direction == ChangeDirection.INCREASED &&
                             snap.delta >= MonitorTarget.INCREASE_ALERT_MIN_DELTA.toLong() &&
+                            (snap.currentCount ?: 0L) >= MonitorTarget.MIN_VALID_COUNT &&
                             snap.previousCount != null &&
-                            snap.previousCount > 0L
+                            snap.previousCount >= MonitorTarget.MIN_VALID_COUNT
                         ) {
                             map.getOrPut(snap.counterKey) { LinkedHashSet() }.add(snap.timestampMs)
                         }

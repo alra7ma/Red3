@@ -48,9 +48,9 @@ object DropCadenceAnalyzer {
                     snap.timestampMs !in postZeroTimestamps &&
                     snap.direction == ChangeDirection.INCREASED &&
                     snap.delta >= minDelta &&
-                    (snap.currentCount ?: 0L) > 0L &&
+                    (snap.currentCount ?: 0L) >= com.example.model.MonitorTarget.MIN_VALID_COUNT &&
                     snap.previousCount != null &&
-                    snap.previousCount > 0L
+                    snap.previousCount >= com.example.model.MonitorTarget.MIN_VALID_COUNT
             }
             .map { it.timestampMs }
             .sorted()

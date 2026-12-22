@@ -288,6 +288,7 @@ class WebViewCounterFetcher(private val context: Context) : CounterFetcher {
                     var readResult: FetchCounterResult.Success? = null
                     var lastFailure: FetchCounterResult.Failure? = null
                     var sawZeroCount = false
+                    var sawLowCount: Long? = null
 
                     for ((stageIndex, stageTimeoutMs) in stageTimeouts.withIndex()) {
                         if (!hasNetworkConnection()) {
@@ -317,16 +318,28 @@ class WebViewCounterFetcher(private val context: Context) : CounterFetcher {
                         }
 
                         val stageSec = stageTimeoutMs / 1000L
-                        val stageSawZero = stageLastDiagSource == "ZERO_COUNT" ||
-                            (stageResult is FetchCounterResult.Failure && stageResult.rawSnippet == "ZERO_COUNT")
+                        val failureSnippet = (stageResult as? FetchCounterResult.Failure)?.rawSnippet.orEmpty()
+                        val stageSawZero = stageLastDiagSource == "ZERO_COUNT" || failureSnippet == "ZERO_COUNT"
+                        val lowSnippet = when {
+                            failureSnippet.startsWith("LOW_COUNT:") -> failureSnippet
+                            stageLastDiagSource.startsWith("LOW_COUNT:") -> stageLastDiagSource
+                            else -> null
+                        }
+                        val stageLowVal = lowSnippet?.removePrefix("LOW_COUNT:")?.toLongOrNull()
                         if (stageSawZero) {
                             sawZeroCount = true
+                        } else if (stageLowVal != null) {
+                            sawLowCount = stageLowVal
                         }
                         lastFailure = when {
                             stageResult is FetchCounterResult.Failure -> stageResult
                             stageSawZero -> FetchCounterResult.Failure(
                                 reason = "أظهر الموقع القيمة (0) ويُرجح أنه خطأ مؤقت في خادم فودافون — لم تُحتسب كقراءة صحيحة",
                                 rawSnippet = "ZERO_COUNT",
+                            )
+                            stageLowVal != null -> FetchCounterResult.Failure(
+                                reason = "أظهر الموقع القيمة ($stageLowVal) وهي أقل من ${MonitorTarget.MIN_VALID_COUNT} — لم تُحتسب كقراءة صحيحة",
+                                rawSnippet = "LOW_COUNT:$stageLowVal",
                             )
                             else -> FetchCounterResult.Failure(
                                 reason = "انتهت مهلة المرحلة ${stageIndex + 1} (${stageSec} ثانية)",
@@ -337,19 +350,21 @@ class WebViewCounterFetcher(private val context: Context) : CounterFetcher {
 
                     if (readResult == null) {
                         val lastReason = lastFailure?.reason?.takeIf { it.isNotBlank() }
-                        val resolvedRawSnippet = if (sawZeroCount) {
-                            "ZERO_COUNT"
-                        } else {
-                            lastFailure?.rawSnippet.orEmpty()
+                        val resolvedRawSnippet = when {
+                            sawZeroCount -> "ZERO_COUNT"
+                            sawLowCount != null -> "LOW_COUNT:$sawLowCount"
+                            else -> lastFailure?.rawSnippet.orEmpty()
                         }
                         val finalReason = buildString {
-                            if (sawZeroCount) {
-                                append("أظهر الموقع القيمة (0) ولم تُحتسب كقراءة صحيحة بعد ")
-                            } else {
-                                append("تعذر العثور على قراءة صحيحة بعد ")
+                            when {
+                                sawZeroCount -> append("أظهر الموقع القيمة (0) ولم تُحتسب كقراءة صحيحة بعد ")
+                                sawLowCount != null -> append("أظهر الموقع القيمة ($sawLowCount) وهي أقل من ${MonitorTarget.MIN_VALID_COUNT} ولم تُحتسب كقراءة صحيحة بعد ")
+                                else -> append("تعذر العثور على قراءة صحيحة بعد ")
                             }
                             append("${stageTimeouts.size} محاولات بإجمالي مهلة $totalTimeoutSec ثانية")
-                            if (lastReason != null && !(sawZeroCount && lastReason.contains("(0)"))) {
+                            val skipDuplicate = (sawZeroCount && lastReason?.contains("(0)") == true) ||
+                                (sawLowCount != null && lastReason?.contains("($sawLowCount)") == true)
+                            if (lastReason != null && !skipDuplicate) {
                                 append(" — ")
                                 append(lastReason)
                             }
@@ -360,7 +375,7 @@ class WebViewCounterFetcher(private val context: Context) : CounterFetcher {
                         ) to null
                     }
 
-                    val delta = if (previousCount != null && previousCount > 0L) {
+                    val delta = if (previousCount != null && previousCount >= MonitorTarget.MIN_VALID_COUNT) {
                         readResult.reading.totalCount - previousCount
                     } else {
                         0L
@@ -546,6 +561,9 @@ class WebViewCounterFetcher(private val context: Context) : CounterFetcher {
 
         val hint = if (lastDiagSource == "ZERO_COUNT") {
             "أظهر الموقع القيمة (0) ويُرجح أنه خطأ مؤقت في خادم فودافون — لم تُحتسب كقراءة صحيحة."
+        } else if (lastDiagSource.startsWith("LOW_COUNT:")) {
+            val lowVal = lastDiagSource.removePrefix("LOW_COUNT:").toLongOrNull()
+            "أظهر الموقع القيمة (${lowVal ?: lastDiagSource}) وهي أقل من ${MonitorTarget.MIN_VALID_COUNT} — لم تُحتسب كقراءة صحيحة."
         } else if (customSelector.isNotBlank()) {
             "تعذر العثور على عداد أرقام فودافون ريد في الصفحة حالياً."
         } else if (lastDiagSource == "NUMBERS_LOADED_NO_COUNTER") {
@@ -555,7 +573,7 @@ class WebViewCounterFetcher(private val context: Context) : CounterFetcher {
         }
         return FetchCounterResult.Failure(
             reason = hint,
-            rawSnippet = if (lastDiagSource == "ZERO_COUNT") "ZERO_COUNT" else lastDiagSource,
+            rawSnippet = lastDiagSource,
         )
     }
 
@@ -765,7 +783,12 @@ class WebViewCounterFetcher(private val context: Context) : CounterFetcher {
                 allowStandaloneInteger = allowStandalone,
             )
 
-            if (parsedCount != null && parsedCount > 0L) {
+            val invalidLow = if (parsedCount == null) {
+                CounterTextParser.parseInvalidLowCount(rawText, allowStandaloneInteger = allowStandalone)
+            } else {
+                null
+            }
+            if (parsedCount != null && parsedCount >= MonitorTarget.MIN_VALID_COUNT) {
                 FetchCounterResult.Success(
                     CounterReading(
                         totalCount = parsedCount,
@@ -775,10 +798,15 @@ class WebViewCounterFetcher(private val context: Context) : CounterFetcher {
                         pageUrl = url,
                     )
                 )
-            } else if (CounterTextParser.isExplicitZeroCount(rawText, allowStandaloneInteger = allowStandalone)) {
+            } else if (invalidLow == 0L) {
                 FetchCounterResult.Failure(
                     reason = "أظهر الموقع القيمة (0) ويُرجح أنه خطأ مؤقت في الخادم — لم تُحتسب كقراءة صحيحة",
                     rawSnippet = "ZERO_COUNT",
+                )
+            } else if (invalidLow != null) {
+                FetchCounterResult.Failure(
+                    reason = "أظهر الموقع القيمة ($invalidLow) وهي أقل من ${MonitorTarget.MIN_VALID_COUNT} — لم تُحتسب كقراءة صحيحة",
+                    rawSnippet = "LOW_COUNT:$invalidLow",
                 )
             } else {
                 FetchCounterResult.Failure(

@@ -134,7 +134,7 @@ fun computeTelemetryChartPointsCount(
     excludedSurgeTimestampsMs: Set<Long> = emptySet(),
 ): Int {
     val validSnapshots = points
-        .filter { (it.currentCount ?: 0L) > 0L }
+        .filter { (it.currentCount ?: 0L) >= MonitorTarget.MIN_VALID_COUNT }
         .sortedBy { it.timestampMs }
     return buildTelemetryChartPoints(
         validSnapshots = validSnapshots,
@@ -158,7 +158,7 @@ internal fun buildTelemetryChartPoints(
     minAlertDelta: Long = MonitorTarget.INCREASE_ALERT_MIN_DELTA.toLong(),
     excludedSurgeTimestampsMs: Set<Long> = emptySet(),
 ): List<ChartPoint> {
-    val validKnownCount = lastKnownCount?.takeIf { it > 0L }
+    val validKnownCount = lastKnownCount?.takeIf { it >= MonitorTarget.MIN_VALID_COUNT }
     val rawWindowed = filterSnapshotsByWindow(
         sorted = validSnapshots,
         window = window,
@@ -187,7 +187,7 @@ internal fun buildTelemetryChartPoints(
     }
 
     val base = effectiveSnapshots.mapNotNull {
-        val count = it.currentCount?.takeIf { c -> c > 0L } ?: return@mapNotNull null
+        val count = it.currentCount?.takeIf { c -> c >= MonitorTarget.MIN_VALID_COUNT } ?: return@mapNotNull null
         ChartPoint(
             timestampMs = it.timestampMs,
             count = count,
@@ -253,7 +253,7 @@ fun TelemetrySparklineCard(
 
     val validSnapshots = remember(points) {
         points
-            .filter { (it.currentCount ?: 0L) > 0L }
+            .filter { (it.currentCount ?: 0L) >= MonitorTarget.MIN_VALID_COUNT }
             .sortedBy { it.timestampMs }
     }
 
@@ -645,10 +645,10 @@ internal fun findLastSuddenSurgeIndex(
     return sorted.indexOfLast { snap ->
         !snap.isZeroBaselineAnchor() &&
             snap.timestampMs !in excludedSurgeTimestampsMs &&
-            (snap.currentCount ?: 0L) > 0L &&
+            (snap.currentCount ?: 0L) >= MonitorTarget.MIN_VALID_COUNT &&
             snap.direction == ChangeDirection.INCREASED &&
             snap.previousCount != null &&
-            snap.previousCount > 0L &&
+            snap.previousCount >= MonitorTarget.MIN_VALID_COUNT &&
             snap.delta >= safeThreshold
     }
 }

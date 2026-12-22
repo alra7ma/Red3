@@ -129,7 +129,7 @@ fun DashboardScreen(
     val activeHeatmapSnapshots = remember(state.history, state.chartPoints, state.firstValidTimestampMs) {
         val firstChartValidId = state.chartPoints
             .asSequence()
-            .filter { !it.isZeroBaselineAnchor() && (it.currentCount ?: 0L) > 0L }
+            .filter { !it.isZeroBaselineAnchor() && (it.currentCount ?: 0L) >= MonitorTarget.MIN_VALID_COUNT }
             .minWithOrNull(compareBy<MonitorSnapshotEntity> { it.timestampMs }.thenBy { it.id })
             ?.id
         (state.history + state.chartPoints)

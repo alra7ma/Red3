@@ -10,6 +10,7 @@ import com.example.model.CounterStats
 import com.example.model.MonitorPreferences
 import com.example.model.MonitorTarget
 import com.example.notifications.NotificationHelper
+import com.example.util.AlertToneStorageHelper
 import com.example.util.BackupImportMode
 import com.example.util.BackupImportSelection
 import com.example.util.BackupSnapshot
@@ -22,7 +23,9 @@ import com.example.vip.VipRunArchiveStore
 import com.example.vip.VipSpecPreferences
 import com.example.vip.VipSpecPreferencesStore
 import com.example.vip.VipVaultStore
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 
 internal class MonitorBackupHelper(
     private val snapshotDao: MonitorSnapshotDao,
@@ -97,6 +100,14 @@ internal class MonitorBackupHelper(
             }
         }
 
+        val embeddedToneData = withContext(Dispatchers.IO) {
+            AlertToneStorageHelper.encodeToneForBackup(
+                context = settingsStore.appContext,
+                alertToneUriString = prefs.alertToneUri,
+                fallbackDisplayName = prefs.alertToneTitle,
+            )
+        }
+
         return LocalBackupHelper.serialize(
             prefs = prefs,
             counterConfigs = settingsStore.readCounterConfigs(rawPrefs),
@@ -118,6 +129,106 @@ internal class MonitorBackupHelper(
             appPackage = BuildConfig.APPLICATION_ID,
             appVersionName = BuildConfig.VERSION_NAME,
             appVersionCode = BuildConfig.VERSION_CODE,
+            alertToneData = embeddedToneData,
+        )
+    }
+
+    private data class ResolvedRestoredTone(
+        val uri: String,
+        val title: String,
+        val needsSelection: Boolean,
+    )
+
+    private suspend fun resolveRestoredAlertTone(
+        payloads: List<LocalBackupPayload>,
+        isMerge: Boolean,
+    ): ResolvedRestoredTone {
+        val context = settingsStore.appContext
+        val latest = payloads.last()
+        val currentPrefs = getPreferences()
+        val payloadWithToneData = payloads.asReversed().firstOrNull {
+            it.alertToneData != null && it.alertToneData.base64Data.isNotBlank()
+        }
+        val embeddedTone = payloadWithToneData?.alertToneData
+        if (embeddedTone != null) {
+            val restoredUri = withContext(Dispatchers.IO) {
+                AlertToneStorageHelper.restoreToneFromBackup(context, embeddedTone)
+            }
+            if (!restoredUri.isNullOrBlank()) {
+                val restoredTitle = latest.alertToneTitle
+                    .takeIf { it.isNotBlank() && it != "النغمة الافتراضية" }
+                    ?: payloadWithToneData.alertToneTitle
+                        .takeIf { it.isNotBlank() && it != "النغمة الافتراضية" }
+                    ?: embeddedTone.fileName.ifBlank { "نغمة مخصصة" }
+                return ResolvedRestoredTone(
+                    uri = restoredUri,
+                    title = restoredTitle,
+                    needsSelection = false,
+                )
+            }
+        }
+
+        val incomingUri = latest.alertToneUri.trim()
+        val incomingTitle = latest.alertToneTitle.ifBlank { "النغمة الافتراضية" }
+        if (incomingUri.isBlank()) {
+            if (!isMerge) {
+                withContext(Dispatchers.IO) {
+                    AlertToneStorageHelper.clearStoredToneFile(context)
+                }
+                return ResolvedRestoredTone(
+                    uri = "",
+                    title = "النغمة الافتراضية",
+                    needsSelection = false,
+                )
+            }
+            return ResolvedRestoredTone(
+                uri = currentPrefs.alertToneUri,
+                title = currentPrefs.alertToneTitle,
+                needsSelection = false,
+            )
+        }
+
+        val incomingPlayable = withContext(Dispatchers.IO) {
+            AlertToneStorageHelper.canPlayToneUri(context, incomingUri)
+        }
+        if (incomingPlayable) {
+            val localCopy = withContext(Dispatchers.IO) {
+                if (AlertToneStorageHelper.isStoredInternalToneUri(context, incomingUri)) {
+                    incomingUri
+                } else {
+                    AlertToneStorageHelper.copyToneToInternalStorage(
+                        context = context,
+                        sourceUri = android.net.Uri.parse(incomingUri),
+                        displayName = incomingTitle,
+                    ) ?: incomingUri
+                }
+            }
+            return ResolvedRestoredTone(
+                uri = localCopy,
+                title = incomingTitle,
+                needsSelection = false,
+            )
+        }
+
+        // Legacy backup without embedded audio whose original URI is no longer readable:
+        // preserve current working tone if present; otherwise prompt user to re-pick once.
+        if (currentPrefs.alertToneUri.isNotBlank()) {
+            val currentPlayable = withContext(Dispatchers.IO) {
+                AlertToneStorageHelper.canPlayToneUri(context, currentPrefs.alertToneUri)
+            }
+            if (currentPlayable) {
+                return ResolvedRestoredTone(
+                    uri = currentPrefs.alertToneUri,
+                    title = currentPrefs.alertToneTitle,
+                    needsSelection = false,
+                )
+            }
+        }
+
+        return ResolvedRestoredTone(
+            uri = incomingUri,
+            title = incomingTitle,
+            needsSelection = true,
         )
     }
 
@@ -130,9 +241,38 @@ internal class MonitorBackupHelper(
             it.counterKey == MonitorTarget.KEY_RED || it.counterKey == MonitorTarget.KEY_FLEX
         }
 
+        val resolvedTone = if (selection.includeSettings && payload.isFullBackup) {
+            resolveRestoredAlertTone(listOf(payload), isMerge = isMerge)
+        } else {
+            null
+        }
+
+        var alreadyAppliedSettingsAndStats = false
         if (selection.includeSnapshotsAndStats && payload.isFullBackup) {
             if (!isMerge) {
                 snapshotDao.replaceAllSnapshots(supportedSnapshots.map(::toSnapshotEntity))
+                val invalidCounterKeys = supportedSnapshots
+                    .filter { it.direction == com.example.model.ChangeDirection.ERROR || it.currentCount == null || it.currentCount < MonitorTarget.MIN_VALID_COUNT }
+                    .mapTo(LinkedHashSet()) { it.counterKey }
+                if (invalidCounterKeys.isNotEmpty()) {
+                    settingsStore.applyRestoredSettings(
+                        payload = payload,
+                        restoreSettings = selection.includeSettings,
+                        restoreStats = true,
+                        mergeMode = false,
+                        overrideAlertToneUri = resolvedTone?.uri,
+                        overrideAlertToneTitle = resolvedTone?.title,
+                    )
+                    val rawAfter = settingsStore.rawDataFlow.first()
+                    invalidCounterKeys.forEach { key ->
+                        recalculateCounterChainAndStatsLocked(
+                            key,
+                            settingsStore.readCounterStats(rawAfter, key),
+                            null,
+                        )
+                    }
+                    alreadyAppliedSettingsAndStats = true
+                }
             } else {
                 val existingKeys = snapshotDao.getAllSnapshotsAscOnce().mapTo(HashSet()) { snap ->
                     "${snap.counterKey}|${snap.timestampMs}|${snap.currentCount}|${snap.direction.name}"
@@ -150,6 +290,8 @@ internal class MonitorBackupHelper(
                     restoreSettings = selection.includeSettings,
                     restoreStats = true,
                     mergeMode = true,
+                    overrideAlertToneUri = resolvedTone?.uri,
+                    overrideAlertToneTitle = resolvedTone?.title,
                 )
                 val rawAfter = settingsStore.rawDataFlow.first()
                 touchedCounterKeys.forEach { key ->
@@ -159,15 +301,18 @@ internal class MonitorBackupHelper(
                         null,
                     )
                 }
+                alreadyAppliedSettingsAndStats = true
             }
         }
 
-        if (!(selection.includeSnapshotsAndStats && payload.isFullBackup && isMerge)) {
+        if (!alreadyAppliedSettingsAndStats) {
             settingsStore.applyRestoredSettings(
                 payload = payload,
                 restoreSettings = selection.includeSettings,
                 restoreStats = selection.includeSnapshotsAndStats,
                 mergeMode = isMerge,
+                overrideAlertToneUri = resolvedTone?.uri,
+                overrideAlertToneTitle = resolvedTone?.title,
             )
         }
 
@@ -219,9 +364,11 @@ internal class MonitorBackupHelper(
             }
         }
 
-        settingsStore.setNeedsAlertToneSelection(true)
+        if (resolvedTone != null) {
+            settingsStore.setNeedsAlertToneSelection(resolvedTone.needsSelection)
+        }
         if (selection.includeSettings) {
-            notificationHelper.createChannels(payload.alertToneUri)
+            notificationHelper.createChannels(resolvedTone?.uri ?: payload.alertToneUri)
         }
         onStateChanged()
         return payload.summarize()
@@ -256,6 +403,12 @@ internal class MonitorBackupHelper(
         sorted.forEach { p -> p.counterConfigs.forEach { (k, cfg) -> mergedCounterConfigs[k] = cfg } }
         val latestWithMergedConfigs = latest.copy(counterConfigs = mergedCounterConfigs)
 
+        val resolvedTone = if (selection.includeSettings && sorted.any { it.isFullBackup }) {
+            resolveRestoredAlertTone(sorted, isMerge = isMerge)
+        } else {
+            null
+        }
+
         val anyFullBackup = sorted.any { it.isFullBackup }
         if (selection.includeSnapshotsAndStats && anyFullBackup) {
             val touchedCounterKeys = LinkedHashSet<String>()
@@ -270,6 +423,8 @@ internal class MonitorBackupHelper(
                     restoreSettings = selection.includeSettings,
                     restoreStats = true,
                     mergeMode = false,
+                    overrideAlertToneUri = resolvedTone?.uri,
+                    overrideAlertToneTitle = resolvedTone?.title,
                 )
             } else {
                 val existingKeys = snapshotDao.getAllSnapshotsAscOnce().mapTo(HashSet()) { snap ->
@@ -300,6 +455,8 @@ internal class MonitorBackupHelper(
                         restoreSettings = true,
                         restoreStats = false,
                         mergeMode = true,
+                        overrideAlertToneUri = resolvedTone?.uri,
+                        overrideAlertToneTitle = resolvedTone?.title,
                     )
                 }
             }
@@ -329,6 +486,8 @@ internal class MonitorBackupHelper(
                     restoreSettings = selection.includeSettings,
                     restoreStats = selection.includeSnapshotsAndStats && !isMerge,
                     mergeMode = isMerge,
+                    overrideAlertToneUri = resolvedTone?.uri,
+                    overrideAlertToneTitle = resolvedTone?.title,
                 )
             }
         }
@@ -390,9 +549,11 @@ internal class MonitorBackupHelper(
             }
         }
 
-        settingsStore.setNeedsAlertToneSelection(true)
+        if (resolvedTone != null) {
+            settingsStore.setNeedsAlertToneSelection(resolvedTone.needsSelection)
+        }
         if (selection.includeSettings) {
-            notificationHelper.createChannels(latest.alertToneUri)
+            notificationHelper.createChannels(resolvedTone?.uri ?: latest.alertToneUri)
         }
         onStateChanged()
 

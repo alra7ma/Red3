@@ -331,7 +331,7 @@ class MonitorRepository(
         val (fetchResult, capturedParagraphsHtml) = counterFetcher.fetchCounterWithSnapshotOnIncrease(
             url = target.url,
             customSelector = target.cssSelector,
-            previousCount = target.stats.lastKnownCount?.takeIf { it > 0L },
+            previousCount = target.stats.lastKnownCount?.takeIf { it >= MonitorTarget.MIN_VALID_COUNT },
             captureOnIncrease = shouldCaptureVipSnapshot,
             scanIntervalSeconds = target.effectiveIntervalSeconds(globalPrefs.intervalSeconds),
         )
@@ -382,7 +382,7 @@ class MonitorRepository(
 
                 is FetchCounterResult.Failure -> {
                     val nowTs = System.currentTimeMillis()
-                    val validLastKnown = freshTarget.stats.lastKnownCount?.takeIf { it > 0L }
+                    val validLastKnown = freshTarget.stats.lastKnownCount?.takeIf { it >= MonitorTarget.MIN_VALID_COUNT }
                     settingsStore.recordCheckFailure(freshTarget.key, fetchResult.reason, nowTs)
                     snapshotDao.insertSnapshot(
                         MonitorSnapshotEntity(
@@ -423,10 +423,14 @@ class MonitorRepository(
         insertSnapshotOnZero: Boolean,
     ): CheckOutcome {
         val latestStats = target.stats
-        val validLastKnown = latestStats.lastKnownCount?.takeIf { it > 0L }
-        if (totalCount <= 0L) {
-            val zeroReason = "قراءة غير صالحة (0) — يُرجح خطأ مؤقت في خادم فودافون"
-            settingsStore.recordCheckFailure(target.key, zeroReason, timestampMs)
+        val validLastKnown = latestStats.lastKnownCount?.takeIf { it >= MonitorTarget.MIN_VALID_COUNT }
+        if (totalCount < MonitorTarget.MIN_VALID_COUNT) {
+            val invalidReason = if (totalCount <= 0L) {
+                "قراءة غير صالحة (0) — يُرجح خطأ مؤقت في خادم فودافون"
+            } else {
+                "قراءة غير صالحة ($totalCount) — أقل من ${MonitorTarget.MIN_VALID_COUNT} ولم تُحتسب كقراءة صحيحة"
+            }
+            settingsStore.recordCheckFailure(target.key, invalidReason, timestampMs)
             if (insertSnapshotOnZero) {
                 snapshotDao.insertSnapshot(
                     MonitorSnapshotEntity(
@@ -439,7 +443,7 @@ class MonitorRepository(
                         direction = ChangeDirection.ERROR,
                         rawCounterText = rawText,
                         extractionSource = source,
-                        errorMessage = zeroReason,
+                        errorMessage = invalidReason,
                     )
                 )
             }
@@ -449,7 +453,7 @@ class MonitorRepository(
                 previousCount = validLastKnown,
                 delta = 0L,
                 rawText = rawText,
-                errorMessage = zeroReason,
+                errorMessage = invalidReason,
                 counterTitle = target.title,
                 minAlertDelta = target.effectiveMinAlertDelta,
             )
@@ -516,13 +520,13 @@ class MonitorRepository(
     private suspend fun hasPrecedingZeroReading(target: CounterProfile): Boolean {
         val latestStats = target.stats
         if (isZeroReadingFailure(latestStats.lastErrorMessage)) return true
-        if (latestStats.lastKnownCount != null && latestStats.lastKnownCount <= 0L) return true
+        if (latestStats.lastKnownCount != null && latestStats.lastKnownCount < MonitorTarget.MIN_VALID_COUNT) return true
         val recentDesc = snapshotDao.getAllByCounterKeyOnce(target.key)
         for (snap in recentDesc) {
             if (snap.isZeroBaselineAnchor()) continue
             if (snap.direction == ChangeDirection.ERROR ||
                 snap.currentCount == null ||
-                snap.currentCount <= 0L
+                snap.currentCount < MonitorTarget.MIN_VALID_COUNT
             ) {
                 if (MonitorChainAnalytics.isZeroReadingSnapshot(snap)) return true
             } else {
@@ -542,7 +546,7 @@ class MonitorRepository(
         timestampMs: Long,
         previousReadingWasZero: Boolean = false,
     ) {
-        if (previousCount == null || previousCount <= 0L) return
+        if (previousCount == null || previousCount < MonitorTarget.MIN_VALID_COUNT) return
         val isSuddenIncrease = shouldTriggerFlashDrop(
             prefs = prefs,
             previousCount = previousCount,
@@ -747,8 +751,29 @@ class MonitorRepository(
     suspend fun setVibrationEnabled(enabled: Boolean) = settingsStore.setVibrationEnabled(enabled)
 
     suspend fun setAlertTone(uri: String, title: String) {
-        settingsStore.setAlertTone(uri, title)
-        notificationHelper.createChannels(uri)
+        val trimmedUri = uri.trim()
+        val resolvedTitle = title.trim().ifEmpty { "النغمة الافتراضية" }
+        val context = settingsStore.appContext
+        val resolvedUri = if (trimmedUri.isBlank()) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                com.example.util.AlertToneStorageHelper.clearStoredToneFile(context)
+            }
+            ""
+        } else if (com.example.util.AlertToneStorageHelper.isStoredInternalToneUri(context, trimmedUri)) {
+            trimmedUri
+        } else {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { android.net.Uri.parse(trimmedUri) }.getOrNull()?.let { parsed ->
+                    com.example.util.AlertToneStorageHelper.copyToneToInternalStorage(
+                        context = context,
+                        sourceUri = parsed,
+                        displayName = resolvedTitle,
+                    )
+                } ?: trimmedUri
+            }
+        }
+        settingsStore.setAlertTone(resolvedUri, resolvedTitle)
+        notificationHelper.createChannels(resolvedUri)
     }
 
     suspend fun setThemeMode(mode: AppThemeMode) = settingsStore.setThemeMode(mode)

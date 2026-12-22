@@ -83,13 +83,13 @@ internal object SettingsStatsHelper {
     fun readCounterStats(prefs: Preferences, counterKey: String): CounterStats {
         val isRed = counterKey == MonitorTarget.KEY_RED
         val validLastKnown = readFlexLongStat(prefs, counterKey, "last_known_count", LegacyRedKeys.LAST_KNOWN_COUNT)
-            ?.takeIf { it > 0L }
+            ?.takeIf { it >= MonitorTarget.MIN_VALID_COUNT }
         val validPrevCount = readFlexLongStat(prefs, counterKey, "previous_count", LegacyRedKeys.PREVIOUS_COUNT)
-            ?.takeIf { it > 0L }
+            ?.takeIf { it >= MonitorTarget.MIN_VALID_COUNT }
         val validMin = readFlexLongStat(prefs, counterKey, "min_observed", LegacyRedKeys.MIN_OBSERVED)
-            ?.takeIf { it > 0L }
+            ?.takeIf { it >= MonitorTarget.MIN_VALID_COUNT }
         val validMax = readFlexLongStat(prefs, counterKey, "max_observed", LegacyRedKeys.MAX_OBSERVED)
-            ?.takeIf { it > 0L }
+            ?.takeIf { it >= MonitorTarget.MIN_VALID_COUNT }
         return CounterStats(
             lastKnownCount = validLastKnown,
             previousCount = validPrevCount,
@@ -149,12 +149,12 @@ internal object SettingsStatsHelper {
         val prevTotal = prefs[totalKey] ?: if (isRed) (prefs[LegacyRedKeys.TOTAL_CHECKS] ?: 0) else 0
         val prevInc = prefs[incKey] ?: if (isRed) (prefs[LegacyRedKeys.INCREASE_ALERTS] ?: 0) else 0
         val prevDec = prefs[decKey] ?: if (isRed) (prefs[LegacyRedKeys.DECREASE_EVENTS] ?: 0) else 0
-        val prevMin = readFlexLongStat(prefs, counterKey, "min_observed", LegacyRedKeys.MIN_OBSERVED)?.takeIf { it > 0L }
-        val prevMax = readFlexLongStat(prefs, counterKey, "max_observed", LegacyRedKeys.MAX_OBSERVED)?.takeIf { it > 0L }
+        val prevMin = readFlexLongStat(prefs, counterKey, "min_observed", LegacyRedKeys.MIN_OBSERVED)?.takeIf { it >= MonitorTarget.MIN_VALID_COUNT }
+        val prevMax = readFlexLongStat(prefs, counterKey, "max_observed", LegacyRedKeys.MAX_OBSERVED)?.takeIf { it >= MonitorTarget.MIN_VALID_COUNT }
 
         prefs[longCountStatKey(counterKey, "last_known_count")] = newCount
         prefs.remove(intStatKey(counterKey, "last_known_count"))
-        val validPrev = previousCount?.takeIf { it > 0L }
+        val validPrev = previousCount?.takeIf { it >= MonitorTarget.MIN_VALID_COUNT }
         if (validPrev != null) {
             prefs[longCountStatKey(counterKey, "previous_count")] = validPrev
             prefs.remove(intStatKey(counterKey, "previous_count"))
@@ -215,8 +215,8 @@ internal object SettingsStatsHelper {
         counterKey: String,
         stats: CounterStats,
     ) {
-        stats.lastKnownCount?.takeIf { it > 0L }?.let { prefs[longCountStatKey(counterKey, "last_known_count")] = it }
-        stats.previousCount?.takeIf { it > 0L }?.let { prefs[longCountStatKey(counterKey, "previous_count")] = it }
+        stats.lastKnownCount?.takeIf { it >= MonitorTarget.MIN_VALID_COUNT }?.let { prefs[longCountStatKey(counterKey, "last_known_count")] = it }
+        stats.previousCount?.takeIf { it >= MonitorTarget.MIN_VALID_COUNT }?.let { prefs[longCountStatKey(counterKey, "previous_count")] = it }
         prefs[longCountStatKey(counterKey, "last_delta")] = stats.lastDelta
         prefs[stringStatKey(counterKey, "last_direction")] = stats.lastDirection.name
         prefs[stringStatKey(counterKey, "last_raw_text")] = stats.lastRawText
@@ -229,8 +229,8 @@ internal object SettingsStatsHelper {
         prefs[intStatKey(counterKey, "total_checks")] = stats.totalChecksCount
         prefs[intStatKey(counterKey, "increase_alerts")] = stats.increaseAlertsCount
         prefs[intStatKey(counterKey, "decrease_events")] = stats.decreaseEventsCount
-        stats.minObservedCount?.takeIf { it > 0L }?.let { prefs[longCountStatKey(counterKey, "min_observed")] = it }
-        stats.maxObservedCount?.takeIf { it > 0L }?.let { prefs[longCountStatKey(counterKey, "max_observed")] = it }
+        stats.minObservedCount?.takeIf { it >= MonitorTarget.MIN_VALID_COUNT }?.let { prefs[longCountStatKey(counterKey, "min_observed")] = it }
+        stats.maxObservedCount?.takeIf { it >= MonitorTarget.MIN_VALID_COUNT }?.let { prefs[longCountStatKey(counterKey, "max_observed")] = it }
     }
 
     fun clearCounterStats(prefs: MutablePreferences, counterKey: String) {

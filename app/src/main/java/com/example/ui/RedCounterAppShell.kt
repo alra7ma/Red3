@@ -226,21 +226,37 @@ fun RedCounterMonitorRoot(
             when (event) {
                 Lifecycle.Event.ON_START -> viewModel.checkOnAppOpen()
                 Lifecycle.Event.ON_RESUME -> {
+                    com.example.util.PermissionReturnWatcher.cancel()
                     isIgnoringBatteryOptimizations =
                         SystemSettingsHelper.isIgnoringBatteryOptimizations(context)
                     isBackgroundDataUnrestricted =
                         SystemSettingsHelper.isBackgroundDataUnrestricted(context)
                     isBackgroundDataRestricted =
                         SystemSettingsHelper.isBackgroundDataRestricted(context)
-                    hasOverlayPermission = FloatingCounterOverlayService.canDrawOverlays(context)
+                    val wasOverlayGranted = hasOverlayPermission
+                    val nowOverlayGranted = FloatingCounterOverlayService.canDrawOverlays(context)
+                    hasOverlayPermission = nowOverlayGranted
+                    if (!wasOverlayGranted && nowOverlayGranted) {
+                        currentTab = AppTab.DASHBOARD
+                    }
                     hasNotificationPermission = SystemSettingsHelper.hasNotificationPermission(context)
-                    refreshUnusedAppRestrictionsStatus()
+                    val wasUnusedDisabled = isUnusedAppRestrictionsDisabled
+                    SystemSettingsHelper.checkUnusedAppRestrictionsDisabled(context) { disabled, supported ->
+                        isUnusedAppRestrictionsDisabled = disabled
+                        isUnusedAppRestrictionsSupported = supported
+                        if (!wasUnusedDisabled && disabled) {
+                            currentTab = AppTab.DASHBOARD
+                        }
+                    }
                 }
                 else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+        onDispose {
+            com.example.util.PermissionReturnWatcher.cancel()
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
     }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -291,14 +307,31 @@ fun RedCounterMonitorRoot(
 
     var backupTreeUri by remember { mutableStateOf(BackupStorageHelper.readBackupTreeUri(context)) }
     var canWriteBackupDirectly by remember { mutableStateOf(false) }
+    var checkedDirectBackupAccess by remember { mutableStateOf(false) }
     var showBackupFolderSetupDialog by remember { mutableStateOf(false) }
     var triggerExportOnBackupDialogConfirm by remember { mutableStateOf(false) }
     var triggerImportAllOnBackupDialogConfirm by remember { mutableStateOf(false) }
+    val appInstance = context.applicationContext as? com.example.RedCounterApp
+    val initialAutoRestoreCompleted by (appInstance?.initialAutoRestoreCompleted
+        ?: remember { MutableStateFlow(true) }).collectAsStateWithLifecycle()
     LaunchedEffect(Unit) {
         val writable = withContext(Dispatchers.IO) {
             BackupStorageHelper.canWriteDirectlyToInternalRoot()
         }
         canWriteBackupDirectly = writable
+        checkedDirectBackupAccess = true
+    }
+    LaunchedEffect(initialAutoRestoreCompleted, checkedDirectBackupAccess, backupTreeUri, canWriteBackupDirectly) {
+        if (!initialAutoRestoreCompleted || !checkedDirectBackupAccess) return@LaunchedEffect
+        if (backupTreeUri != null || canWriteBackupDirectly) return@LaunchedEffect
+        if (BackupStorageHelper.hasPromptedFreshInstallImport(context)) return@LaunchedEffect
+        val hasData = viewModel.hasExistingUserData()
+        if (!hasData) {
+            BackupStorageHelper.markFreshInstallImportPrompted(context)
+            triggerExportOnBackupDialogConfirm = false
+            triggerImportAllOnBackupDialogConfirm = true
+            showBackupFolderSetupDialog = true
+        }
     }
     var backupFolderStatusText by remember {
         val lastMeta = BackupStorageHelper.readLastBackupMeta(context)
@@ -341,10 +374,14 @@ fun RedCounterMonitorRoot(
         }
     }
 
-    fun prepareFolderBackupsPreview(files: List<Pair<String, String>>) {
-        backupFolderStatusText = "جاري دمج ${files.size} نسخ احتياطية…"
+    fun prepareFolderBackupsPreview(
+        files: List<Pair<String, String>>,
+        replaceExisting: Boolean = false,
+    ) {
+        backupFolderStatusText = "جاري استيراد ${files.size} نسخ احتياطية…"
         viewModel.mergeMultipleBackupImportsDirectly(
             files = files,
+            replaceExisting = replaceExisting,
         ) { importedCount, invalidCount, uniqueSnapshotsCount ->
             if (importedCount == 0) {
                 backupFolderStatusText = "لا توجد ملفات نسخ احتياطية صالحة في المجلد"
@@ -355,7 +392,7 @@ fun RedCounterMonitorRoot(
                 ).show()
             } else {
                 val skippedSuffix = if (invalidCount > 0) " (تم تجاهل $invalidCount غير صالحة)" else ""
-                val msg = "تم دمج $importedCount نسخ ($uniqueSnapshotsCount قراءة)$skippedSuffix"
+                val msg = "تم استيراد $importedCount نسخ ($uniqueSnapshotsCount قراءة)$skippedSuffix"
                 backupFolderStatusText = msg
                 Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
             }
@@ -365,6 +402,7 @@ fun RedCounterMonitorRoot(
     fun importAllBackupsFromTree(treeUri: Uri) {
         coroutineScope.launch {
             backupFolderStatusText = "جاري قراءة جميع النسخ من المجلد…"
+            val hasData = viewModel.hasExistingUserData()
             val files = withContext(Dispatchers.IO) {
                 BackupStorageHelper.readAllBackupJsonFilesFromTree(context, treeUri)
             }
@@ -376,7 +414,7 @@ fun RedCounterMonitorRoot(
                     Toast.LENGTH_SHORT,
                 ).show()
             } else {
-                prepareFolderBackupsPreview(files)
+                prepareFolderBackupsPreview(files, replaceExisting = !hasData)
             }
         }
     }
@@ -402,16 +440,11 @@ fun RedCounterMonitorRoot(
             coroutineScope.launch {
                 val hasData = viewModel.hasExistingUserData()
                 if (!hasData) {
-                    val latestJson = withContext(Dispatchers.IO) {
-                        BackupStorageHelper.readLatestBackupJsonFromTree(context, uri)
+                    val allFiles = withContext(Dispatchers.IO) {
+                        BackupStorageHelper.readAllBackupJsonFilesFromTree(context, uri)
                     }
-                    if (!latestJson.isNullOrBlank() && viewModel.tryAutoRestoreFromJson(latestJson)) {
-                        backupFolderStatusText = "تم استرجاع بياناتك السابقة تلقائياً"
-                        Toast.makeText(
-                            context,
-                            "تم استرجاع بياناتك السابقة تلقائياً",
-                            Toast.LENGTH_LONG,
-                        ).show()
+                    if (allFiles.isNotEmpty()) {
+                        prepareFolderBackupsPreview(allFiles, replaceExisting = true)
                         return@launch
                     }
                 } else {
@@ -454,11 +487,12 @@ fun RedCounterMonitorRoot(
     fun triggerImportAllBackupsFromFolder() {
         coroutineScope.launch {
             backupFolderStatusText = "جاري البحث عن النسخ الاحتياطية في المجلد…"
+            val hasData = viewModel.hasExistingUserData()
             val files = withContext(Dispatchers.IO) {
                 BackupStorageHelper.loadAllBackupFilesFromFolder(context)
             }
             if (files.isNotEmpty()) {
-                prepareFolderBackupsPreview(files)
+                prepareFolderBackupsPreview(files, replaceExisting = !hasData)
             } else if (BackupStorageHelper.readBackupTreeUri(context) != null || canWriteBackupDirectly) {
                 backupFolderStatusText = "لا توجد ملفات نسخ احتياطية في المجلد"
                 Toast.makeText(
@@ -520,7 +554,16 @@ fun RedCounterMonitorRoot(
         val launched = SystemSettingsHelper.launchOverlayPermissionSettings(context) { intent ->
             overlayPermissionLauncher.launch(intent)
         }
-        if (!launched) {
+        if (launched) {
+            com.example.util.PermissionReturnWatcher.watchOverlayPermission(context) {
+                if (pendingOverlayEnableAfterGrant) {
+                    viewModel.setFloatingOverlayEnabled(true)
+                    pendingOverlayEnableAfterGrant = false
+                }
+                hasOverlayPermission = true
+                currentTab = AppTab.DASHBOARD
+            }
+        } else {
             pendingOverlayEnableAfterGrant = false
         }
     }
@@ -536,7 +579,9 @@ fun RedCounterMonitorRoot(
         viewModel.ensureServiceRunningIfEnabled()
     }
 
-    if (!state.prefs.hasCompletedOnboarding &&
+    if (initialAutoRestoreCompleted &&
+        !showBackupFolderSetupDialog &&
+        !state.prefs.hasCompletedOnboarding &&
         state.pendingBackupPreview == null &&
         state.pendingBatchBackupPreview == null
     ) {
@@ -861,28 +906,9 @@ fun RedCounterMonitorRoot(
                                 backupFolderStatusText = backupFolderStatusText,
                                 isBackupFolderLinked = backupTreeUri != null || canWriteBackupDirectly,
                                 onChangeBackupFolder = {
-                                    if (backupTreeUri != null || canWriteBackupDirectly) {
-                                        coroutineScope.launch {
-                                            val folderUri = withContext(Dispatchers.IO) {
-                                                BackupStorageHelper.resolveBackupFolderDocUri(context)
-                                            }
-                                            val opened = BackupStorageHelper.openBackupFolder(
-                                                context = context,
-                                                folderDocUri = folderUri,
-                                            )
-                                            if (!opened) {
-                                                android.widget.Toast.makeText(
-                                                    context,
-                                                    "تعذر فتح مجلد النسخ الاحتياطية مباشرة على هذا الجهاز",
-                                                    android.widget.Toast.LENGTH_SHORT,
-                                                ).show()
-                                            }
-                                        }
-                                    } else {
-                                        triggerExportOnBackupDialogConfirm = false
-                                        triggerImportAllOnBackupDialogConfirm = false
-                                        showBackupFolderSetupDialog = true
-                                    }
+                                    triggerExportOnBackupDialogConfirm = false
+                                    triggerImportAllOnBackupDialogConfirm = true
+                                    showBackupFolderSetupDialog = true
                                 },
                                 totalSnapshotsCount = state.allHistory.size,
                                 onToggleCounterMonitoring = viewModel::setCounterMonitoringEnabled,
@@ -920,8 +946,12 @@ fun RedCounterMonitorRoot(
                 },
                 text = {
                     Text(
-                        text = "سيتم حفظ جميع النسخ تلقائياً داخل مجلد «${BackupStorageHelper.BACKUP_FOLDER_NAME}» في جذر الذاكرة الداخلية. " +
-                            "بسبب قيود أندرويد للوصول إلى جذر الذاكرة، اضغط «متابعة» ثم أنشئ أو اختر مجلد «${BackupStorageHelper.BACKUP_FOLDER_NAME}» واضغط «استخدام هذا المجلد» مرة واحدة فقط.",
+                        text = if (triggerImportAllOnBackupDialogConfirm) {
+                            "لاستيراد جميع النسخ الاحتياطية تلقائياً من مجلد «${BackupStorageHelper.BACKUP_FOLDER_NAME}» بعد التثبيت، اضغط «متابعة» ثم اختر مجلد «${BackupStorageHelper.BACKUP_FOLDER_NAME}» واضغط «استخدام هذا المجلد» مرة واحدة فقط."
+                        } else {
+                            "سيتم حفظ جميع النسخ تلقائياً داخل مجلد «${BackupStorageHelper.BACKUP_FOLDER_NAME}» في جذر الذاكرة الداخلية. " +
+                                "بسبب قيود أندرويد للوصول إلى جذر الذاكرة، اضغط «متابعة» ثم أنشئ أو اختر مجلد «${BackupStorageHelper.BACKUP_FOLDER_NAME}» واضغط «استخدام هذا المجلد» مرة واحدة فقط."
+                        },
                     )
                 },
                 confirmButton = {

@@ -133,8 +133,8 @@ object CounterWidgetUpdater {
             .firstOrNull { it.preset == vipPreset }
             ?.stats
             ?.lastKnownCount
-            ?.takeIf { it > 0L }
-            ?: prefs.lastKnownCount?.takeIf { it > 0L && prefs.monitorPreset == vipPreset }
+            ?.takeIf { it >= com.example.model.MonitorTarget.MIN_VALID_COUNT }
+            ?: prefs.lastKnownCount?.takeIf { it >= com.example.model.MonitorTarget.MIN_VALID_COUNT && prefs.monitorPreset == vipPreset }
         return vipPreset to vipTargetCount
     }
 

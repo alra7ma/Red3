@@ -14,6 +14,7 @@ object MonitorTarget {
     val RED_INTERVALS_SECONDS = listOf(60, 180, 300, 900, 3600)
     val FLEX_INTERVALS_SECONDS = listOf(3600, 21_600, 86_400)
     const val INCREASE_ALERT_MIN_DELTA = 10
+    const val MIN_VALID_COUNT = 50L
 
     fun availableIntervalsFor(counterKey: String): List<Int> =
         if (counterKey == KEY_FLEX) FLEX_INTERVALS_SECONDS else RED_INTERVALS_SECONDS

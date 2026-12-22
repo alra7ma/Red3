@@ -15,7 +15,9 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import androidx.core.content.PackageManagerCompat
 import androidx.core.content.UnusedAppRestrictionsConstants
+import kotlinx.coroutines.suspendCancellableCoroutine
 import java.util.Locale
+import kotlin.coroutines.resume
 
 object SystemSettingsHelper {
 
@@ -85,14 +87,48 @@ object SystemSettingsHelper {
         }
     }
 
+    suspend fun isUnusedAppRestrictionsDisabledSuspend(context: Context): Boolean? =
+        suspendCancellableCoroutine { cont ->
+            val appContext = context.applicationContext
+            val future = runCatching {
+                PackageManagerCompat.getUnusedAppRestrictionsStatus(appContext)
+            }.getOrElse {
+                if (cont.isActive) cont.resume(null)
+                return@suspendCancellableCoroutine
+            }
+            runCatching {
+                future.addListener(
+                    {
+                        if (!cont.isActive) return@addListener
+                        val status = runCatching { future.get() }
+                            .getOrDefault(UnusedAppRestrictionsConstants.ERROR)
+                        val disabled: Boolean? = when (status) {
+                            UnusedAppRestrictionsConstants.DISABLED -> true
+                            UnusedAppRestrictionsConstants.API_30_BACKPORT,
+                            UnusedAppRestrictionsConstants.API_30,
+                            UnusedAppRestrictionsConstants.API_31 -> false
+                            else -> null
+                        }
+                        cont.resume(disabled)
+                    },
+                    ContextCompat.getMainExecutor(appContext),
+                )
+            }.onFailure {
+                if (cont.isActive) cont.resume(null)
+            }
+        }
+
     fun requestBatteryOptimizationExemption(context: Context) {
         val directIntent = Intent(
             Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
             Uri.parse("package:${context.packageName}"),
         )
         val fallbackIntent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
-        runCatching { context.startActivity(directIntent) }
-            .onFailure { runCatching { context.startActivity(fallbackIntent) } }
+        val launched = runCatching { context.startActivity(directIntent) }.isSuccess ||
+            runCatching { context.startActivity(fallbackIntent) }.isSuccess
+        if (launched) {
+            PermissionReturnWatcher.watchBatteryOptimization(context)
+        }
     }
 
     fun openUnrestrictedDataSettings(context: Context) {
@@ -107,8 +143,11 @@ object SystemSettingsHelper {
         val fallback = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
             data = Uri.parse("package:${context.packageName}")
         }
-        runCatching { context.startActivity(intent) }
-            .onFailure { runCatching { context.startActivity(fallback) } }
+        val launched = runCatching { context.startActivity(intent) }.isSuccess ||
+            runCatching { context.startActivity(fallback) }.isSuccess
+        if (launched) {
+            PermissionReturnWatcher.watchUnrestrictedData(context)
+        }
     }
 
     fun openAppDetailsSettings(context: Context) {
@@ -123,8 +162,11 @@ object SystemSettingsHelper {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
         }
-        runCatching { context.startActivity(intent) }
-            .onFailure { runCatching { context.startActivity(fallback) } }
+        val launched = runCatching { context.startActivity(intent) }.isSuccess ||
+            runCatching { context.startActivity(fallback) }.isSuccess
+        if (launched) {
+            PermissionReturnWatcher.watchAppDetailsSettings(context)
+        }
     }
 
     fun openUnusedAppRestrictionsSettings(context: Context): Boolean {
@@ -145,6 +187,7 @@ object SystemSettingsHelper {
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             if (runCatching { context.startActivity(intent) }.isSuccess) {
+                PermissionReturnWatcher.watchUnusedAppRestrictions(context)
                 return true
             }
         }

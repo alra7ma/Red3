@@ -75,6 +75,7 @@ class VipReserveAndFamiliesTest {
         composeRule.onNode(hasText("سلسلة بفارق 1")).assertIsDisplayed()
         composeRule.onNode(hasText("سلسلة بفارق 1 (0)")).assertDoesNotExist()
         composeRule.onNode(hasText("زوج بفارق 1 (1)")).assertIsDisplayed()
+        composeRule.onNode(hasText("رقمان")).assertIsDisplayed()
         composeRule.onNodeWithTag("${prefix}_box").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("${prefix}_card_01022223300").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("${prefix}_card_01022223301").performScrollTo().assertIsDisplayed()
@@ -177,6 +178,8 @@ class VipReserveAndFamiliesTest {
         val chain2Prefix = "stats_chain_100_01022224000"
         composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("${chain1Prefix}_box"))
         composeRule.onNodeWithTag("${chain1Prefix}_box").assertIsDisplayed()
+        composeRule.onAllNodes(hasText("3 أرقام"))[0].assertIsDisplayed()
+        composeRule.onNode(hasText("طول 3", substring = true)).assertDoesNotExist()
         composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("${chain1Prefix}_card_01022223300"))
         composeRule.onNodeWithTag("${chain1Prefix}_card_01022223300").assertIsDisplayed()
         composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("${chain1Prefix}_copy_01022223300"))
@@ -261,10 +264,16 @@ class VipReserveAndFamiliesTest {
     }
 
     @Test
-    fun `reserve script sanitizes digits and targets choose line button`() {
-        val js = VodafoneReserveScript.buildReserveNumberJs("010 4333-3506")
+    fun `reserve script sanitizes digits and targets line chip above counter then bottom button after 2s`() {
+        val js = VodafoneReserveScript.buildReserveNumberJs("010 4333-3506", attemptNonce = 7L)
         assertTrue(js.contains("01043333506"))
+        assertTrue(js.contains("043333506"))
         assertTrue(js.contains("43333506"))
+        assertTrue(js.contains("01043333506_7"))
+        assertTrue(js.contains("2000"))
+        assertTrue(js.contains("عدد الخطوط"))
+        assertTrue(js.contains("CARD_CLICKED_WAITING_DELAY"))
         assertTrue(js.contains("اختر هذا الخط"))
+        assertTrue(js.contains("isFixedOrSticky"))
     }
 }

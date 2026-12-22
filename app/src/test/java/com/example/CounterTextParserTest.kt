@@ -18,7 +18,7 @@ class CounterTextParserTest {
     @Test
     fun `parses arabic indic digits in bottom counter`() {
         assertEquals(185L, CounterTextParser.parseTotalCount("عرض ١ - ١٢ من ١٨٥"))
-        assertEquals(42L, CounterTextParser.parseTotalCount("إجمالي: ٤٢ رقم"))
+        assertEquals(50L, CounterTextParser.parseTotalCount("إجمالي: ٥٠ رقم"))
     }
 
     @Test
@@ -118,5 +118,23 @@ class CounterTextParserTest {
         org.junit.Assert.assertTrue(CounterTextParser.isExplicitZeroCount("Total: 0"))
         org.junit.Assert.assertTrue(CounterTextParser.isExplicitZeroCount("Showing 0 - 0 of 0"))
         org.junit.Assert.assertFalse(CounterTextParser.isExplicitZeroCount("Showing 1 - 12 of 15"))
+    }
+
+    @Test
+    fun `rejects readings below 50 as invalid and accepts 50`() {
+        assertNull(CounterTextParser.parseTotalCount("1", allowStandaloneInteger = true))
+        assertNull(CounterTextParser.parseTotalCount("49", allowStandaloneInteger = true))
+        assertNull(CounterTextParser.parseTotalCount("إجمالي: ٤٢ رقم"))
+        assertNull(CounterTextParser.parseTotalCount("Showing 1 - 12 of 35"))
+        assertNull(CounterTextParser.parseTotalCount("12 / 49", allowStandaloneInteger = true))
+
+        assertEquals(0L, CounterTextParser.parseInvalidLowCount("0", allowStandaloneInteger = true))
+        assertEquals(42L, CounterTextParser.parseInvalidLowCount("إجمالي: ٤٢ رقم"))
+        assertEquals(35L, CounterTextParser.parseInvalidLowCount("Showing 1 - 12 of 35"))
+        assertEquals(49L, CounterTextParser.parseInvalidLowCount("12 / 49", allowStandaloneInteger = true))
+
+        assertEquals(50L, CounterTextParser.parseTotalCount("50", allowStandaloneInteger = true))
+        assertEquals(50L, CounterTextParser.parseTotalCount("Showing 1 - 12 of 50"))
+        assertNull(CounterTextParser.parseInvalidLowCount("50", allowStandaloneInteger = true))
     }
 }

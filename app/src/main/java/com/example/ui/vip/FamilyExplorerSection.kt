@@ -8,19 +8,24 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.ui.components.CenteredChartChip
+import com.example.ui.icons.AppIcons
 import com.example.vip.AnalyzedNumber
 import com.example.vip.FamilyStepBucket
 import com.example.vip.SpecAnalyzer
@@ -117,8 +122,9 @@ fun LazyListScope.familyExplorerItems(
                 } else {
                     "سلسلة بفارق $arabicStep (${bucket.chains.size})"
                 },
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.ExtraBold,
+                color = MaterialTheme.colorScheme.onSurface,
             )
         }
 
@@ -137,7 +143,7 @@ fun LazyListScope.familyExplorerItems(
             ) { chain ->
                 val groupTag = "family_chain_${step}_${chain.numbers.firstOrNull().orEmpty()}"
                 FamilyGroupCard(
-                    title = "سلسلة بفارق $arabicStep (طول ${chain.length})",
+                    title = "سلسلة بفارق $arabicStep",
                     numbers = chain.numbers,
                     analyzedNumbersByNumber = analyzedNumbersByNumber,
                     newlyArrivedNumbers = newlyArrivedNumbers,
@@ -159,8 +165,9 @@ fun LazyListScope.familyExplorerItems(
                 } else {
                     "زوج بفارق $arabicStep (${bucket.pairs.size})"
                 },
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.ExtraBold,
+                color = MaterialTheme.colorScheme.onSurface,
             )
         }
 
@@ -208,8 +215,9 @@ internal fun FamilyGroupCard(
 ) {
     Surface(
         shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+        tonalElevation = 1.dp,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("${cardTagPrefix}_box"),
@@ -218,13 +226,46 @@ internal fun FamilyGroupCard(
             modifier = Modifier.padding(10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(horizontal = 2.dp),
-            )
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.primaryContainer,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        imageVector = AppIcons.Filled.Layers,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    ) {
+                        Text(
+                            text = formatGroupCountLabel(numbers.size),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                        )
+                    }
+                }
+            }
             numbers.forEach { num ->
                 val analyzedItem = remember(num, analyzedNumbersByNumber) {
                     analyzedNumbersByNumber[num] ?: SpecAnalyzer.analyzeSingleNumber(rawInput = num)
@@ -243,4 +284,11 @@ internal fun FamilyGroupCard(
             }
         }
     }
+}
+
+private fun formatGroupCountLabel(count: Int): String = when (count) {
+    1 -> "رقم واحد"
+    2 -> "رقمان"
+    in 3..10 -> "$count أرقام"
+    else -> "$count رقم"
 }

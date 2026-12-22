@@ -107,6 +107,8 @@ class RedCounterApp : Application() {
     private val autoBackupMutex = Mutex()
     private var autoBackupJob: Job? = null
     private var hasCompletedInitialRestoreCheck = false
+    private val _initialAutoRestoreCompleted = MutableStateFlow(false)
+    val initialAutoRestoreCompleted: StateFlow<Boolean> = _initialAutoRestoreCompleted.asStateFlow()
     private var startedActivityCount = 0
 
     fun scheduleAutoBackup(immediate: Boolean = false) {
@@ -147,21 +149,30 @@ class RedCounterApp : Application() {
                 ?.readText(Charsets.UTF_8)
 
             if (!hasData) {
-                val candidateJson = internalJson
-                    ?: BackupStorageHelper.readLatestBackupJsonFromInternalRoot()
-                if (!candidateJson.isNullOrBlank()) {
-                    val payload = LocalBackupHelper.parse(candidateJson)
-                    if (payload != null) {
-                        container.repository.importLocalBackupPayload(
-                            payload = payload,
-                            selection = BackupImportSelection(
-                                mode = BackupImportMode.REPLACE,
-                                includeSettings = true,
-                                includeSnapshotsAndStats = true,
-                                includeVipData = true,
-                            ),
-                        )
+                val folderFiles = BackupStorageHelper.loadAllBackupFilesFromFolder(this@RedCounterApp)
+                val parsedPayloads = ArrayList<com.example.util.LocalBackupPayload>()
+                folderFiles.forEach { (_, jsonText) ->
+                    LocalBackupHelper.parse(jsonText)?.let { parsedPayloads += it }
+                }
+                if (!internalJson.isNullOrBlank()) {
+                    val internalPayload = LocalBackupHelper.parse(internalJson)
+                    if (internalPayload != null && parsedPayloads.none {
+                            it.exportedAtMs > 0L && it.exportedAtMs == internalPayload.exportedAtMs
+                        }
+                    ) {
+                        parsedPayloads += internalPayload
                     }
+                }
+                if (parsedPayloads.isNotEmpty()) {
+                    container.repository.importMultipleBackupPayloads(
+                        payloads = parsedPayloads,
+                        selection = BackupImportSelection(
+                            mode = BackupImportMode.REPLACE,
+                            includeSettings = true,
+                            includeSnapshotsAndStats = true,
+                            includeVipData = true,
+                        ),
+                    )
                 }
                 BackupStorageHelper.markVipAutoRestoreHandled(this@RedCounterApp)
             } else if (!BackupStorageHelper.hasHandledVipAutoRestore(this@RedCounterApp)) {
@@ -189,6 +200,7 @@ class RedCounterApp : Application() {
             }
         }
         hasCompletedInitialRestoreCheck = true
+        _initialAutoRestoreCompleted.value = true
     }
 
     fun runBackgroundWork(

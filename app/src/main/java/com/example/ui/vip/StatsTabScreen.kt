@@ -155,7 +155,7 @@ fun StatsTabScreen(
             val baseIdx = 18 + (pairIdx * 2)
             val chainGroups = bucket?.chains.orEmpty().map { chain ->
                 StatNumberGroup(
-                    title = "سلسلة بفارق $arabicStep (طول ${chain.length})",
+                    title = "سلسلة بفارق $arabicStep",
                     numbers = chain.numbers,
                     tagPrefix = "stats_chain_${step}_${chain.numbers.firstOrNull().orEmpty()}",
                 )
@@ -188,7 +188,7 @@ fun StatsTabScreen(
                     index = baseIdx,
                     label = "سلسلة بفارق $arabicStep",
                     count = chainGroups.size,
-                    note = "طول ≥ 3",
+                    note = "3 أرقام أو أكثر",
                 ),
                 StatRow20(
                     index = baseIdx + 1,
