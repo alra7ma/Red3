@@ -1021,6 +1021,10 @@ object VodafoneReserveScript {
                     nextClickedAt: 0,
                     paymentClicked: false,
                     paymentSelected: false,
+                    consentClicked: false,
+                    consentChecked: false,
+                    consentScrollCount: 0,
+                    goToPaymentClicked: false,
                     scrollDownCount: 0
                 };
             }
@@ -1180,7 +1184,9 @@ object VodafoneReserveScript {
                     lastNameFilled: state.lastNameFilled,
                     allFilled: allFilled,
                     nextClicked: state.nextClicked,
-                    paymentSelected: state.paymentSelected
+                    paymentSelected: state.paymentSelected,
+                    consentChecked: state.consentChecked,
+                    goToPaymentClicked: state.goToPaymentClicked
                 });
             }
 
@@ -1346,7 +1352,154 @@ object VodafoneReserveScript {
                 return false;
             }
 
-            if (state.paymentSelected) {
+            function isConsentText(rawText) {
+                var t = normArabic(rawText);
+                if (!t) return false;
+                return t.indexOf("اقر علي مشاركه بياناتي") !== -1 ||
+                    t.indexOf("لتاكيد الهويه") !== -1 ||
+                    (t.indexOf("اشعار الخصوصيه") !== -1 && t.indexOf("الشروط والاحكام") !== -1) ||
+                    (t.indexOf("مشاركه بياناتي") !== -1 && (t.indexOf("فوداوفن") !== -1 || t.indexOf("فودافون") !== -1));
+            }
+
+            function isGoToPaymentText(rawText) {
+                var t = normArabic(rawText);
+                if (!t) return false;
+                return t === "الذهاب للدفع" ||
+                    t.indexOf("الذهاب للدفع") !== -1 ||
+                    t === "go to checkout" ||
+                    t === "proceed to checkout" ||
+                    t === "go to payment" ||
+                    t === "proceed to payment";
+            }
+
+            function findLabelTextForCheckbox(boxEl) {
+                if (!boxEl) return "";
+                var parts = [];
+                if (boxEl.id) {
+                    try {
+                        var lbl = document.querySelector("label[for='" + boxEl.id + "']");
+                        if (lbl) parts.push(lbl.textContent || lbl.innerText || "");
+                    } catch (e) {}
+                }
+                var ariaLbl = boxEl.getAttribute("aria-label") || "";
+                if (ariaLbl) parts.push(ariaLbl);
+                var p = boxEl.parentElement;
+                for (var d = 0; p && p !== document.body && d < 4; d++) {
+                    var txt = norm(p.textContent || p.innerText || "");
+                    if (txt.length > 0 && txt.length <= 650) {
+                        parts.push(txt);
+                        if (isConsentText(txt)) {
+                            return txt;
+                        }
+                    }
+                    p = p.parentElement;
+                }
+                return parts.join(" ");
+            }
+
+            function findGoToPaymentButton() {
+                var candidates = queryAllDeep("button, a, [role='button'], input[type='button'], input[type='submit']");
+                var best = null;
+                var bestScore = -1e9;
+                for (var i = 0; i < candidates.length; i++) {
+                    var el = candidates[i];
+                    if (!isVisible(el) || isDisabled(el)) continue;
+                    var raw = el.tagName === "INPUT" ? (el.value || "") : (el.textContent || el.innerText || el.getAttribute("aria-label") || "");
+                    if (!isGoToPaymentText(raw)) continue;
+                    var t = normArabic(raw);
+                    var score = 100;
+                    if (t === "الذهاب للدفع") score += 200;
+                    if (el.tagName === "BUTTON") score += 50;
+                    var rect = el.getBoundingClientRect();
+                    score += Math.min(Math.max(rect.bottom, 0), 2000) / 40;
+                    if (score > bestScore) {
+                        bestScore = score;
+                        best = el;
+                    }
+                }
+                return best;
+            }
+
+            function findConsentCheckboxControl() {
+                // 1. Direct scan of native checkboxes and ARIA checkboxes (including opacity:0 styled inputs)
+                var boxes = queryAllDeep("input[type='checkbox'], [role='checkbox']");
+                for (var i = 0; i < boxes.length; i++) {
+                    var b = boxes[i];
+                    if (b.disabled || !isVisibleAllowZeroOpacity(b)) continue;
+                    var assocText = findLabelTextForCheckbox(b);
+                    if (isConsentText(assocText)) {
+                        return { box: b, clickTarget: b };
+                    }
+                }
+
+                // 2. Fallback: find smallest consent text block and inspect ancestors for a checkbox control
+                var textNodes = queryAllDeep("label, p, span, div");
+                var bestEl = null;
+                var bestArea = Infinity;
+                for (var j = 0; j < textNodes.length; j++) {
+                    var el = textNodes[j];
+                    if (el.children.length > 6 || !isVisible(el)) continue;
+                    var raw = norm(el.textContent || el.innerText || "");
+                    if (raw.length > 650 || !isConsentText(raw)) continue;
+                    var rect = el.getBoundingClientRect();
+                    var area = rect.width * rect.height;
+                    if (area > 0 && area < bestArea) {
+                        bestArea = area;
+                        bestEl = el;
+                    }
+                }
+                if (bestEl) {
+                    var cur = bestEl;
+                    for (var depth = 0; cur && cur !== document.body && depth < 5; depth++) {
+                        var innerBox = cur.querySelector ? cur.querySelector("input[type='checkbox'], [role='checkbox']") : null;
+                        if (innerBox && !innerBox.disabled) {
+                            return { box: innerBox, clickTarget: innerBox };
+                        }
+                        if (cur.tagName === "LABEL" && cur.getAttribute("for")) {
+                            var linked = document.getElementById(cur.getAttribute("for"));
+                            if (linked && !linked.disabled) {
+                                return { box: linked, clickTarget: linked };
+                            }
+                        }
+                        cur = cur.parentElement;
+                    }
+                }
+
+                // 3. Last fallback: find the single checkbox sitting right above "الذهاب للدفع"
+                var payBtn = findGoToPaymentButton();
+                if (payBtn) {
+                    var container = payBtn.parentElement;
+                    for (var cd = 0; container && container !== document.body && cd < 4; cd++) {
+                        var nearby = container.querySelectorAll ? container.querySelectorAll("input[type='checkbox'], [role='checkbox']") : [];
+                        if (nearby.length === 1 && !nearby[0].disabled) {
+                            return { box: nearby[0], clickTarget: nearby[0] };
+                        }
+                        if (nearby.length > 1) break;
+                        container = container.parentElement;
+                    }
+                }
+                return null;
+            }
+
+            function isCheckboxChecked(target) {
+                if (!target) return false;
+                var b = target.box;
+                if (b) {
+                    if (b.tagName === "INPUT" && b.checked === true) return true;
+                    if ((b.getAttribute("aria-checked") || "").toLowerCase() === "true") return true;
+                    var cls = typeof b.className === "string" ? b.className : "";
+                    if (/\b(checked|selected|active)\b/i.test(cls)) return true;
+                }
+                var c = target.clickTarget;
+                if (c) {
+                    if ((c.getAttribute("aria-checked") || "").toLowerCase() === "true") return true;
+                    var cCls = typeof c.className === "string" ? c.className : "";
+                    if (/\b(checked|selected|active)\b/i.test(cCls)) return true;
+                }
+                return false;
+            }
+
+            if (state.goToPaymentClicked) {
                 return makeResponse("DONE");
             }
 
@@ -1456,54 +1609,97 @@ object VodafoneReserveScript {
             }
 
             // Step 3: Wait for "بيانات دعم الدفع" page/section to open and check the matching option
-            if (!isPaymentSectionOpen()) {
-                return makeResponse("WAITING_PAYMENT_SECTION");
-            }
+            if (!state.paymentSelected) {
+                if (!isPaymentSectionOpen()) {
+                    return makeResponse("WAITING_PAYMENT_SECTION");
+                }
 
-            var target = findTargetPaymentRadioControl();
-            if (!target) {
-                return makeResponse("WAITING_PAYMENT_SECTION");
-            }
+                var target = findTargetPaymentRadioControl();
+                if (!target) {
+                    return makeResponse("WAITING_PAYMENT_SECTION");
+                }
 
-            if (isRadioChecked(target)) {
-                state.paymentSelected = true;
-                return makeResponse("DONE");
-            }
-
-            if (!state.paymentClicked) {
-                try { (target.clickTarget || target.radio).scrollIntoView({ behavior: "smooth", block: "center" }); } catch (e) {}
-                if (target.radio && target.radio.tagName === "INPUT" && target.radio.type === "radio") {
-                    try {
-                        var chkSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "checked");
-                        if (chkSetter && chkSetter.set) {
-                            chkSetter.set.call(target.radio, true);
-                        } else {
+                if (isRadioChecked(target)) {
+                    state.paymentSelected = true;
+                } else if (!state.paymentClicked) {
+                    try { (target.clickTarget || target.radio).scrollIntoView({ behavior: "smooth", block: "center" }); } catch (e) {}
+                    if (target.radio && target.radio.tagName === "INPUT" && target.radio.type === "radio") {
+                        try {
+                            var chkSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "checked");
+                            if (chkSetter && chkSetter.set) {
+                                chkSetter.set.call(target.radio, true);
+                            } else {
+                                target.radio.checked = true;
+                            }
+                        } catch (e) {
                             target.radio.checked = true;
                         }
-                    } catch (e) {
-                        target.radio.checked = true;
+                        target.radio.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+                        target.radio.dispatchEvent(new Event("change", { bubbles: true, composed: true }));
+                        dispatchTapClick(target.radio, false);
+                        if (!target.radio.checked && target.clickTarget && target.clickTarget !== target.radio) {
+                            dispatchTapClick(target.clickTarget, false);
+                        }
+                    } else {
+                        dispatchTapClick(target.clickTarget || target.radio, false);
                     }
-                    target.radio.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
-                    target.radio.dispatchEvent(new Event("change", { bubbles: true, composed: true }));
-                    dispatchTapClick(target.radio, false);
-                    if (!target.radio.checked && target.clickTarget && target.clickTarget !== target.radio) {
-                        dispatchTapClick(target.clickTarget, false);
-                    }
+                    state.paymentClicked = true;
+                    return makeResponse("VERIFYING_PAYMENT_OPTION");
                 } else {
+                    // Retry click once more if still unchecked
                     dispatchTapClick(target.clickTarget || target.radio, false);
+                    return makeResponse("VERIFYING_PAYMENT_OPTION");
                 }
-                state.paymentClicked = true;
-                return makeResponse("VERIFYING_PAYMENT_OPTION");
             }
 
-            if (isRadioChecked(target)) {
-                state.paymentSelected = true;
-                return makeResponse("DONE");
+            // Step 4: Check the data-sharing consent checkbox ("أقر على مشاركة بياناتي مع فوداوفن...")
+            if (!state.consentChecked) {
+                var consentTarget = findConsentCheckboxControl();
+                if (!consentTarget) {
+                    if (state.consentScrollCount < 6) {
+                        state.consentScrollCount++;
+                        try { window.scrollBy({ top: 320, behavior: "smooth" }); } catch (e) { window.scrollBy(0, 320); }
+                    }
+                    return makeResponse("WAITING_CONSENT_CHECKBOX");
+                }
+
+                if (isCheckboxChecked(consentTarget)) {
+                    state.consentChecked = true;
+                } else {
+                    try { (consentTarget.box || consentTarget.clickTarget).scrollIntoView({ behavior: "smooth", block: "center" }); } catch (e) {}
+                    // Click first so native checkbox toggle doesn't flip a pre-set checked=true back to false
+                    dispatchTapClick(consentTarget.box || consentTarget.clickTarget, false);
+                    if (consentTarget.box && consentTarget.box.tagName === "INPUT" && consentTarget.box.type === "checkbox" && !consentTarget.box.checked) {
+                        try {
+                            var cbSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "checked");
+                            if (cbSetter && cbSetter.set) {
+                                cbSetter.set.call(consentTarget.box, true);
+                            } else {
+                                consentTarget.box.checked = true;
+                            }
+                        } catch (e) {
+                            consentTarget.box.checked = true;
+                        }
+                        consentTarget.box.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+                        consentTarget.box.dispatchEvent(new Event("change", { bubbles: true, composed: true }));
+                    }
+                    state.consentClicked = true;
+                    return makeResponse("VERIFYING_CONSENT_CHECKBOX");
+                }
             }
 
-            // Retry click once more if still unchecked
-            dispatchTapClick(target.clickTarget || target.radio, false);
-            return makeResponse("VERIFYING_PAYMENT_OPTION");
+            // Step 5: Click the "الذهاب للدفع" button at the bottom of the page
+            var goToPayBtn = findGoToPaymentButton();
+            if (!goToPayBtn) {
+                if (state.consentScrollCount < 8) {
+                    state.consentScrollCount++;
+                    try { window.scrollBy({ top: 320, behavior: "smooth" }); } catch (e) { window.scrollBy(0, 320); }
+                }
+                return makeResponse("WAITING_GO_TO_PAYMENT");
+            }
+            dispatchTapClick(goToPayBtn, true);
+            state.goToPaymentClicked = true;
+            return makeResponse("DONE");
         })();
         """.trimIndent()
     }

@@ -323,6 +323,14 @@ class VipReserveAndFamiliesTest {
         assertTrue(js.contains("دفع مبلغ التامين"))
         assertTrue(js.contains("VERIFYING_PAYMENT_OPTION"))
         assertTrue(js.contains("paymentSelected"))
+        assertTrue(js.contains("اقر علي مشاركه بياناتي"))
+        assertTrue(js.contains("فوداوفن"))
+        assertTrue(js.contains("WAITING_CONSENT_CHECKBOX"))
+        assertTrue(js.contains("VERIFYING_CONSENT_CHECKBOX"))
+        assertTrue(js.contains("consentChecked"))
+        assertTrue(js.contains("الذهاب للدفع"))
+        assertTrue(js.contains("WAITING_GO_TO_PAYMENT"))
+        assertTrue(js.contains("goToPaymentClicked"))
         assertTrue(js.contains("queryAllDeep"))
     }
 

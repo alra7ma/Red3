@@ -364,8 +364,10 @@ fun LiveWebViewScreen(
             var allDone = false
             var nextDone = false
             var paymentDone = false
+            var consentDone = false
+            var goToPaymentDone = false
             var attempt = 0
-            while (attempt < 36 && !paymentDone && webViewAlive && currentPageTrusted) {
+            while (attempt < 60 && !goToPaymentDone && webViewAlive && currentPageTrusted) {
                 attempt += 1
                 val rawResult = kotlinx.coroutines.suspendCancellableCoroutine<String?> { cont ->
                     runCatching {
@@ -386,7 +388,9 @@ fun LiveWebViewScreen(
                     lastDone = parsed?.optBoolean("lastNameFilled") == true || lastDone
                     allDone = parsed?.optBoolean("allFilled") == true || allDone
                     nextDone = parsed?.optBoolean("nextClicked") == true || nextDone
-                    paymentDone = parsed?.optBoolean("paymentSelected") == true
+                    paymentDone = parsed?.optBoolean("paymentSelected") == true || paymentDone
+                    consentDone = parsed?.optBoolean("consentChecked") == true || consentDone
+                    goToPaymentDone = parsed?.optBoolean("goToPaymentClicked") == true
                     when (parsed?.optString("status").orEmpty()) {
                         "WAITING_FIELDS" -> {
                             reserveStatusText = "جاري إدخال بيانات ${user.fullName}…"
@@ -400,8 +404,17 @@ fun LiveWebViewScreen(
                         "VERIFYING_PAYMENT_OPTION" -> {
                             reserveStatusText = "جاري اختيار «${user.paymentProofOption.label}»…"
                         }
+                        "WAITING_CONSENT_CHECKBOX" -> {
+                            reserveStatusText = "تم اختيار «${user.paymentProofOption.label}» • جاري تحديد مربع الموافقة…"
+                        }
+                        "VERIFYING_CONSENT_CHECKBOX" -> {
+                            reserveStatusText = "جاري التحقق من تحديد مربع الموافقة…"
+                        }
+                        "WAITING_GO_TO_PAYMENT" -> {
+                            reserveStatusText = "تمت الموافقة • جاري الضغط على «الذهاب للدفع»…"
+                        }
                         "DONE" -> {
-                            paymentDone = true
+                            goToPaymentDone = true
                             break
                         }
                     }
@@ -409,7 +422,9 @@ fun LiveWebViewScreen(
                 delay(600L)
             }
             reserveStatusText = when {
-                paymentDone -> "تم إدخال بيانات ${user.fullName} واختيار «${user.paymentProofOption.label}»"
+                goToPaymentDone -> "تم إدخال بيانات ${user.fullName} والضغط على «الذهاب للدفع»"
+                consentDone -> "تم تحديد مربع الموافقة • اضغط «الذهاب للدفع» للمتابعة"
+                paymentDone -> "تم اختيار «${user.paymentProofOption.label}» • حدّد مربع الموافقة ثم اضغط «الذهاب للدفع»"
                 nextDone -> "تم الضغط على «التالي» • تحقق من اختيار «${user.paymentProofOption.label}»"
                 allDone -> "تم إدخال بيانات ${user.fullName} • اضغط «التالي» للمتابعة"
                 nidDone || firstDone || lastDone -> "تم إدخال جزء من بيانات ${user.fullName} • تحقق من باقي الحقول"
