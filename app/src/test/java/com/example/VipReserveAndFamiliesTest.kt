@@ -264,7 +264,7 @@ class VipReserveAndFamiliesTest {
     }
 
     @Test
-    fun `reserve script sanitizes digits and targets full flow through plan and myself selection`() {
+    fun `reserve script sanitizes digits and stops at WAITING_USER_MYSELF after opening dropdown`() {
         val js = VodafoneReserveScript.buildReserveNumberJs(
             phoneNumber = "010 4333-3506",
             attemptNonce = 7L,
@@ -285,10 +285,85 @@ class VipReserveAndFamiliesTest {
         assertTrue(js.contains("لنفسي"))
         assertTrue(js.contains("AFTER_PLAN_CHOSEN"))
         assertTrue(js.contains("queryAllDeep"))
-        assertTrue(js.contains("selectNativeOption"))
-        assertTrue(js.contains("DROPDOWN_OPENED_WAITING_DELAY"))
-        assertTrue(js.contains("preMyselfDelayMs = 2000"))
-        assertTrue(js.contains("VERIFYING_MYSELF_SELECTION"))
         assertTrue(js.contains("isMyselfConfirmedInDom"))
+        assertTrue(js.contains("WAITING_USER_MYSELF"))
+        assertTrue(js.contains("who_dropdown_clicked"))
+        assertTrue(!js.contains("DROPDOWN_OPENED_WAITING_DELAY"))
+        assertTrue(!js.contains("VERIFYING_MYSELF_SELECTION"))
+    }
+
+    @Test
+    fun `fill user details script embeds escaped profile fields and excludes factory serial input`() {
+        val js = VodafoneReserveScript.buildFillUserDetailsJs(
+            nationalId = "2990101-1234567",
+            firstName = "أحمد",
+            lastName = "محمد",
+        )
+        assertTrue(js.contains("29901011234567"))
+        assertTrue(js.contains("أحمد"))
+        assertTrue(js.contains("محمد"))
+        assertTrue(js.contains("المصنع"))
+        assertTrue(js.contains("el.maxLength === 14"))
+        assertTrue(js.contains("الرقم القومي"))
+        assertTrue(js.contains("الاسم الاول"))
+        assertTrue(js.contains("الاسم الاخير"))
+        assertTrue(js.contains("allFilled"))
+        assertTrue(js.contains("queryAllDeep"))
+    }
+
+    @Test
+    fun `reserve users store enforces pin lock and manages encrypted user profiles`() {
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        val store = com.example.util.ReserveUsersStore(context)
+        context.getSharedPreferences("red3_reserve_users_secure", android.content.Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .commit()
+
+        assertTrue(!store.hasPin())
+        assertTrue(!com.example.util.ReserveUsersStore.isValidPin("123"))
+        assertTrue(com.example.util.ReserveUsersStore.isValidPin("1234"))
+        assertTrue(!com.example.util.ReserveUsersStore.isValidNationalId("12345"))
+        assertTrue(com.example.util.ReserveUsersStore.isValidNationalId("29901011234567"))
+
+        assertTrue(store.setPin("2580"))
+        assertTrue(store.hasPin())
+        assertTrue(store.verifyPin("2580"))
+        assertTrue(!store.verifyPin("0000"))
+        assertTrue(!store.changePin("9999", "1357"))
+        assertTrue(store.changePin("2580", "1357"))
+        assertTrue(!store.verifyPin("2580"))
+        assertTrue(store.verifyPin("1357"))
+
+        val u1 = com.example.util.ReserveUserProfile(
+            id = "u1",
+            nationalId = "29901011234567",
+            firstName = "أحمد",
+            lastName = "علي",
+        )
+        val u2 = com.example.util.ReserveUserProfile(
+            id = "u2",
+            nationalId = "30002027654321",
+            firstName = "سارة",
+            lastName = "حسن",
+        )
+        assertEquals("••••••••••4567", u1.maskedNationalId())
+        assertEquals("أحمد علي", u1.fullName)
+
+        store.upsertUser(u1)
+        store.upsertUser(u2)
+        val loaded = store.loadUsers()
+        assertEquals(2, loaded.size)
+        assertEquals("29901011234567", loaded[0].nationalId)
+        assertEquals("سارة حسن", loaded[1].fullName)
+
+        val updated = u1.copy(firstName = "محمود")
+        store.upsertUser(updated)
+        assertEquals("محمود علي", store.loadUsers().first { it.id == "u1" }.fullName)
+
+        store.deleteUser("u1")
+        val afterDelete = store.loadUsers()
+        assertEquals(1, afterDelete.size)
+        assertEquals("u2", afterDelete[0].id)
     }
 }

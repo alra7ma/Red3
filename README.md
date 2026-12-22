@@ -122,7 +122,11 @@ rm -f "$TMPKS"
      3. **الانتظار ثانيتين (`2000ms`)** بعد الضغط على الخط.
      4. **الضغط على زر «إختر هذا الخط» المثبّت أسفل الصفحة** (يبحث في كامل الصفحة مع تطبيع الهمزات العربية وتفضيل الأزرار `fixed`/`sticky` أسفل الشاشة فور تفعيلها).
      5. **انتظار فتح صفحة «الباقات» والضغط على زر «إختار باقة»** (مع تفضيل بطاقة `RED+ ESSENTIAL` / `369`–`288` عند تعدد الباقات).
-     6. **في صفحة «الملخص»، التمرير إلى قسم «بتشتري لمين؟»، ثم انتظار ثانيتين (`2000ms`) قبل اختيار «لنفسي» والتحقق من الاختيار:** يدعم القوائم الأصلية `<select>` (بما فيها المخفية `opacity: 0` خلف زر مخصص لتفادي فتح نافذة Android الأصلية غير القابلة للنقر)، وعناصر Shadow DOM (`vf-*`)، والقوائم المخصصة (فتح القائمة بنقرة واحدة نظيفة، انتظار ثانيتين عبر `PRE_MYSELF_CLICK_DELAY_MS`، الضغط على خيار «لنفسي» بدون `scrollIntoView`/`focus` كي لا تُغلَق القائمة قبل الاختيار، والتحقق من ظهور «لنفسي» أو حقل «أدخل الرقم القومى» قبل إنهاء العملية)، مع تتبع `resumeStage` في `LiveWebViewScreen.kt`.
+     6. **في صفحة «الملخص»، التمرير إلى قسم «بتشتري لمين؟» والضغط على زر «إختر» مرة واحدة ثم التوقف:** يعيد السكربت الحالة `WAITING_USER_MYSELF` (ولا يختار «لنفسي» تلقائياً)، وتظهر أعلى الصفحة الحية بطاقة عائمة واضحة (`choose_myself_prompt_card`): **«اختر «لنفسي» ثم اضغط هنا»** مع زر **«إتمام العملية»** (`complete_reserve_process_button`). عند الضغط على «إتمام العملية»:
+        - إذا لم يوجد مستخدمون محفوظون: تظهر رسالة إرشادية للإضافة من **الإعدادات ← المستخدمون**.
+        - إذا وُجد **مستخدم واحد فقط**: تُملأ بياناته فوراً في النموذج (**الرقم القومي**، **الاسم الأول**، **الاسم الأخير**) عبر `VodafoneReserveScript.buildFillUserDetailsJs(...)`.
+        - إذا وُجد **أكثر من مستخدم**: تظهر نافذة اختيار (`reserve_user_picker_dialog`) لاختيار المستخدم المطلوب شراء الخط ببياناته ثم ملء الحقول تلقائياً (مع استبعاد حقول «رقم المصنع» وفحص Shadow DOM).
+   - **قسم «المستخدمون» المحمي برقم سري في الإعدادات (`SettingsUsersSection.kt` و`ReserveUsersStore.kt`):** يتيح حفظ بيانات عدة مستخدمين (الرقم القومي من 14 رقماً، الاسم الأول، الاسم الأخير) وتعديلها وحذفها مع إخفاء جزئي للرقم القومي وإمكانية إظهاره عند الحاجة. تُشفَّر البيانات محلياً عبر `SecurePrefsCrypto` (AES-256-GCM)، ويُحفظ الرقم السري (4–8 أرقام) ببصمة `SHA-256` مملّحة (`12,000` دورة) مع تحقق ثابت الزمن وترميز `android.util.Base64` المتوافق مع API 24+، ويُعاد قفل القسم تلقائياً عند مغادرة الإعدادات (`DisposableEffect`).
    - تظهر رسالة حالة الحجز وتُحدَّث في كل خطوة ثم تُمسح تلقائياً بعد 3.5 ثانية عبر `LaunchedEffect` مرتبط بـ `reserveClearToken` لتجنّب إلغائها المبكر.
 
 2. **قسم العائلات (`FamiliesTabScreen.kt` + `FamilyExplorerSection.kt`):**
@@ -223,14 +227,14 @@ rm -f "$TMPKS"
 │       │   │   │   ├── components/           # TelemetrySparkline, TelemetryChartCanvas, ChartFilterComponents, FullscreenChartDialog...
 │       │   │   │   ├── icons/                # AppIcons
 │       │   │   │   ├── navigation/           # AppNavigationModels
-│       │   │   │   ├── screens/              # Dashboard, History, LiveWebView, Settings (وأقسامه الفرعية)
+│       │   │   │   ├── screens/              # Dashboard, History, LiveWebView, Settings (بما فيها SettingsUsersSection)
 │       │   │   │   ├── theme/                # Color, Theme, Type
 │       │   │   │   └── vip/                  # Extract, Registry, Families, FamilyExplorerSection, Stats, Vault, Overlay...
-│       │   │   ├── util/                     # Clipboard, Backup, AlertToneStorageHelper, PermissionReturnWatcher, QuietHours, Time/Count/Duration formatters, Crypto...
+│       │   │   ├── util/                     # Clipboard, Backup, AlertToneStorageHelper, PermissionReturnWatcher, QuietHours, ReserveUsersStore, Crypto...
 │       │   │   ├── vip/                      # SpecAnalyzer, VipMetricsCalculator, VipModels, Stores, Reports...
 │       │   │   └── widget/                   # Providers, Updater, ActionReceiver
 │       │   └── res/values/strings.xml
-│       └── test/java/com/example/            # 14 ملف اختبار (106 اختبار وحدة وRobolectric)
+│       └── test/java/com/example/            # 14 ملف اختبار (108 اختبار وحدة وRobolectric)
 ├── gradle/
 │   ├── libs.versions.toml
 │   └── wrapper/gradle-wrapper.properties
@@ -251,7 +255,7 @@ rm -f "$TMPKS"
 # 1) فك ملف التوقيع الموحد إذا لم يكن موجوداً
 if [ ! -f debug.keystore ]; then base64 -d debug.keystore.base64 > debug.keystore; fi
 
-# 2) تشغيل جميع اختبارات الوحدة وRobolectric (106 اختبار)
+# 2) تشغيل جميع اختبارات الوحدة وRobolectric (108 اختبار)
 ./gradlew :app:testDebugUnitTest
 
 # 3) بناء ملف APK (Debug الموقّع بـ debugConfig)
@@ -279,7 +283,7 @@ if [ ! -f debug.keystore ]; then base64 -d debug.keystore.base64 > debug.keystor
 5. **معاملات غير مستخدمة محفوظة عمداً:** موسومة بـ `@Suppress("UNUSED_PARAMETER")` في `SettingsDataStore.kt`, `SettingsJsonCodec.kt`, `Theme.kt`, `SettingsAppearanceSystemSection.kt`, `FloatingOverlayCustomizerCard.kt`.
 6. **نافذة Google Play Protect («ننصح بفحص التطبيق»):** صادرة من إعدادات نظام أندرويد عند التثبيت الجانبي ولا يمكن إخفاؤها من شيفرة التطبيق؛ يتم تجاوزها بالضغط على «التثبيت بدون فحص» أو تعطيل فحص Play Protect للتطبيقات الخارجية على الجهاز.
 7. **تصحيح توثيق سابق في `README.md`:** كان الملف السابق يشير بالخطأ إلى `.github/workflows/android-apk.yml` وإلى JDK 17؛ المسار الفعلي هو `.github/workflows/blank.yml` والإصدار الفعلي في CI هو **JDK 21** و**Gradle 9.3.1**.
-8. **عدم إخفاء `testTag` للتمييز في الاختبارات:** ملف `VipReserveAndFamiliesTest.kt` يحتوي على 7 اختبارات تغطي السجل، العائلات (بما فيها إخفاء `(0)` وزر التبديل بين المقبولة فقط وكل الأرقام)، الإحصاءات (العادية ومربعات السلاسل/الأزواج + شارة العدد `2` بدلاً من `4`)، الخزنة (إخفاء زر الحجز للأرقام غير المتوفرة)، وسكربت `VodafoneReserveScript`.
+8. **عدم إخفاء `testTag` للتمييز في الاختبارات:** ملف `VipReserveAndFamiliesTest.kt` يحتوي على 9 اختبارات تغطي السجل، العائلات (بما فيها إخفاء `(0)` وزر التبديل بين المقبولة فقط وكل الأرقام)، الإحصاءات (العادية ومربعات السلاسل/الأزواج + شارة العدد `2` بدلاً من `4`)، الخزنة (إخفاء زر الحجز للأرقام غير المتوفرة)، سكربت `VodafoneReserveScript` (`WAITING_USER_MYSELF` و`buildFillUserDetailsJs`)، ومخزن المستخدمين المشفّر `ReserveUsersStore`.
 9. **تذكير خاص بأرقام العائلات في اختبارات الوحدة:** عند اختبار أزواج بفارق `100`، تأكد أن الأرقام لا تكوّن بالصدفة سلسلة بفارق `1000`، لأن محرك العائلات يستبعد أعضاء أي سلسلة من جميع الأزواج.
 10. **احتياط خاص بملفات الاختبار والاعتماديات:** في `app/build.gradle.kts` تبقى بعض اعتماديات القالب معلّقة (`// implementation(...)`) لتقليل حجم الـ APK مع إبقاء إمكانية تفعيلها لاحقاً.
 11. **إدارة المفاتيح:** يحتوي `metadata.json` على `MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API` ويجب عدم حذفه لأن منصة AI Studio تعتمد عليه.
@@ -294,6 +298,12 @@ if [ ! -f debug.keystore ]; then base64 -d debug.keystore.base64 > debug.keystor
 ## 8. سجل التغييرات التفصيلي (Changelog)
 
 ### 2026-12-22
+- **إيقاف الاختيار التلقائي لـ «لنفسي» + بطاقة «إتمام العملية» + قسم «المستخدمون» المحمي برقم سري:**
+  - تعديل `VodafoneReserveScript.kt` لإزالة الانتظار والاختيار التلقائي لخيار «لنفسي» بعد الضغط على «إختر» تحت «بتشتري لمين؟»، وإعادة `WAITING_USER_MYSELF` ليتولى المستخدم اختيار «لنفسي» يدوياً.
+  - إضافة `VodafoneReserveScript.buildFillUserDetailsJs(nationalId, firstName, lastName)` لملء حقول **الرقم القومي** (مع استبعاد حقول المصنع/السيريال ومطابقة `maxLength === 14`)، **الاسم الأول**، و**الاسم الأخير** عبر `shadowRoot` (`queryAllDeep`) وأحداث `input`/`change`/`blur`.
+  - إضافة بطاقة عائمة في `LiveWebViewScreen.kt` بعنوان **«اختر «لنفسي» ثم اضغط هنا»** وزر **«إتمام العملية»**، تملأ البيانات مباشرة عند وجود مستخدم واحد، أو تعرض نافذة اختيار عند وجود أكثر من مستخدم، مع إلغاء `fillDetailsJob` داخل `onDispose`.
+  - إنشاء مخزن `ReserveUsersStore.kt` (تشفير AES-256-GCM عبر `SecurePrefsCrypto`، قفل برقم سري 4–8 أرقام ببصمة `SHA-256` مملّحة 12,000 دورة وتحقق ثابت الزمن، واستخدام `android.util.Base64` لتوافق API 24+) وقسم **«المستخدمون»** في `SettingsUsersSection.kt` داخل `SettingsScreen.kt` مع قفل تلقائي عند الخروج من الإعدادات.
+  - تحديث اختبار `VodafoneReserveScript` وإضافة اختبارين لـ `buildFillUserDetailsJs` و`ReserveUsersStore` في `VipReserveAndFamiliesTest.kt` (إجمالي `108` اختباراً).
 - **إضافة انتظار ثانيتين (`2000ms`) قبل الضغط على «لنفسي» (`VodafoneReserveScript.kt` و`LiveWebViewScreen.kt`):**
   - إضافة `PRE_MYSELF_CLICK_DELAY_MS = 2_000L` وحالة `DROPDOWN_OPENED_WAITING_DELAY` للانتظار ثانيتين بعد فتح قائمة «إختر» (أو الوصول إلى قسم «بتشتري لمين؟» في القوائم الأصلية `<select>`) قبل اختيار «لنفسي»، مع تأخير إعادة فتح القائمة إلى `preMyselfDelayMs + 2600ms`.
   - تحديث رسالة الحالة والتوقيت في `LiveWebViewScreen.kt` وإضافة تأكيدات في `VipReserveAndFamiliesTest.kt`.

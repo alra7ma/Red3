@@ -29,14 +29,20 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -50,6 +56,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -64,6 +71,8 @@ import com.example.data.web.WebViewThemeSpec
 import com.example.model.MonitorPreset
 import com.example.ui.theme.LocalIsDarkTheme
 import com.example.ui.theme.LocalOledProMode
+import com.example.util.ReserveUserProfile
+import com.example.util.ReserveUsersStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -80,10 +89,12 @@ fun LiveWebViewScreen(
     pendingReserveNumber: String? = null,
     reserveRequestNonce: Long = 0L,
     onReserveHandled: () -> Unit = {},
+    loadReserveUsers: (() -> List<ReserveUserProfile>)? = null,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val usersStore = remember(context) { ReserveUsersStore(context.applicationContext) }
     val isDarkTheme = LocalIsDarkTheme.current
     val isOledMode = LocalOledProMode.current
     val colorScheme = MaterialTheme.colorScheme
@@ -125,6 +136,9 @@ fun LiveWebViewScreen(
     var reserveStatusText by remember { mutableStateOf<String?>(null) }
     var reserveClearToken by remember { mutableIntStateOf(0) }
     var lastHandledReserveNonce by remember { mutableStateOf(0L) }
+    var showChooseMyselfPrompt by remember { mutableStateOf(false) }
+    var pickerUsers by remember { mutableStateOf<List<ReserveUserProfile>?>(null) }
+    var fillDetailsJob by remember { mutableStateOf<Job?>(null) }
 
     val expectedHost = remember(targetUrl) {
         runCatching { Uri.parse(targetUrl).host?.lowercase() }.getOrNull()
@@ -284,27 +298,22 @@ fun LiveWebViewScreen(
                         reserveStatusText = "تم اختيار الباقة • جاري الوصول إلى «بتشتري لمين؟»…"
                         nextDelayMs = 650L
                     }
-                    "DROPDOWN_OPENED_WAITING_DELAY" -> {
-                        reserveStatusText = "تم فتح قائمة «بتشتري لمين؟» • انتظار ثانيتين قبل اختيار «لنفسي»…"
-                        nextDelayMs = remainingMs.coerceIn(100L, VodafoneReserveScript.PRE_MYSELF_CLICK_DELAY_MS) + 60L
-                    }
-                    "DROPDOWN_OPENED_WAITING_OPTION" -> {
-                        reserveStatusText = "جاري اختيار «لنفسي»…"
-                        nextDelayMs = 450L
-                    }
-                    "VERIFYING_MYSELF_SELECTION" -> {
-                        reserveStatusText = "تم الضغط على «لنفسي» • جاري التأكيد…"
-                        nextDelayMs = 350L
+                    "WAITING_USER_MYSELF" -> {
+                        finished = true
+                        whoDropdownOpened = true
+                        reserveStatusText = null
+                        showChooseMyselfPrompt = true
+                        break
                     }
                     "DONE" -> {
                         finished = true
-                        reserveStatusText = "تم تجهيز $numberToReserve واختيار الباقة و«لنفسي»"
+                        reserveStatusText = "تم تجهيز $numberToReserve"
                         break
                     }
                 }
-                if (parsed?.optBoolean("myselfSelected") == true) {
+                if (parsed?.optBoolean("whoDropdownClicked") == true && status == "WAITING_USER_MYSELF") {
                     finished = true
-                    reserveStatusText = "تم تجهيز $numberToReserve واختيار الباقة و«لنفسي»"
+                    showChooseMyselfPrompt = true
                     break
                 }
             }
@@ -314,8 +323,14 @@ fun LiveWebViewScreen(
         lastHandledReserveNonce = reserveRequestNonce
         if (!finished) {
             reserveStatusText = when {
-                whoDropdownOpened -> "تم فتح قائمة «بتشتري لمين؟» • اختر «لنفسي»"
-                planEverClicked -> "تم اختيار الباقة • انزل إلى «بتشتري لمين؟» واختر «لنفسي»"
+                whoDropdownOpened -> {
+                    showChooseMyselfPrompt = true
+                    null
+                }
+                planEverClicked -> {
+                    showChooseMyselfPrompt = true
+                    "تم اختيار الباقة • انزل إلى «بتشتري لمين؟» واختر «لنفسي» ثم اضغط «إتمام العملية»"
+                }
                 lineButtonClicked -> "تم اختيار $numberToReserve • اضغط «إختار باقة» عند ظهورها"
                 cardEverClicked -> "تم اختيار الخط $numberToReserve • اضغط «إختر هذا الخط» أسفل الصفحة"
                 inputEverFilled -> "تم لصق $numberToReserve • اختر الخط أعلى العداد ثم اضغط «إختر هذا الخط»"
@@ -324,6 +339,58 @@ fun LiveWebViewScreen(
         }
         reserveClearToken += 1
         onReserveHandled()
+    }
+
+    fun startFillingUserDetails(user: ReserveUserProfile) {
+        if (!webViewAlive || !currentPageTrusted) {
+            reserveStatusText = "تعذر إدخال البيانات لأن الصفحة غير جاهزة"
+            reserveClearToken += 1
+            return
+        }
+        fillDetailsJob?.cancel()
+        fillDetailsJob = scope.launch {
+            reserveStatusText = "جاري إدخال بيانات ${user.fullName}…"
+            val js = VodafoneReserveScript.buildFillUserDetailsJs(
+                nationalId = user.nationalId,
+                firstName = user.firstName,
+                lastName = user.lastName,
+            )
+            var nidDone = false
+            var firstDone = false
+            var lastDone = false
+            var allDone = false
+            var attempt = 0
+            while (attempt < 18 && !allDone && webViewAlive && currentPageTrusted) {
+                attempt += 1
+                val rawResult = kotlinx.coroutines.suspendCancellableCoroutine<String?> { cont ->
+                    runCatching {
+                        webView.evaluateJavascript(js) { res ->
+                            if (cont.isActive) cont.resumeWith(Result.success(res))
+                        }
+                    }.onFailure {
+                        if (cont.isActive) cont.resumeWith(Result.success(null))
+                    }
+                }
+                if (rawResult != null && rawResult != "null") {
+                    val parsed = runCatching {
+                        val unquoted = JSONObject("{\"v\":$rawResult}").getString("v")
+                        JSONObject(unquoted)
+                    }.getOrNull()
+                    nidDone = parsed?.optBoolean("nationalIdFilled") == true || nidDone
+                    firstDone = parsed?.optBoolean("firstNameFilled") == true || firstDone
+                    lastDone = parsed?.optBoolean("lastNameFilled") == true || lastDone
+                    allDone = parsed?.optBoolean("allFilled") == true
+                    if (allDone) break
+                }
+                delay(550L)
+            }
+            reserveStatusText = when {
+                allDone -> "تم إدخال بيانات ${user.fullName} بنجاح"
+                nidDone || firstDone || lastDone -> "تم إدخال جزء من بيانات ${user.fullName} • تحقق من باقي الحقول"
+                else -> "لم يتم العثور على حقول البيانات • تأكد من اختيار «لنفسي» ثم حاول مجدداً"
+            }
+            reserveClearToken += 1
+        }
     }
 
     LaunchedEffect(reserveClearToken) {
@@ -520,6 +587,8 @@ fun LiveWebViewScreen(
             currentPageTrusted = false
             pollJob?.cancel()
             pollJob = null
+            fillDetailsJob?.cancel()
+            fillDetailsJob = null
             containerLayout.removeAllViews()
             runCatching {
                 webView.stopLoading()
@@ -552,24 +621,159 @@ fun LiveWebViewScreen(
             )
         }
 
-        reserveStatusText?.let { statusMsg ->
+        if (showChooseMyselfPrompt) {
             Card(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .statusBarsPadding()
-                    .padding(top = 12.dp, start = 16.dp, end = 16.dp),
-                shape = MaterialTheme.shapes.medium,
-                colors = CardDefaults.cardColors(containerColor = colorScheme.surface.copy(alpha = 0.96f)),
-                border = BorderStroke(1.dp, colorScheme.primary.copy(alpha = 0.45f)),
+                    .padding(top = 12.dp, start = 16.dp, end = 16.dp)
+                    .testTag("choose_myself_prompt_card"),
+                shape = MaterialTheme.shapes.large,
+                colors = CardDefaults.cardColors(containerColor = colorScheme.surface.copy(alpha = 0.98f)),
+                border = BorderStroke(1.5.dp, colorScheme.primary),
+                elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
             ) {
-                Text(
-                    text = statusMsg,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = colorScheme.onSurface,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = "اختر «لنفسي» ثم اضغط هنا",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = colorScheme.onSurface,
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButton(
+                            onClick = { showChooseMyselfPrompt = false },
+                            modifier = Modifier.testTag("dismiss_choose_myself_prompt_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = "إغلاق",
+                                tint = colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    Button(
+                        onClick = {
+                            val users = loadReserveUsers?.invoke() ?: usersStore.loadUsers()
+                            showChooseMyselfPrompt = false
+                            when {
+                                users.isEmpty() -> {
+                                    reserveStatusText = "لا يوجد مستخدمون محفوظون • أضف مستخدماً من الإعدادات ← المستخدمون"
+                                    reserveClearToken += 1
+                                }
+                                users.size == 1 -> {
+                                    startFillingUserDetails(users.first())
+                                }
+                                else -> {
+                                    pickerUsers = users
+                                }
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("complete_reserve_process_button"),
+                    ) {
+                        Text(
+                            text = "إتمام العملية",
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
             }
+        } else {
+            reserveStatusText?.let { statusMsg ->
+                Card(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .statusBarsPadding()
+                        .padding(top = 12.dp, start = 16.dp, end = 16.dp),
+                    shape = MaterialTheme.shapes.medium,
+                    colors = CardDefaults.cardColors(containerColor = colorScheme.surface.copy(alpha = 0.96f)),
+                    border = BorderStroke(1.dp, colorScheme.primary.copy(alpha = 0.45f)),
+                ) {
+                    Text(
+                        text = statusMsg,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = colorScheme.onSurface,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    )
+                }
+            }
+        }
+
+        pickerUsers?.let { candidates ->
+            AlertDialog(
+                onDismissRequest = { pickerUsers = null },
+                title = { Text("اختر المستخدم لشراء الخط") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        candidates.forEach { user ->
+                            Surface(
+                                onClick = {
+                                    pickerUsers = null
+                                    startFillingUserDetails(user)
+                                },
+                                shape = MaterialTheme.shapes.medium,
+                                color = colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                border = BorderStroke(1.dp, colorScheme.primary.copy(alpha = 0.35f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("reserve_picker_user_${user.id}"),
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Person,
+                                        contentDescription = null,
+                                        tint = colorScheme.primary,
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = user.fullName,
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = colorScheme.onSurface,
+                                        )
+                                        Text(
+                                            text = user.maskedNationalId(),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {},
+                dismissButton = {
+                    TextButton(
+                        onClick = { pickerUsers = null },
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) {
+                        Text("إلغاء")
+                    }
+                },
+                modifier = Modifier.testTag("reserve_user_picker_dialog"),
+            )
         }
 
         if (mainFrameError != null) {

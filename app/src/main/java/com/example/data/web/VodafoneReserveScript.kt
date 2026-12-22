@@ -10,14 +10,13 @@ import org.json.JSONObject
  * 3. Wait 2 seconds (2000ms) after selecting the line.
  * 4. Click the sticky "إختر هذا الخط" button at the bottom of the page.
  * 5. Wait for the "الباقات" page and click "إختار باقة" (preferring RED+ ESSENTIAL).
- * 6. On the "الملخص" page, scroll to "بتشتري لمين؟", select "لنفسي" via native <select>
- *    (including hidden styled selects) or open the custom "إختر" dropdown and click "لنفسي",
- *    then verify selection before finishing.
+ * 6. On the "الملخص" page, scroll to "بتشتري لمين؟", click "إختر" once, then STOP and return
+ *    WAITING_USER_MYSELF so the user selects "لنفسي" manually and taps "إتمام العملية".
+ * 7. [buildFillUserDetailsJs] fills National ID, first name, and last name from the chosen user profile.
  */
 object VodafoneReserveScript {
 
     const val POST_CARD_CLICK_DELAY_MS = 2_000L
-    const val PRE_MYSELF_CLICK_DELAY_MS = 2_000L
 
     const val STAGE_START = "START"
     const val STAGE_AFTER_LINE_CHOSEN = "AFTER_LINE_CHOSEN"
@@ -28,7 +27,6 @@ object VodafoneReserveScript {
         attemptNonce: Long = 0L,
         postCardClickDelayMs: Long = POST_CARD_CLICK_DELAY_MS,
         resumeStage: String = STAGE_START,
-        preMyselfClickDelayMs: Long = PRE_MYSELF_CLICK_DELAY_MS,
     ): String {
         val digits = phoneNumber.filter { it.isDigit() }
         val short9Digits = if (digits.length == 11 && digits.startsWith("01")) digits.substring(2) else digits
@@ -39,7 +37,6 @@ object VodafoneReserveScript {
         val attemptKey = JSONObject.quote("${digits}_$attemptNonce")
         val escapedResumeStage = JSONObject.quote(resumeStage)
         val delayMs = postCardClickDelayMs.coerceAtLeast(0L)
-        val preMyselfDelay = preMyselfClickDelayMs.coerceAtLeast(0L)
 
         return """
         (function() {
@@ -49,7 +46,6 @@ object VodafoneReserveScript {
             var attemptKey = $attemptKey;
             var resumeStage = $escapedResumeStage;
             var requiredDelayMs = $delayMs;
-            var preMyselfDelayMs = $preMyselfDelay;
 
             if (!fullNum) {
                 return JSON.stringify({
@@ -942,7 +938,8 @@ object VodafoneReserveScript {
                 }
             }
 
-            // Step 6: On the summary page, scroll to "بتشتري لمين؟" and select "لنفسي"
+            // Step 6: On the summary page, scroll to "بتشتري لمين؟", click "إختر" once, then stop
+            // and let the user manually pick "لنفسي" and tap "إتمام العملية".
             var whoLabel = findBuyingForWhoLabel();
             if (!whoLabel) {
                 if (state.scrollDownCount < 6) {
@@ -952,125 +949,231 @@ object VodafoneReserveScript {
                 return makeResponse("WAITING_BUYING_FOR_WHO", 0, "waiting_buying_for_who");
             }
 
-            var whoCard = findBuyingForWhoCard(whoLabel);
-
-            // Check if "لنفسي" is already selected & verified
-            if (isMyselfConfirmedInDom(whoLabel, whoCard)) {
-                state.whoDropdownClicked = true;
-                state.myselfClicked = true;
-                state.myselfSelected = true;
-                return makeResponse("DONE", 0, "myself_verified");
+            if (state.whoDropdownClicked) {
+                return makeResponse("WAITING_USER_MYSELF", 0, "waiting_user_myself");
             }
 
-            // Always try native <select> first (even visually hidden/opacity:0 behind a custom wrapper)
-            // so we NEVER accidentally open an unclickable native Android picker dialog!
-            var nativeSelect = findAnyNativeSelectForMyself(whoLabel, whoCard);
-            if (nativeSelect) {
-                try { whoLabel.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (e) {}
-                if (!state.whoDropdownClicked) {
-                    state.whoDropdownClicked = true;
-                    state.whoDropdownClickedAt = Date.now();
-                    return makeResponse("DROPDOWN_OPENED_WAITING_DELAY", preMyselfDelayMs, "waiting_pre_myself_delay_native");
-                }
-                var nativeElapsed = Date.now() - state.whoDropdownClickedAt;
-                if (nativeElapsed < preMyselfDelayMs) {
-                    return makeResponse("DROPDOWN_OPENED_WAITING_DELAY", Math.max(0, preMyselfDelayMs - nativeElapsed), "waiting_pre_myself_delay_native");
-                }
-                var selRes = selectNativeOption(nativeSelect);
-                if (selRes.found && selRes.applied) {
-                    state.myselfClicked = true;
-                    state.myselfClickedAt = Date.now();
-                    if (selRes.alreadySelected || isMyselfConfirmedInDom(whoLabel, whoCard)) {
-                        state.myselfSelected = true;
-                        return makeResponse("DONE", 0, "native_select_myself_verified");
-                    }
-                    return makeResponse("VERIFYING_MYSELF_SELECTION", 0, "native_select_myself_applied");
-                }
+            var whoCard = findBuyingForWhoCard(whoLabel);
+            try { whoLabel.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (e) {}
+
+            // If "لنفسي" is already selected, immediately prompt the user to tap "إتمام العملية"
+            if (isMyselfConfirmedInDom(whoLabel, whoCard)) {
+                state.whoDropdownClicked = true;
+                return makeResponse("WAITING_USER_MYSELF", 0, "already_myself_ready");
             }
 
             var dropdownInfo = findCustomDropdownUnderLabel(whoLabel, whoCard);
             var dropdownEl = dropdownInfo.el;
-
-            // Never treat a <select> as a custom dropdown toggle to click!
-            if (dropdownEl && (dropdownEl.tagName === "SELECT" || (dropdownEl.querySelector && dropdownEl.querySelector("select")))) {
-                var innerSelect = dropdownEl.tagName === "SELECT" ? dropdownEl : dropdownEl.querySelector("select");
-                if (!state.whoDropdownClicked) {
-                    state.whoDropdownClicked = true;
-                    state.whoDropdownClickedAt = Date.now();
-                    return makeResponse("DROPDOWN_OPENED_WAITING_DELAY", preMyselfDelayMs, "waiting_pre_myself_delay_inner");
-                }
-                var innerElapsed = Date.now() - state.whoDropdownClickedAt;
-                if (innerElapsed < preMyselfDelayMs) {
-                    return makeResponse("DROPDOWN_OPENED_WAITING_DELAY", Math.max(0, preMyselfDelayMs - innerElapsed), "waiting_pre_myself_delay_inner");
-                }
-                var innerRes = selectNativeOption(innerSelect);
-                if (innerRes.found && innerRes.applied) {
-                    state.myselfClicked = true;
-                    state.myselfClickedAt = Date.now();
-                    return makeResponse(isMyselfConfirmedInDom(whoLabel, whoCard) ? "DONE" : "VERIFYING_MYSELF_SELECTION", 0, "inner_select_applied");
-                }
+            if (dropdownEl) {
+                dispatchSimpleClick(dropdownEl);
+                state.whoDropdownClicked = true;
+                return makeResponse("WAITING_USER_MYSELF", 0, "who_dropdown_clicked");
             }
 
-            // Wait 2 seconds after opening "إختر" before clicking "لنفسي"
-            var openMyselfOpt = findMyselfOptionInPopup(dropdownEl, whoLabel);
-            if (openMyselfOpt) {
-                if (!state.whoDropdownClicked) {
-                    state.whoDropdownClicked = true;
-                    state.whoDropdownClickedAt = Date.now();
-                    return makeResponse("DROPDOWN_OPENED_WAITING_DELAY", preMyselfDelayMs, "waiting_pre_myself_delay");
+            var nativeSelect = findAnyNativeSelectForMyself(whoLabel, whoCard);
+            if (nativeSelect) {
+                dispatchSimpleClick(nativeSelect);
+                state.whoDropdownClicked = true;
+                return makeResponse("WAITING_USER_MYSELF", 0, "native_select_ready");
+            }
+
+            return makeResponse("WAITING_BUYING_FOR_WHO", 0, "waiting_who_dropdown");
+        })();
+        """.trimIndent()
+    }
+
+    fun buildFillUserDetailsJs(
+        nationalId: String,
+        firstName: String,
+        lastName: String,
+    ): String {
+        val escapedNationalId = JSONObject.quote(nationalId.filter { it.isDigit() })
+        val escapedFirstName = JSONObject.quote(firstName.trim())
+        val escapedLastName = JSONObject.quote(lastName.trim())
+
+        return """
+        (function() {
+            var nationalId = $escapedNationalId;
+            var firstName = $escapedFirstName;
+            var lastName = $escapedLastName;
+
+            function queryAllDeep(selector, root) {
+                var results = [];
+                var visited = [];
+                function walk(node) {
+                    if (!node || visited.indexOf(node) !== -1) return;
+                    visited.push(node);
+                    try {
+                        if (node.querySelectorAll) {
+                            var matched = node.querySelectorAll(selector);
+                            for (var i = 0; i < matched.length; i++) results.push(matched[i]);
+                            var all = node.querySelectorAll("*");
+                            for (var j = 0; j < all.length; j++) {
+                                if (all[j].shadowRoot) walk(all[j].shadowRoot);
+                            }
+                        }
+                    } catch (e) {}
                 }
-                var elapsedSinceOpen = Date.now() - state.whoDropdownClickedAt;
-                if (elapsedSinceOpen < preMyselfDelayMs) {
-                    return makeResponse("DROPDOWN_OPENED_WAITING_DELAY", Math.max(0, preMyselfDelayMs - elapsedSinceOpen), "waiting_pre_myself_delay");
+                walk(root || document);
+                return results;
+            }
+
+            function norm(t) {
+                return (t || "")
+                    .replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF\u00AD\u0640]/g, "")
+                    .replace(/[\u064B-\u065F\u0670]/g, "")
+                    .replace(/[\u00a0\u2009\u202f]/g, " ")
+                    .replace(/\s+/g, " ")
+                    .trim();
+            }
+
+            function normArabic(t) {
+                return norm(t)
+                    .toLowerCase()
+                    .replace(/[إأآٱ]/g, "ا")
+                    .replace(/ى/g, "ي")
+                    .replace(/ة/g, "ه");
+            }
+
+            function isUsableInput(el) {
+                if (!el || el.disabled || el.readOnly) return false;
+                var type = (el.getAttribute("type") || "text").toLowerCase();
+                if (type === "hidden" || type === "checkbox" || type === "radio" || type === "submit" ||
+                    type === "button" || type === "password" || type === "file" || type === "email" || type === "search") {
+                    return false;
                 }
-                var pickedNow = dispatchTapClick(openMyselfOpt, false, false);
-                if (pickedNow) {
-                    state.myselfClicked = true;
-                    state.myselfClickedAt = Date.now();
-                    if (isMyselfConfirmedInDom(whoLabel, whoCard)) {
-                        state.myselfSelected = true;
-                        return makeResponse("DONE", 0, "myself_option_verified");
-                    }
-                    return makeResponse("VERIFYING_MYSELF_SELECTION", 0, "myself_option_clicked");
+                var style = window.getComputedStyle(el);
+                if (!style || style.display === "none" || style.visibility === "hidden" || parseFloat(style.opacity || "1") === 0) {
+                    return false;
+                }
+                var rect = el.getBoundingClientRect();
+                return rect.width > 0 && rect.height > 0;
+            }
+
+            function getInputMeta(el) {
+                var parts = [
+                    el.getAttribute("placeholder") || "",
+                    el.getAttribute("aria-label") || "",
+                    el.getAttribute("name") || "",
+                    el.getAttribute("id") || "",
+                    el.className || ""
+                ];
+                if (el.id) {
+                    try {
+                        var lbl = document.querySelector("label[for='" + el.id + "']");
+                        if (lbl) parts.push(lbl.textContent || "");
+                    } catch (e) {}
+                }
+                var p = el.parentElement;
+                for (var d = 0; p && d < 2; d++) {
+                    var t = norm(p.textContent || "");
+                    if (t.length <= 80) parts.push(t);
+                    p = p.parentElement;
+                }
+                return normArabic(parts.join(" "));
+            }
+
+            function setNativeValue(el, value) {
+                var proto = el.tagName === "TEXTAREA" ? window.HTMLTextAreaElement.prototype : window.HTMLInputElement.prototype;
+                var setter = Object.getOwnPropertyDescriptor(proto, "value");
+                try { el.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (e) {}
+                try { el.focus(); } catch (e) {}
+                if (setter && setter.set) {
+                    setter.set.call(el, value);
+                } else {
+                    el.value = value;
+                }
+                el.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+                el.dispatchEvent(new Event("change", { bubbles: true, composed: true }));
+                el.dispatchEvent(new Event("blur", { bubbles: true, composed: true }));
+            }
+
+            var inputs = queryAllDeep("input, textarea").filter(isUsableInput);
+            var nidInput = null;
+            var firstInput = null;
+            var lastInput = null;
+
+            for (var i = 0; i < inputs.length; i++) {
+                var el = inputs[i];
+                var meta = getInputMeta(el);
+                if (meta.indexOf("المصنع") !== -1 || meta.indexOf("factory") !== -1 || meta.indexOf("serial") !== -1) {
+                    continue;
+                }
+                if (!nidInput && (
+                    meta.indexOf("الرقم القومي") !== -1 ||
+                    meta.indexOf("رقم البطاقه") !== -1 ||
+                    meta.indexOf("national") !== -1 ||
+                    meta.indexOf("idnumber") !== -1 ||
+                    meta.indexOf("id_number") !== -1 ||
+                    /\bnid\b/.test(meta) ||
+                    el.maxLength === 14
+                )) {
+                    nidInput = el;
+                    continue;
+                }
+                if (!firstInput && (
+                    meta.indexOf("الاسم الاول") !== -1 ||
+                    meta.indexOf("اسمك الاول") !== -1 ||
+                    meta.indexOf("first name") !== -1 ||
+                    meta.indexOf("firstname") !== -1 ||
+                    meta.indexOf("first_name") !== -1 ||
+                    /\bfname\b/.test(meta)
+                )) {
+                    firstInput = el;
+                    continue;
+                }
+                if (!lastInput && (
+                    meta.indexOf("الاسم الاخير") !== -1 ||
+                    meta.indexOf("اسم العائله") !== -1 ||
+                    meta.indexOf("اللقب") !== -1 ||
+                    meta.indexOf("last name") !== -1 ||
+                    meta.indexOf("lastname") !== -1 ||
+                    meta.indexOf("last_name") !== -1 ||
+                    meta.indexOf("surname") !== -1 ||
+                    meta.indexOf("familyname") !== -1 ||
+                    /\blname\b/.test(meta)
+                )) {
+                    lastInput = el;
                 }
             }
 
-            // If we just clicked "لنفسي" wait briefly for Angular/UI to reflect it before retrying
-            if (state.myselfClicked) {
-                if (Date.now() - state.myselfClickedAt < 1200) {
-                    return makeResponse("VERIFYING_MYSELF_SELECTION", 0, "verifying_myself");
+            var nationalIdFilled = false;
+            var firstNameFilled = false;
+            var lastNameFilled = false;
+
+            if (nidInput && nationalId) {
+                if ((nidInput.value || "").replace(/[^\d]/g, "") !== nationalId) {
+                    setNativeValue(nidInput, nationalId);
                 }
-                state.myselfClicked = false;
+                nationalIdFilled = true;
+            }
+            if (firstInput && firstName) {
+                if (norm(firstInput.value || "") !== norm(firstName)) {
+                    setNativeValue(firstInput, firstName);
+                }
+                firstNameFilled = true;
+            }
+            if (lastInput && lastName) {
+                if (norm(lastInput.value || "") !== norm(lastName)) {
+                    setNativeValue(lastInput, lastName);
+                }
+                lastNameFilled = true;
             }
 
-            // If dropdown was already clicked, wait the full 2 seconds first and avoid rapidly re-clicking and closing it!
-            if (state.whoDropdownClicked) {
-                var sinceOpen = Date.now() - state.whoDropdownClickedAt;
-                if (sinceOpen < preMyselfDelayMs) {
-                    return makeResponse("DROPDOWN_OPENED_WAITING_DELAY", Math.max(0, preMyselfDelayMs - sinceOpen), "waiting_pre_myself_delay");
-                }
-                if (sinceOpen > (preMyselfDelayMs + 2600) && state.whoDropdownClicks < 3 && dropdownEl) {
-                    state.whoDropdownClickedAt = Date.now();
-                    state.whoDropdownClicks++;
-                    dispatchSimpleClick(dropdownEl);
-                    return makeResponse("DROPDOWN_OPENED_WAITING_DELAY", preMyselfDelayMs, "who_dropdown_reclicked");
-                }
-                return makeResponse("DROPDOWN_OPENED_WAITING_OPTION", 0, "waiting_myself_option");
+            var allFilled = (!nationalId || nationalIdFilled) &&
+                (!firstName || firstNameFilled) &&
+                (!lastName || lastNameFilled);
+
+            if (!allFilled) {
+                try { window.scrollBy({ top: 320, behavior: "smooth" }); } catch (e) { window.scrollBy(0, 320); }
             }
 
-            // Open the custom "إختر" dropdown with a single clean click (no mousedown+click double-toggle!)
-            try { whoLabel.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (e) {}
-            if (!dropdownEl) {
-                return makeResponse("WAITING_BUYING_FOR_WHO", 0, "waiting_who_dropdown");
-            }
-            var opened = dispatchSimpleClick(dropdownEl);
-            if (!opened) {
-                return makeResponse("WAITING_BUYING_FOR_WHO", 0, "who_dropdown_click_failed");
-            }
-            state.whoDropdownClicked = true;
-            state.whoDropdownClickedAt = Date.now();
-            state.whoDropdownClicks++;
-            return makeResponse("DROPDOWN_OPENED_WAITING_DELAY", preMyselfDelayMs, "who_dropdown_clicked");
+            return JSON.stringify({
+                nationalIdFilled: nationalIdFilled,
+                firstNameFilled: firstNameFilled,
+                lastNameFilled: lastNameFilled,
+                allFilled: allFilled
+            });
         })();
         """.trimIndent()
     }

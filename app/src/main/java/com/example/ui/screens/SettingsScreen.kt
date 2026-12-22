@@ -49,6 +49,7 @@ import com.example.ui.screens.settings.SettingsAppearanceSystemContent
 import com.example.ui.screens.settings.SettingsBatteryBackupContent
 import com.example.ui.screens.settings.SettingsMonitoringContent
 import com.example.ui.screens.settings.SettingsSectionCard
+import com.example.ui.screens.settings.SettingsUsersContent
 import kotlinx.coroutines.delay
 
 @Composable
@@ -195,6 +196,12 @@ fun SettingsScreen(
                     isBackupFolderLinked = isBackupFolderLinked,
                     onChangeBackupFolder = onChangeBackupFolder,
                 )
+            }
+        }
+
+        item(key = "settings_users") {
+            SettingsSectionCard(sectionTag = "settings_section_users") {
+                SettingsUsersContent()
             }
         }
 
