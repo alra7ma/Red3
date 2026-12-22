@@ -287,13 +287,12 @@ class SpecEngineTest {
     }
 
     @Test
-    fun flexExtendedPartitionsAccept6And7UnitsWhileRedRemainsUnchanged() {
+    fun flexExtendedPartitionsAccept6UnitsOnlyWhile7UnitsAndRedRemainExcluded() {
         // 010 + 12 + 13 + 14 + 6 + 8 => 6 reference units (no P3/P4/P5 and no Pattern 1..7)
         val p6Only = "01012131468"
         val p6Red = SpecAnalyzer.analyzeSingleNumber(p6Only, includeExtendedPartitions = false)!!
         assertFalse(p6Red.isAccepted)
         assertTrue(p6Red.p6Partitions.isEmpty())
-        assertTrue(p6Red.p7Partitions.isEmpty())
 
         val p6Flex = SpecAnalyzer.analyzeSingleNumber(p6Only, includeExtendedPartitions = true)!!
         assertTrue(p6Flex.isAccepted)
@@ -303,34 +302,30 @@ class SpecEngineTest {
         assertEquals(ClassificationRule.RULE_2_6, p6Flex.primaryRule)
         assertEquals(p6Only, VisualAnatomyBuilder.buildSegments(p6Flex).joinToString("") { it.text })
 
-        // 010 + 12 + 13 + 4 + 5 + 6 + 8 => 7 reference units (no P3..P6 and no Pattern 1..7)
+        // 010 + 12 + 13 + 4 + 5 + 6 + 8 => 7 reference units must be rejected completely
         val p7Only = "01012134568"
         val p7Red = SpecAnalyzer.analyzeSingleNumber(p7Only, includeExtendedPartitions = false)!!
         assertFalse(p7Red.isAccepted)
         assertTrue(p7Red.p6Partitions.isEmpty())
-        assertTrue(p7Red.p7Partitions.isEmpty())
 
         val p7Flex = SpecAnalyzer.analyzeSingleNumber(p7Only, includeExtendedPartitions = true)!!
-        assertTrue(p7Flex.isAccepted)
-        assertEquals(AcceptanceStatus.ACCEPTED_REFERENCE_ONLY, p7Flex.acceptanceStatus)
+        assertFalse(p7Flex.isAccepted)
+        assertEquals(AcceptanceStatus.REJECTED, p7Flex.acceptanceStatus)
         assertTrue(p7Flex.p6Partitions.isEmpty())
-        assertTrue(p7Flex.p7Partitions.isNotEmpty())
-        assertTrue(p7Flex.p7Partitions.all { it.order == 7 && it.units.size == 7 })
-        assertEquals(ClassificationRule.RULE_2_7, p7Flex.primaryRule)
-        assertEquals(p7Only, VisualAnatomyBuilder.buildSegments(p7Flex).joinToString("") { it.text })
+        assertTrue(p7Flex.allMatchedRules.isEmpty())
+        assertNull(p7Flex.primaryRule)
 
-        // Existing Red pattern rule priority is preserved on Flex even if P7 also exists (01012461246)
+        // Existing Red pattern rule remains pattern-only on Flex (no P7 dual acceptance)
         val pat2Flex = SpecAnalyzer.analyzeSingleNumber("01012461246", includeExtendedPartitions = true)!!
         assertTrue(pat2Flex.isAccepted)
         assertEquals(ClassificationRule.RULE_3_2, pat2Flex.primaryRule)
-        assertEquals(AcceptanceStatus.ACCEPTED_DUAL, pat2Flex.acceptanceStatus)
-        assertTrue(pat2Flex.p7Partitions.isNotEmpty())
+        assertEquals(AcceptanceStatus.ACCEPTED_PATTERN_ONLY, pat2Flex.acceptanceStatus)
+        assertTrue(pat2Flex.p6Partitions.isEmpty())
 
         // Truly non-matching 8+ unit number stays rejected even in Flex
         val p8Only = "01012345689"
         val p8Flex = SpecAnalyzer.analyzeSingleNumber(p8Only, includeExtendedPartitions = true)!!
         assertFalse(p8Flex.isAccepted)
         assertTrue(p8Flex.p6Partitions.isEmpty())
-        assertTrue(p8Flex.p7Partitions.isEmpty())
     }
 }

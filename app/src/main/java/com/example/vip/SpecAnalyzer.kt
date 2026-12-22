@@ -315,13 +315,12 @@ object SpecAnalyzer {
         // Section 6: ALWAYS execute BOTH checks completely on every unique number
         val (p3, p4, p5) = findAllPartitions(number)
         val p6 = if (includeExtendedPartitions) findExtendedPartitions(number, targetOrder = 6) else emptyList()
-        val p7 = if (includeExtendedPartitions) findExtendedPartitions(number, targetOrder = 7) else emptyList()
         val patterns = matchPatterns(number)
 
         val hasPartition = p3.isNotEmpty() ||
             p4.isNotEmpty() ||
             p5.isNotEmpty() ||
-            (includeExtendedPartitions && (p6.isNotEmpty() || p7.isNotEmpty()))
+            (includeExtendedPartitions && p6.isNotEmpty())
         val hasPatterns = patterns.isNotEmpty()
 
         val acceptanceStatus = when {
@@ -343,7 +342,6 @@ object SpecAnalyzer {
                 primaryRule = null,
                 acceptanceStatus = AcceptanceStatus.REJECTED,
                 p6Partitions = p6,
-                p7Partitions = p7,
             )
         }
 
@@ -409,10 +407,9 @@ object SpecAnalyzer {
         if (hasPattern6) matchedRules += ClassificationRule.RULE_3_3
         if (hasPattern5) matchedRules += ClassificationRule.RULE_3_4
 
-        // Extended partitions for Vodafone Flex only (P6 / P7)
-        if (includeExtendedPartitions) {
-            if (p6.isNotEmpty()) matchedRules += ClassificationRule.RULE_2_6
-            if (p7.isNotEmpty()) matchedRules += ClassificationRule.RULE_2_7
+        // Extended partitions for Vodafone Flex only (P6)
+        if (includeExtendedPartitions && p6.isNotEmpty()) {
+            matchedRules += ClassificationRule.RULE_2_6
         }
 
         val primaryRule = matchedRules.firstOrNull()
@@ -428,7 +425,6 @@ object SpecAnalyzer {
             primaryRule = primaryRule,
             acceptanceStatus = acceptanceStatus,
             p6Partitions = p6,
-            p7Partitions = p7,
         )
     }
 
@@ -485,7 +481,7 @@ object SpecAnalyzer {
         targetOrder: Int,
         maxResults: Int = MAX_EXTENDED_PARTITIONS_PER_ORDER,
     ): List<ReferencePartition> {
-        if (number.length != 11 || targetOrder !in 6..7 || maxResults <= 0) return emptyList()
+        if (number.length != 11 || targetOrder != 6 || maxResults <= 0) return emptyList()
 
         val results = ArrayList<ReferencePartition>(minOf(maxResults, 16))
         val path = arrayOfNulls<ReferenceUnit>(targetOrder)

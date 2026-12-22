@@ -104,12 +104,15 @@ object DropHeatmapCalculator {
         val hourEvents = Array(24) { mutableListOf<MonitorSnapshotEntity>() }
         var totalJumps = 0
         var totalAdded = 0L
+        val postZeroTimestamps = com.example.data.MonitorChainAnalytics.findPostZeroReadingTimestamps(snapshots)
 
         snapshots.forEach { snap ->
-            if (snap.direction == ChangeDirection.INCREASED &&
+            if (snap.timestampMs !in postZeroTimestamps &&
+                snap.direction == ChangeDirection.INCREASED &&
                 snap.delta >= minDelta &&
                 (snap.currentCount ?: 0L) > 0L &&
-                (snap.previousCount == null || snap.previousCount > 0L)
+                snap.previousCount != null &&
+                snap.previousCount > 0L
             ) {
                 val hour = Instant.ofEpochMilli(snap.timestampMs)
                     .atZone(zoneId)

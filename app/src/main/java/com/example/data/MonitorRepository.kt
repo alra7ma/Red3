@@ -333,6 +333,7 @@ class MonitorRepository(
             customSelector = target.cssSelector,
             previousCount = target.stats.lastKnownCount?.takeIf { it > 0L },
             captureOnIncrease = shouldCaptureVipSnapshot,
+            scanIntervalSeconds = target.effectiveIntervalSeconds(globalPrefs.intervalSeconds),
         )
         return stateWriteMutex.withLock {
             val latestPrefs = preferencesFlow.first()
@@ -340,6 +341,7 @@ class MonitorRepository(
             when (fetchResult) {
                 is FetchCounterResult.Success -> {
                     val reading = fetchResult.reading
+                    val previousReadingWasZero = hasPrecedingZeroReading(freshTarget)
                     val outcome = recordExtractedReadingLocked(
                         target = freshTarget,
                         prefs = latestPrefs,
@@ -350,8 +352,6 @@ class MonitorRepository(
                         insertSnapshotOnZero = true,
                     )
                     val archiveStore = vipRunArchiveStore
-                    val previousReadingWasZero = isZeroReadingFailure(freshTarget.stats.lastErrorMessage) ||
-                        (freshTarget.stats.lastKnownCount != null && freshTarget.stats.lastKnownCount <= 0L)
                     if (shouldCaptureVipSnapshot &&
                         outcome.direction == ChangeDirection.INCREASED &&
                         outcome.delta >= MonitorTarget.INCREASE_ALERT_MIN_DELTA.toLong() &&
@@ -455,8 +455,7 @@ class MonitorRepository(
             )
         }
 
-        val previousReadingWasZero = isZeroReadingFailure(latestStats.lastErrorMessage) ||
-            (latestStats.lastKnownCount != null && latestStats.lastKnownCount <= 0L)
+        val previousReadingWasZero = hasPrecedingZeroReading(target)
         val direction = when {
             validLastKnown == null -> ChangeDirection.BASELINE
             totalCount > validLastKnown -> ChangeDirection.INCREASED
@@ -475,6 +474,7 @@ class MonitorRepository(
             source = source,
             timestampMs = timestampMs,
             minAlertDelta = target.effectiveMinAlertDelta,
+            previousReadingWasZero = previousReadingWasZero,
         )
 
         snapshotDao.insertSnapshot(
@@ -511,6 +511,25 @@ class MonitorRepository(
             counterTitle = target.title,
             minAlertDelta = target.effectiveMinAlertDelta,
         )
+    }
+
+    private suspend fun hasPrecedingZeroReading(target: CounterProfile): Boolean {
+        val latestStats = target.stats
+        if (isZeroReadingFailure(latestStats.lastErrorMessage)) return true
+        if (latestStats.lastKnownCount != null && latestStats.lastKnownCount <= 0L) return true
+        val recentDesc = snapshotDao.getAllByCounterKeyOnce(target.key)
+        for (snap in recentDesc) {
+            if (snap.isZeroBaselineAnchor()) continue
+            if (snap.direction == ChangeDirection.ERROR ||
+                snap.currentCount == null ||
+                snap.currentCount <= 0L
+            ) {
+                if (MonitorChainAnalytics.isZeroReadingSnapshot(snap)) return true
+            } else {
+                return false
+            }
+        }
+        return false
     }
 
     private suspend fun handleAlertForCounter(

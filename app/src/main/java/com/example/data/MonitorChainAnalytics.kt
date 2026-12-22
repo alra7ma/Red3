@@ -34,11 +34,15 @@ internal object MonitorChainAnalytics {
         var lastChangedMs: Long? = null
         var lastSuddenIncreaseMs: Long? = null
         var lastValidSnap: MonitorSnapshotEntity? = null
+        var prevWasZero = false
         val toUpdate = mutableListOf<MonitorSnapshotEntity>()
 
         for (snap in remaining) {
             if (snap.direction == ChangeDirection.ERROR || snap.currentCount == null || snap.currentCount <= 0L) {
                 val isLegacyZero = snap.currentCount != null && snap.currentCount <= 0L
+                if (isZeroReadingSnapshot(snap)) {
+                    prevWasZero = true
+                }
                 if (isLegacyZero || snap.previousCount != prevValidCount) {
                     toUpdate += snap.copy(
                         previousCount = prevValidCount,
@@ -82,13 +86,15 @@ internal object MonitorChainAnalytics {
                 if (newDir != ChangeDirection.UNCHANGED) {
                     lastChangedMs = updated.timestampMs
                 }
-                if (newDir == ChangeDirection.INCREASED &&
+                if (!prevWasZero &&
+                    newDir == ChangeDirection.INCREASED &&
                     newPrev != null &&
                     newPrev > 0L &&
                     newDelta >= MonitorTarget.INCREASE_ALERT_MIN_DELTA.toLong()
                 ) {
                     lastSuddenIncreaseMs = updated.timestampMs
                 }
+                prevWasZero = false
                 lastValidSnap = updated
             }
         }
@@ -184,6 +190,8 @@ internal object MonitorChainAnalytics {
             .maxWithOrNull(compareBy<MonitorSnapshotEntity> { it.timestampMs }.thenBy { it.id })
             ?.id
 
+        var prevWasZero = false
+
         for (snap in snapshotsAsc) {
             if (snap.id != latestRealId && !snap.isZeroBaselineAnchor()) {
                 when (snap.direction) {
@@ -199,14 +207,19 @@ internal object MonitorChainAnalytics {
                 snap.currentCount == null ||
                 snap.currentCount <= 0L
             ) {
+                if (isZeroReadingSnapshot(snap)) {
+                    prevWasZero = true
+                }
                 continue
             }
             if (firstValidTimestampMs == null) {
                 firstValidTimestampMs = snap.timestampMs
             }
             lastCompletedCheckTimestampMs = snap.timestampMs
-            val isSudden = snap.direction == ChangeDirection.INCREASED &&
-                (snap.previousCount == null || snap.previousCount > 0L) &&
+            val isSudden = !prevWasZero &&
+                snap.direction == ChangeDirection.INCREASED &&
+                snap.previousCount != null &&
+                snap.previousCount > 0L &&
                 snap.delta >= safeThreshold
             val isInitialBaseline = snap.direction == ChangeDirection.BASELINE &&
                 snap.previousCount == null
@@ -219,6 +232,7 @@ internal object MonitorChainAnalytics {
             ) {
                 decreasedAfterSudden += abs(snap.delta)
             }
+            prevWasZero = false
         }
 
         return ActiveCounterSnapshotMetrics(
@@ -258,6 +272,43 @@ internal object MonitorChainAnalytics {
     fun isZeroReadingFailure(errorMessage: String?): Boolean {
         if (errorMessage.isNullOrBlank()) return false
         return errorMessage.contains("(0)") || errorMessage.contains("ZERO_COUNT")
+    }
+
+    fun isZeroReadingSnapshot(snap: MonitorSnapshotEntity): Boolean {
+        if (snap.isZeroBaselineAnchor()) return false
+        if (snap.currentCount != null && snap.currentCount <= 0L) return true
+        if (snap.direction == ChangeDirection.ERROR) {
+            if (isZeroReadingFailure(snap.errorMessage)) return true
+            val raw = snap.rawCounterText.trim()
+            if (raw == "0" || raw == "ZERO_COUNT") return true
+        }
+        return false
+    }
+
+    fun findPostZeroReadingTimestamps(snapshots: List<MonitorSnapshotEntity>): Set<Long> {
+        if (snapshots.isEmpty()) return emptySet()
+        val ordered = snapshots
+            .asSequence()
+            .filterNot { it.isZeroBaselineAnchor() }
+            .sortedWith(compareBy<MonitorSnapshotEntity> { it.timestampMs }.thenBy { it.id })
+        val excluded = HashSet<Long>()
+        var prevWasZero = false
+        for (snap in ordered) {
+            if (snap.direction == ChangeDirection.ERROR ||
+                snap.currentCount == null ||
+                snap.currentCount <= 0L
+            ) {
+                if (isZeroReadingSnapshot(snap)) {
+                    prevWasZero = true
+                }
+            } else {
+                if (prevWasZero) {
+                    excluded.add(snap.timestampMs)
+                }
+                prevWasZero = false
+            }
+        }
+        return excluded
     }
 
     internal const val BASELINE_ANCHOR_OFFSET = 15L

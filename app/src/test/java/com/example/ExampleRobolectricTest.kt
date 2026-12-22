@@ -146,15 +146,190 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `fetcher doubles timeout to 192s and rejects zero readings at parser boundary`() {
+    fun `fetcher uses 300s staged retry schedule scaled by interval and rejects zero readings`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val fetcher = com.example.data.web.WebViewCounterFetcher(context)
-        assertEquals(192_000L, com.example.data.web.WebViewCounterFetcher.TOTAL_TIMEOUT_MS)
-        assertEquals(272, com.example.data.web.WebViewCounterFetcher.MAX_POLL_ATTEMPTS)
+        assertEquals(300_000L, com.example.data.web.WebViewCounterFetcher.TOTAL_TIMEOUT_MS)
+        assertEquals(407, com.example.data.web.WebViewCounterFetcher.MAX_POLL_ATTEMPTS)
+        assertEquals(
+            listOf(30_000L, 30_000L, 60_000L, 60_000L, 120_000L),
+            com.example.data.web.WebViewCounterFetcher.FULL_RETRY_STAGE_TIMEOUTS_MS,
+        )
+        assertEquals(
+            listOf(30_000L, 30_000L, 60_000L, 60_000L, 120_000L),
+            com.example.data.web.WebViewCounterFetcher.retryStageTimeoutsMsForInterval(300),
+        )
+        assertEquals(
+            listOf(30_000L, 30_000L, 60_000L, 60_000L, 120_000L),
+            com.example.data.web.WebViewCounterFetcher.retryStageTimeoutsMsForInterval(3600),
+        )
+        assertEquals(
+            listOf(30_000L, 30_000L, 60_000L, 60_000L),
+            com.example.data.web.WebViewCounterFetcher.retryStageTimeoutsMsForInterval(180),
+        )
+        assertEquals(
+            listOf(30_000L, 30_000L),
+            com.example.data.web.WebViewCounterFetcher.retryStageTimeoutsMsForInterval(60),
+        )
 
         val zeroJson = """{"found":true,"rawText":"0","source":"VODAFONE_FOOTER_COUNTER","selector":"#s"}"""
         val quoted = org.json.JSONObject.quote(zeroJson)
         val parsed = fetcher.parseJsEvaluationResult(quoted, "https://example.com", isCustomSelector = false)
         org.junit.Assert.assertTrue(parsed is FetchCounterResult.Failure)
+    }
+
+    @Test
+    fun `post zero reading across intervening timeout does not set lastSuddenIncreaseTimestampMs`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        val settings = SettingsDataStore(context)
+        settings.resetStats(MonitorPreset.VODAFONE_RED)
+
+        val readings = ArrayDeque(
+            listOf(
+                FetchCounterResult.Success(
+                    CounterReading(100L, "1 - 12 of 100", "DOM_BELOW_NUMBERS", "#counter", "https://example.com")
+                ),
+                FetchCounterResult.Failure(
+                    reason = "أظهر الموقع القيمة (0) — لم تُحتسب كقراءة صحيحة",
+                    rawSnippet = "ZERO_COUNT",
+                ),
+                FetchCounterResult.Failure(
+                    reason = "تعذر العثور على قراءة صحيحة بعد 5 محاولات بإجمالي مهلة 300 ثانية",
+                    rawSnippet = "",
+                ),
+                FetchCounterResult.Success(
+                    CounterReading(120L, "1 - 12 of 120", "DOM_BELOW_NUMBERS", "#counter", "https://example.com")
+                ),
+            )
+        )
+
+        val observedIntervals = mutableListOf<Int>()
+        val fakeFetcher = object : CounterFetcher {
+            override suspend fun fetchCounter(url: String, customSelector: String): FetchCounterResult =
+                readings.removeFirst()
+
+            override suspend fun fetchCounterWithSnapshotOnIncrease(
+                url: String,
+                customSelector: String,
+                previousCount: Long?,
+                captureOnIncrease: Boolean,
+                scanIntervalSeconds: Int,
+            ): Pair<FetchCounterResult, String?> {
+                observedIntervals += scanIntervalSeconds
+                return readings.removeFirst() to null
+            }
+        }
+
+        val repo = MonitorRepository(
+            snapshotDao = db.monitorSnapshotDao(),
+            settingsStore = settings,
+            counterFetcher = fakeFetcher,
+            notificationHelper = NotificationHelper(context),
+        )
+
+        repo.performCounterCheck() // 100 baseline
+        repo.performCounterCheck() // 0 error
+        repo.performCounterCheck() // timeout error
+        val recovery = repo.performCounterCheck() // 120 recovery
+
+        assertEquals(4, observedIntervals.size)
+        assertEquals(120L, recovery.currentCount)
+        assertEquals(20L, recovery.delta)
+        val prefs = repo.preferencesFlow.first()
+        org.junit.Assert.assertNull(prefs.lastSuddenIncreaseTimestampMs)
+        db.close()
+    }
+
+    @Test
+    fun `zero anchor and post zero readings are excluded from chart and surge analytics`() {
+        val t0 = 1_700_000_000_000L
+        val zeroAnchor = com.example.data.local.buildZeroBaselineSnapshot(
+            counterKey = com.example.model.MonitorTarget.KEY_RED,
+            earliestTimestampMs = null,
+            baselineCount = 0L,
+        )
+        val s1 = com.example.data.local.MonitorSnapshotEntity(
+            id = 1L,
+            monitorPreset = MonitorPreset.VODAFONE_RED,
+            counterKey = com.example.model.MonitorTarget.KEY_RED,
+            timestampMs = t0,
+            previousCount = null,
+            currentCount = 100L,
+            delta = 0L,
+            direction = ChangeDirection.BASELINE,
+            rawCounterText = "100",
+            extractionSource = "DOM",
+        )
+        val sZero = com.example.data.local.MonitorSnapshotEntity(
+            id = 2L,
+            monitorPreset = MonitorPreset.VODAFONE_RED,
+            counterKey = com.example.model.MonitorTarget.KEY_RED,
+            timestampMs = t0 + 60_000L,
+            previousCount = 100L,
+            currentCount = null,
+            delta = 0L,
+            direction = ChangeDirection.ERROR,
+            rawCounterText = "ZERO_COUNT",
+            extractionSource = "WEBVIEW",
+            errorMessage = "أظهر الموقع القيمة (0)",
+        )
+        val sPostZero = com.example.data.local.MonitorSnapshotEntity(
+            id = 3L,
+            monitorPreset = MonitorPreset.VODAFONE_RED,
+            counterKey = com.example.model.MonitorTarget.KEY_RED,
+            timestampMs = t0 + 120_000L,
+            previousCount = 100L,
+            currentCount = 120L,
+            delta = 20L,
+            direction = ChangeDirection.INCREASED,
+            rawCounterText = "120",
+            extractionSource = "DOM",
+        )
+        val sDrop = com.example.data.local.MonitorSnapshotEntity(
+            id = 4L,
+            monitorPreset = MonitorPreset.VODAFONE_RED,
+            counterKey = com.example.model.MonitorTarget.KEY_RED,
+            timestampMs = t0 + 180_000L,
+            previousCount = 120L,
+            currentCount = 115L,
+            delta = -5L,
+            direction = ChangeDirection.DECREASED,
+            rawCounterText = "115",
+            extractionSource = "DOM",
+        )
+
+        val all = listOf(zeroAnchor, s1, sZero, sPostZero, sDrop)
+        val postZero = com.example.data.MonitorChainAnalytics.findPostZeroReadingTimestamps(all)
+        assertEquals(setOf(sPostZero.timestampMs), postZero)
+
+        val chartPoints = com.example.ui.components.buildTelemetryChartPoints(
+            validSnapshots = listOf(zeroAnchor, s1, sPostZero, sDrop),
+            lastKnownCount = 115L,
+            lastCheckTimestampMs = sDrop.timestampMs,
+            window = com.example.ui.components.ChartTimeWindow.ALL,
+            customFilter = com.example.ui.components.CustomChartFilter(),
+            excludedSurgeTimestampsMs = postZero,
+        )
+        assertEquals(3, chartPoints.size)
+        org.junit.Assert.assertTrue(chartPoints.all { it.count > 0L })
+        org.junit.Assert.assertTrue(chartPoints[1].isPostZero)
+        assertEquals(
+            -1,
+            com.example.ui.components.findLastSuddenSurgeIndex(
+                sorted = listOf(s1, sPostZero, sDrop),
+                excludedSurgeTimestampsMs = postZero,
+            ),
+        )
+        assertEquals(
+            0,
+            com.example.ui.components.DropHeatmapCalculator.compute(all).totalJumps,
+        )
+        assertEquals(
+            0,
+            com.example.util.DropCadenceAnalyzer.analyze(all, nowMs = t0 + 200_000L).totalIncreaseDrops,
+        )
     }
 }

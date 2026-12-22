@@ -56,7 +56,6 @@ fun SettingsAlertsContent(
     prefs: MonitorPreferences,
     onFlashDropAlertChange: (Boolean) -> Unit,
     onAutoVipSnapshotChange: (Boolean) -> Unit,
-    onPersistentNotificationChange: (Boolean) -> Unit,
     onQuietHoursEnabledChange: (Boolean) -> Unit,
     onQuietStartMinutesChange: (Int) -> Unit,
     onQuietEndMinutesChange: (Int) -> Unit,
@@ -120,12 +119,6 @@ fun SettingsAlertsContent(
         checked = prefs.autoVipSnapshotOnDropEnabled,
         onCheckedChange = onAutoVipSnapshotChange,
         testTag = "switch_auto_vip_snapshot",
-    )
-    SettingSwitchRow(
-        title = stringResource(R.string.settings_persistent_notification),
-        checked = prefs.showPersistentNotification,
-        onCheckedChange = onPersistentNotificationChange,
-        testTag = "switch_persistent_notification",
     )
 
     // Quiet Sleep Hours

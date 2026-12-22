@@ -32,6 +32,7 @@
     <string name="chart_style_smooth">منحني</string>
     <string name="chart_style_line">خط</string>
     <string name="chart_hide_dots">بدون نقاط</string>
+    <string name="chart_day_dividers">فواصل الأيام</string>
     <string name="chart_sudden_increase">ضخ مفاجئ</string>
     <string name="chart_custom_title">تخصيص عرض المخطط</string>
     <string name="chart_custom_subtitle">اختر نطاق العرض حسب عدد الأيام أو الساعات أو عدد القراءات.</string>
@@ -91,6 +92,7 @@
     <string name="dashboard_overlay_permission_chip">الزر العائم</string>
     <string name="dashboard_unrestricted_data_chip">الاستخدام غير المقيد للبيانات</string>
     <string name="settings_open_backup_folder">فتح مجلد النسخ الاحتياطية</string>
+    <string name="settings_import_all_backups_in_folder">استيراد كل النسخ في المجلد</string>
     <string name="dashboard_backup_folder_permissions_title">صلاحيات الوصول إلى مجلد النسخ الاحتياطي</string>
     <string name="dashboard_backup_folder_permission_chip">ربط مجلد «عداد الأرقام»</string>
     <string name="dashboard_pick_alert_tone_button">اختيار نغمة تنبيه الزيادة</string>

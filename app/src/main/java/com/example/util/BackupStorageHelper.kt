@@ -346,6 +346,79 @@ object BackupStorageHelper {
         SystemSettingsHelper.readUriUtf8Text(context, chosenUri)
     }.getOrNull()
 
+    internal fun readAllBackupJsonFilesFromDirectory(dir: File): List<Pair<String, String>> =
+        runCatching {
+            if (!dir.isDirectory || !dir.canRead()) return@runCatching emptyList()
+            dir.listFiles()
+                ?.filter {
+                    it.isFile &&
+                        it.canRead() &&
+                        it.name.endsWith(".json", ignoreCase = true) &&
+                        it.length() > 0L
+                }
+                ?.sortedWith(compareBy<File> { it.lastModified() }.thenBy { it.name })
+                ?.mapNotNull { file ->
+                    runCatching { file.readText(Charsets.UTF_8) }
+                        .getOrNull()
+                        ?.takeIf { it.isNotBlank() }
+                        ?.let { text -> file.name to text }
+                }
+                .orEmpty()
+        }.getOrDefault(emptyList())
+
+    fun readAllBackupJsonFilesFromInternalRoot(): List<Pair<String, String>> =
+        readAllBackupJsonFilesFromDirectory(resolveInternalRootBackupFolder())
+
+    fun readAllBackupJsonFilesFromTree(context: Context, treeUri: Uri): List<Pair<String, String>> =
+        runCatching {
+            val folderDocUri = findExistingBackupFolderDocUri(context, treeUri)
+                ?: return@runCatching emptyList()
+            val folderDocId = DocumentsContract.getDocumentId(folderDocUri)
+            val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, folderDocId)
+            val entries = ArrayList<Triple<Uri, String, Long>>()
+            context.contentResolver.query(
+                childrenUri,
+                arrayOf(
+                    DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                    DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                    DocumentsContract.Document.COLUMN_MIME_TYPE,
+                    DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+                ),
+                null,
+                null,
+                null,
+            )?.use { cursor ->
+                val idCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                val nameCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                val mimeCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                val modCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+                while (cursor.moveToNext()) {
+                    val docId = if (idCol >= 0) cursor.getString(idCol) else null
+                    val name = if (nameCol >= 0) cursor.getString(nameCol) else null
+                    val mime = if (mimeCol >= 0) cursor.getString(mimeCol) else null
+                    val lastMod = if (modCol >= 0) cursor.getLong(modCol) else 0L
+                    if (docId == null || name == null || mime == DocumentsContract.Document.MIME_TYPE_DIR) continue
+                    if (!name.endsWith(".json", ignoreCase = true)) continue
+                    val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
+                    entries += Triple(docUri, name, lastMod)
+                }
+            }
+            entries
+                .sortedWith(compareBy<Triple<Uri, String, Long>> { it.third }.thenBy { it.second })
+                .mapNotNull { (uri, name, _) ->
+                    SystemSettingsHelper.readUriUtf8Text(context, uri)
+                        ?.takeIf { it.isNotBlank() }
+                        ?.let { text -> name to text }
+                }
+        }.getOrDefault(emptyList())
+
+    fun loadAllBackupFilesFromFolder(context: Context): List<Pair<String, String>> {
+        val directFiles = readAllBackupJsonFilesFromInternalRoot()
+        if (directFiles.isNotEmpty()) return directFiles
+        val treeUri = readBackupTreeUri(context) ?: return emptyList()
+        return readAllBackupJsonFilesFromTree(context, treeUri)
+    }
+
     fun formatTreeDisplayPath(context: Context, treeUri: Uri?): String {
         if (treeUri == null) return BACKUP_FOLDER_DISPLAY_PATH
         val docId = runCatching { DocumentsContract.getTreeDocumentId(treeUri) }.getOrNull().orEmpty()
@@ -369,7 +442,7 @@ object BackupStorageHelper {
         }
     }
 
-    private fun ensureBackupFolderDocUri(context: Context, treeUri: Uri): Uri? {
+    private fun findExistingBackupFolderDocUri(context: Context, treeUri: Uri): Uri? {
         val rootDocId = runCatching { DocumentsContract.getTreeDocumentId(treeUri) }.getOrNull()
             ?: return null
         val rootDocUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, rootDocId)
@@ -380,7 +453,14 @@ object BackupStorageHelper {
         ) {
             return rootDocUri
         }
-        findChildDirectory(context, treeUri, rootDocId, BACKUP_FOLDER_NAME)?.let { return it }
+        return findChildDirectory(context, treeUri, rootDocId, BACKUP_FOLDER_NAME)
+    }
+
+    private fun ensureBackupFolderDocUri(context: Context, treeUri: Uri): Uri? {
+        findExistingBackupFolderDocUri(context, treeUri)?.let { return it }
+        val rootDocId = runCatching { DocumentsContract.getTreeDocumentId(treeUri) }.getOrNull()
+            ?: return null
+        val rootDocUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, rootDocId)
         return runCatching {
             DocumentsContract.createDocument(
                 context.contentResolver,

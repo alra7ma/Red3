@@ -42,6 +42,8 @@ import com.example.ui.theme.GeminiSapphire
 import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.SignalAmber
 import com.example.ui.theme.SignalEmerald
+import com.example.ui.theme.SignalEmeraldContainer
+import com.example.ui.theme.SignalEmeraldDark
 import com.example.ui.theme.VodafoneCrimson
 import com.example.util.CountFormatter
 
@@ -49,13 +51,13 @@ enum class ChartTimeWindow(val label: String) {
     ALL("الكل"),
     LAST_24H("آخر 24 ساعة"),
     CUSTOM("مخصص"),
-    SINCE_LAST_SURGE("منذ آخر زيادة"),
+    SINCE_LAST_SURGE("آخر زيادة"),
 }
 
 private val PRIMARY_CHART_WINDOWS = listOf(
     ChartTimeWindow.ALL,
     ChartTimeWindow.LAST_24H,
-    ChartTimeWindow.CUSTOM,
+    ChartTimeWindow.SINCE_LAST_SURGE,
 )
 
 enum class CustomChartFilterUnit(
@@ -118,6 +120,7 @@ internal data class ChartPoint(
     val delta: Long,
     val direction: ChangeDirection,
     val isLiveTail: Boolean = false,
+    val isPostZero: Boolean = false,
 )
 
 fun computeTelemetryChartPointsCount(
@@ -128,9 +131,10 @@ fun computeTelemetryChartPointsCount(
     customFilter: CustomChartFilter = CustomChartFilter(),
     nowMs: Long = System.currentTimeMillis(),
     minAlertDelta: Long = MonitorTarget.INCREASE_ALERT_MIN_DELTA.toLong(),
+    excludedSurgeTimestampsMs: Set<Long> = emptySet(),
 ): Int {
     val validSnapshots = points
-        .filter { it.isZeroBaselineAnchor() || (it.currentCount ?: 0L) > 0L }
+        .filter { (it.currentCount ?: 0L) > 0L }
         .sortedBy { it.timestampMs }
     return buildTelemetryChartPoints(
         validSnapshots = validSnapshots,
@@ -140,6 +144,7 @@ fun computeTelemetryChartPointsCount(
         customFilter = customFilter,
         nowMs = nowMs,
         minAlertDelta = minAlertDelta,
+        excludedSurgeTimestampsMs = excludedSurgeTimestampsMs,
     ).size
 }
 
@@ -151,9 +156,17 @@ internal fun buildTelemetryChartPoints(
     customFilter: CustomChartFilter,
     nowMs: Long = System.currentTimeMillis(),
     minAlertDelta: Long = MonitorTarget.INCREASE_ALERT_MIN_DELTA.toLong(),
+    excludedSurgeTimestampsMs: Set<Long> = emptySet(),
 ): List<ChartPoint> {
     val validKnownCount = lastKnownCount?.takeIf { it > 0L }
-    val rawWindowed = filterSnapshotsByWindow(validSnapshots, window, customFilter, nowMs, minAlertDelta)
+    val rawWindowed = filterSnapshotsByWindow(
+        sorted = validSnapshots,
+        window = window,
+        customFilter = customFilter,
+        nowMs = nowMs,
+        minAlertDelta = minAlertDelta,
+        excludedSurgeTimestampsMs = excludedSurgeTimestampsMs,
+    )
     val lastSnapshot = rawWindowed.lastOrNull()
     val hasLiveTail = lastSnapshot != null &&
         validKnownCount != null &&
@@ -174,12 +187,13 @@ internal fun buildTelemetryChartPoints(
     }
 
     val base = effectiveSnapshots.mapNotNull {
-        val count = it.currentCount?.takeIf { c -> c > 0L || (c == 0L && it.isZeroBaselineAnchor()) } ?: return@mapNotNull null
+        val count = it.currentCount?.takeIf { c -> c > 0L } ?: return@mapNotNull null
         ChartPoint(
             timestampMs = it.timestampMs,
             count = count,
             delta = it.delta,
             direction = it.direction,
+            isPostZero = it.timestampMs in excludedSurgeTimestampsMs,
         )
     }
     val baseLast = base.lastOrNull()
@@ -218,6 +232,9 @@ fun TelemetrySparklineCard(
     onUpdateCustomFilter: ((CustomChartFilter) -> Unit)? = null,
     hideDots: Boolean? = null,
     onToggleHideDots: ((Boolean) -> Unit)? = null,
+    showDayDividers: Boolean? = null,
+    onToggleShowDayDividers: ((Boolean) -> Unit)? = null,
+    excludedSurgeTimestampsMs: Set<Long> = emptySet(),
     modifier: Modifier = Modifier,
 ) {
     var internalSelectedWindow by remember { mutableStateOf(ChartTimeWindow.ALL) }
@@ -226,6 +243,8 @@ fun TelemetrySparklineCard(
     val activeCustomFilter = (customFilter ?: internalCustomFilter).clamped()
     var internalHideDots by remember { mutableStateOf(true) }
     val activeHideDots = hideDots ?: internalHideDots
+    var internalShowDayDividers by remember { mutableStateOf(true) }
+    val activeShowDayDividers = showDayDividers ?: internalShowDayDividers
     var showCustomFilterDialog by remember { mutableStateOf(false) }
 
     var selectedIndex by remember { mutableStateOf<Int?>(null) }
@@ -234,7 +253,7 @@ fun TelemetrySparklineCard(
 
     val validSnapshots = remember(points) {
         points
-            .filter { it.isZeroBaselineAnchor() || (it.currentCount ?: 0L) > 0L }
+            .filter { (it.currentCount ?: 0L) > 0L }
             .sortedBy { it.timestampMs }
     }
 
@@ -245,6 +264,7 @@ fun TelemetrySparklineCard(
         lastKnownCount,
         lastCheckTimestampMs,
         minAlertDelta,
+        excludedSurgeTimestampsMs,
     ) {
         buildTelemetryChartPoints(
             validSnapshots = validSnapshots,
@@ -253,6 +273,7 @@ fun TelemetrySparklineCard(
             window = activeWindow,
             customFilter = activeCustomFilter,
             minAlertDelta = minAlertDelta,
+            excludedSurgeTimestampsMs = excludedSurgeTimestampsMs,
         )
     }
 
@@ -344,43 +365,46 @@ fun TelemetrySparklineCard(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
+                    val isCustomActive = activeWindow == ChartTimeWindow.CUSTOM
+                    val surfaceColor = MaterialTheme.colorScheme.surface
+                    val isDarkSurface = remember(surfaceColor) {
+                        (surfaceColor.red * 0.299f + surfaceColor.green * 0.587f + surfaceColor.blue * 0.114f) < 0.5f
+                    }
+                    val dayDividerContainerColor = if (isDarkSurface) {
+                        SignalEmerald.copy(alpha = 0.20f)
+                    } else {
+                        SignalEmeraldContainer
+                    }
+                    val dayDividerContentColor = if (isDarkSurface) {
+                        SignalEmerald
+                    } else {
+                        SignalEmeraldDark
+                    }
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        val isCustomActive = activeWindow == ChartTimeWindow.CUSTOM
                         PRIMARY_CHART_WINDOWS.forEach { window ->
-                            val isCustomChip = window == ChartTimeWindow.CUSTOM
-                            val chipLabel = if (isCustomChip && isCustomActive) {
-                                "${window.label} (${activeCustomFilter.formatValueUnit()})"
-                            } else {
-                                window.label
-                            }
-                            val chipWeight = when {
-                                window == ChartTimeWindow.ALL -> if (isCustomActive) 0.48f else 0.54f
-                                isCustomChip && isCustomActive -> 1.44f
-                                isCustomChip -> 0.94f
-                                isCustomActive -> 1.24f
-                                else -> 1.42f
+                            val chipWeight = when (window) {
+                                ChartTimeWindow.ALL -> 0.62f
+                                ChartTimeWindow.LAST_24H -> 1.28f
+                                ChartTimeWindow.SINCE_LAST_SURGE -> 1.05f
+                                ChartTimeWindow.CUSTOM -> 1.0f
                             }
                             CenteredChartChip(
                                 selected = activeWindow == window,
                                 onClick = {
-                                    if (isCustomChip) {
-                                        showCustomFilterDialog = true
+                                    if (onSelectWindow != null) {
+                                        onSelectWindow(window)
                                     } else {
-                                        if (onSelectWindow != null) {
-                                            onSelectWindow(window)
-                                        } else {
-                                            internalSelectedWindow = window
-                                        }
-                                        selectedIndex = null
-                                        zoomViewport = zoomViewport.reset()
+                                        internalSelectedWindow = window
                                     }
+                                    selectedIndex = null
+                                    zoomViewport = zoomViewport.reset()
                                 },
-                                label = chipLabel,
-                                leadingIcon = if (isCustomChip) AppIcons.Filled.Tune else null,
+                                label = window.label,
                                 modifier = Modifier
                                     .weight(chipWeight)
                                     .testTag("chart_window_${window.name.lowercase()}"),
@@ -393,21 +417,18 @@ fun TelemetrySparklineCard(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        val customLabel = if (isCustomActive) {
+                            "${ChartTimeWindow.CUSTOM.label} (${activeCustomFilter.formatValueUnit()})"
+                        } else {
+                            ChartTimeWindow.CUSTOM.label
+                        }
                         CenteredChartChip(
-                            selected = activeWindow == ChartTimeWindow.SINCE_LAST_SURGE,
-                            onClick = {
-                                if (onSelectWindow != null) {
-                                    onSelectWindow(ChartTimeWindow.SINCE_LAST_SURGE)
-                                } else {
-                                    internalSelectedWindow = ChartTimeWindow.SINCE_LAST_SURGE
-                                }
-                                selectedIndex = null
-                                zoomViewport = zoomViewport.reset()
-                            },
-                            label = ChartTimeWindow.SINCE_LAST_SURGE.label,
+                            selected = isCustomActive,
+                            onClick = { showCustomFilterDialog = true },
+                            label = customLabel,
                             modifier = Modifier
-                                .weight(1.25f)
-                                .testTag("chart_window_since_last_surge"),
+                                .weight(if (isCustomActive) 1.32f else 0.78f)
+                                .testTag("chart_window_custom"),
                         )
                         CenteredChartChip(
                             selected = activeHideDots,
@@ -420,12 +441,28 @@ fun TelemetrySparklineCard(
                                 }
                             },
                             label = stringResource(R.string.chart_hide_dots),
-                            leadingIcon = AppIcons.AutoMirrored.Filled.ShowChart,
                             selectedContainerColor = accentColor.copy(alpha = 0.14f),
                             selectedContentColor = accentColor,
                             modifier = Modifier
-                                .weight(1.0f)
+                                .weight(if (isCustomActive) 0.80f else 1.04f)
                                 .testTag("chart_toggle_hide_dots"),
+                        )
+                        CenteredChartChip(
+                            selected = activeShowDayDividers,
+                            onClick = {
+                                val next = !activeShowDayDividers
+                                if (onToggleShowDayDividers != null) {
+                                    onToggleShowDayDividers(next)
+                                } else {
+                                    internalShowDayDividers = next
+                                }
+                            },
+                            label = stringResource(R.string.chart_day_dividers),
+                            selectedContainerColor = dayDividerContainerColor,
+                            selectedContentColor = dayDividerContentColor,
+                            modifier = Modifier
+                                .weight(if (isCustomActive) 0.82f else 1.12f)
+                                .testTag("chart_toggle_day_dividers"),
                         )
                     }
                 }
@@ -523,6 +560,7 @@ fun TelemetrySparklineCard(
                         bounds = fullscreenBounds,
                         plotStyle = ChartPlotStyle.LINEAR,
                         hideDots = activeHideDots,
+                        showDayDividers = activeShowDayDividers,
                         accentColor = accentColor,
                         minAlertDelta = minAlertDelta,
                         selectedIndex = safeSelectedIndex,
@@ -566,6 +604,7 @@ fun TelemetrySparklineCard(
                         bounds = bounds,
                         plotStyle = ChartPlotStyle.LINEAR,
                         hideDots = activeHideDots,
+                        showDayDividers = activeShowDayDividers,
                         accentColor = accentColor,
                         minAlertDelta = minAlertDelta,
                         selectedIndex = safeSelectedIndex,
@@ -600,11 +639,16 @@ fun TelemetrySparklineCard(
 internal fun findLastSuddenSurgeIndex(
     sorted: List<MonitorSnapshotEntity>,
     minAlertDelta: Long = MonitorTarget.INCREASE_ALERT_MIN_DELTA.toLong(),
+    excludedSurgeTimestampsMs: Set<Long> = emptySet(),
 ): Int {
     val safeThreshold = minAlertDelta.coerceAtLeast(1L)
     return sorted.indexOfLast { snap ->
-        snap.direction == ChangeDirection.INCREASED &&
-            (snap.previousCount == null || snap.previousCount >= 0L) &&
+        !snap.isZeroBaselineAnchor() &&
+            snap.timestampMs !in excludedSurgeTimestampsMs &&
+            (snap.currentCount ?: 0L) > 0L &&
+            snap.direction == ChangeDirection.INCREASED &&
+            snap.previousCount != null &&
+            snap.previousCount > 0L &&
             snap.delta >= safeThreshold
     }
 }
@@ -615,13 +659,18 @@ private fun filterSnapshotsByWindow(
     customFilter: CustomChartFilter = CustomChartFilter(),
     nowMs: Long = System.currentTimeMillis(),
     minAlertDelta: Long = MonitorTarget.INCREASE_ALERT_MIN_DELTA.toLong(),
+    excludedSurgeTimestampsMs: Set<Long> = emptySet(),
 ): List<MonitorSnapshotEntity> {
     if (sorted.isEmpty()) return emptyList()
     return when (window) {
         ChartTimeWindow.ALL -> sorted
         ChartTimeWindow.LAST_24H -> filterSinceWithAnchor(sorted, nowMs - 24L * 3600_000L)
         ChartTimeWindow.SINCE_LAST_SURGE -> {
-            val lastSurgeIdx = findLastSuddenSurgeIndex(sorted, minAlertDelta)
+            val lastSurgeIdx = findLastSuddenSurgeIndex(
+                sorted = sorted,
+                minAlertDelta = minAlertDelta,
+                excludedSurgeTimestampsMs = excludedSurgeTimestampsMs,
+            )
             if (lastSurgeIdx == -1) {
                 sorted
             } else {

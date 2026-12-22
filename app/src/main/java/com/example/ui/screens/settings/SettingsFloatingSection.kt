@@ -9,24 +9,8 @@ import com.example.model.MonitorPreferences
 fun SettingsFloatingContent(
     prefs: MonitorPreferences,
     counters: List<CounterProfile> = emptyList(),
-    hasOverlayPermission: Boolean,
-    onFloatingOverlayChange: (Boolean) -> Unit,
     onFloatingOverlayConfigChange: (FloatingOverlayConfig) -> Unit = {},
-    onRequestOverlayPermission: () -> Unit,
 ) {
-    SettingSwitchRow(
-        title = "العداد العائم",
-        checked = prefs.floatingOverlayEnabled && hasOverlayPermission,
-        onCheckedChange = { wantEnabled ->
-            if (wantEnabled && !hasOverlayPermission) {
-                onRequestOverlayPermission()
-            } else {
-                onFloatingOverlayChange(wantEnabled)
-            }
-        },
-        testTag = "switch_floating_overlay",
-    )
-
     FloatingOverlayCustomizerCard(
         config = prefs.floatingOverlayConfig,
         counters = counters,

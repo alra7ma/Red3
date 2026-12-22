@@ -139,6 +139,7 @@ internal object SettingsStatsHelper {
         source: String,
         timestampMs: Long,
         minAlertDelta: Long,
+        previousReadingWasZero: Boolean = false,
     ) {
         val isRed = counterKey == MonitorTarget.KEY_RED
         val totalKey = intStatKey(counterKey, "total_checks")
@@ -171,7 +172,8 @@ internal object SettingsStatsHelper {
             prefs[longStatKey(counterKey, "last_changed_ms")] = timestampMs
         }
         val effectiveThreshold = minAlertDelta.coerceAtLeast(1L)
-        if (direction == ChangeDirection.INCREASED &&
+        if (!previousReadingWasZero &&
+            direction == ChangeDirection.INCREASED &&
             validPrev != null &&
             (newCount - validPrev) >= effectiveThreshold
         ) {

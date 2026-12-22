@@ -72,6 +72,7 @@ fun SettingsScreen(
     onReplayOnboarding: () -> Unit,
     onExportLocalBackup: () -> Unit,
     onImportLocalBackup: () -> Unit,
+    onImportAllBackupsInFolder: (() -> Unit)? = null,
     backupFolderPath: String = com.example.util.BackupStorageHelper.BACKUP_FOLDER_DISPLAY_PATH,
     backupFolderStatusText: String? = null,
     isBackupFolderLinked: Boolean = false,
@@ -105,6 +106,10 @@ fun SettingsScreen(
                     onSelectCounter = onSelectCounter,
                     onUpdateCounterConfig = onUpdateCounterConfig,
                     onToggleCounterMonitoring = onToggleCounterMonitoring,
+                    onPersistentNotificationChange = onPersistentNotificationChange,
+                    hasOverlayPermission = hasOverlayPermission,
+                    onFloatingOverlayChange = onFloatingOverlayChange,
+                    onRequestOverlayPermission = onRequestOverlayPermission,
                 )
             }
         }
@@ -124,10 +129,7 @@ fun SettingsScreen(
                 SettingsFloatingContent(
                     prefs = prefs,
                     counters = counters,
-                    hasOverlayPermission = hasOverlayPermission,
-                    onFloatingOverlayChange = onFloatingOverlayChange,
                     onFloatingOverlayConfigChange = onFloatingOverlayConfigChange,
-                    onRequestOverlayPermission = onRequestOverlayPermission,
                 )
             }
         }
@@ -138,7 +140,6 @@ fun SettingsScreen(
                     prefs = prefs,
                     onFlashDropAlertChange = onFlashDropAlertChange,
                     onAutoVipSnapshotChange = onAutoVipSnapshotChange,
-                    onPersistentNotificationChange = onPersistentNotificationChange,
                     onQuietHoursEnabledChange = onQuietHoursEnabledChange,
                     onQuietStartMinutesChange = onQuietStartMinutesChange,
                     onQuietEndMinutesChange = onQuietEndMinutesChange,
@@ -166,6 +167,7 @@ fun SettingsScreen(
                     onRequestDisableUnusedAppRestrictions = onRequestDisableUnusedAppRestrictions,
                     onExportLocalBackup = onExportLocalBackup,
                     onImportLocalBackup = onImportLocalBackup,
+                    onImportAllBackupsInFolder = onImportAllBackupsInFolder,
                     backupFolderPath = backupFolderPath,
                     backupFolderStatusText = backupFolderStatusText,
                     isBackupFolderLinked = isBackupFolderLinked,

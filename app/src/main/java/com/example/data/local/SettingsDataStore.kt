@@ -571,6 +571,7 @@ class SettingsDataStore(private val context: Context) {
         source: String,
         timestampMs: Long,
         minAlertDelta: Long = MonitorTarget.INCREASE_ALERT_MIN_DELTA.toLong(),
+        previousReadingWasZero: Boolean = false,
     ) {
         if (newCount <= 0L) return
         context.monitorDataStore.edit { prefs ->
@@ -585,6 +586,7 @@ class SettingsDataStore(private val context: Context) {
                 source = source,
                 timestampMs = timestampMs,
                 minAlertDelta = minAlertDelta,
+                previousReadingWasZero = previousReadingWasZero,
             )
         }
     }

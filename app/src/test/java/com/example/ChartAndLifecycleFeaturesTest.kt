@@ -801,6 +801,7 @@ class ChartAndLifecycleFeaturesTest {
                     onReplayOnboarding = {},
                     onExportLocalBackup = {},
                     onImportLocalBackup = {},
+                    onImportAllBackupsInFolder = {},
                 )
             }
         }
@@ -831,22 +832,42 @@ class ChartAndLifecycleFeaturesTest {
         composeRule.onNodeWithTag("counter_interval_${MonitorTarget.KEY_FLEX}_21600").assertExists()
         composeRule.onNodeWithTag("counter_interval_${MonitorTarget.KEY_FLEX}_86400").assertExists()
 
-        // Reordered items between Flex and Floating Counter:
-        // auto VIP -> persistent notification -> quiet hours -> thin divider -> flash drop -> vibration -> tone -> test alert.
-        composeRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("switch_auto_vip_snapshot"))
-        composeRule.onNodeWithTag("switch_quiet_hours").assertExists()
-        composeRule.onNodeWithText("وضع النوم الصامت").assertDoesNotExist()
-
         fun unclippedRange(tag: String): Pair<Float, Float> {
             val node = composeRule.onNodeWithTag(tag).fetchSemanticsNode()
             val top = node.positionInRoot.y
             return top to (top + node.size.height)
         }
 
+        // Persistent notification and floating counter toggles now live inside the Vodafone Red card at the top,
+        // with floating counter placed at the very bottom below persistent notification.
+        val (redTop, redBottom) = unclippedRange("preset_red_option")
+        val (persistentTop, persistentBottom) = unclippedRange("switch_persistent_notification")
+        val (floatingSwitchTop, floatingSwitchBottom) = unclippedRange("switch_floating_overlay")
+        assertTrue(
+            "Expected switch_persistent_notification ($persistentTop..$persistentBottom) inside preset_red_option ($redTop..$redBottom)",
+            persistentTop >= redTop && persistentBottom <= redBottom,
+        )
+        assertTrue(
+            "Expected switch_floating_overlay ($floatingSwitchTop..$floatingSwitchBottom) inside preset_red_option ($redTop..$redBottom)",
+            floatingSwitchTop >= redTop && floatingSwitchBottom <= redBottom,
+        )
+        assertTrue(
+            "Expected switch_floating_overlay.top ($floatingSwitchTop) >= switch_persistent_notification.bottom ($persistentBottom)",
+            floatingSwitchTop >= persistentBottom,
+        )
+        composeRule.onNodeWithTag("switch_floating_overlay").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, overlayPermissionRequests)
+
+        // Reordered items between Flex and Floating Counter:
+        // auto VIP -> quiet hours -> thin divider -> flash drop -> vibration -> tone -> test alert.
+        composeRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("switch_auto_vip_snapshot"))
+        composeRule.onNodeWithTag("switch_quiet_hours").assertExists()
+        composeRule.onNodeWithText("وضع النوم الصامت").assertDoesNotExist()
+
         val orderedTags = listOf(
             "switch_auto_vip_snapshot",
-            "switch_persistent_notification",
             "switch_quiet_hours",
             "alerts_group_divider",
             "switch_flash_drop",
@@ -878,23 +899,19 @@ class ChartAndLifecycleFeaturesTest {
         composeRule.onNodeWithTag("theme_palette_CRYSTAL_DAY").assertDoesNotExist()
         composeRule.onNodeWithText("أضف زر «مراقب الأرقام» لشريط الإشعارات السريع.").assertDoesNotExist()
 
-        // Floating controls sit below Appearance and are directly visible without expanding.
+        // Floating preview card sits below Appearance and is directly visible without expanding.
         composeRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("switch_floating_overlay"))
+            .performScrollToNode(hasTestTag("floating_overlay_customizer_card"))
         val (_, systemBottom) = unclippedRange("settings_section_system")
         val (floatingTop, _) = unclippedRange("settings_section_floating")
         assertTrue(
             "Expected settings_section_floating.top ($floatingTop) >= settings_section_system.bottom ($systemBottom)",
             floatingTop >= systemBottom,
         )
-        composeRule.onNodeWithTag("switch_floating_overlay").assertExists()
         composeRule.onNodeWithTag("grant_overlay_permission_button").assertDoesNotExist()
         composeRule.onNodeWithText("إذا ظهرت القائمة العامة، اختر «عداد الأرقام» ثم فعّل «السماح بظهور التطبيق فوق التطبيقات الأخرى».")
             .assertDoesNotExist()
         composeRule.onNodeWithTag("floating_overlay_customizer_card").assertExists()
-        composeRule.onNodeWithTag("switch_floating_overlay").performClick()
-        composeRule.waitForIdle()
-        assertEquals(1, overlayPermissionRequests)
 
         // Battery & Data buttons are stacked on separate rows; backup buttons renamed & batch import removed.
         composeRule.onNodeWithTag("settings_list")
@@ -955,12 +972,19 @@ class ChartAndLifecycleFeaturesTest {
         composeRule.onNodeWithText("استيراد نسخة").assertDoesNotExist()
         composeRule.onNodeWithText("استيراد عدة نسخ دفعة واحدة").assertDoesNotExist()
 
+        composeRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("import_all_folder_backups_button"))
+        composeRule.onNodeWithTag("import_all_folder_backups_button").assertExists()
+        composeRule.onNodeWithText("استيراد كل النسخ في المجلد").assertExists()
+
         // Replay onboarding button sits at the very bottom below backup actions.
         composeRule.onNodeWithTag("settings_list")
             .performScrollToNode(hasTestTag("replay_onboarding_button"))
         val exportBounds = composeRule.onNodeWithTag("export_local_backup_button").fetchSemanticsNode().boundsInRoot
+        val importAllBounds = composeRule.onNodeWithTag("import_all_folder_backups_button").fetchSemanticsNode().boundsInRoot
         val replayBounds = composeRule.onNodeWithTag("replay_onboarding_button").fetchSemanticsNode().boundsInRoot
-        assertTrue(replayBounds.top >= exportBounds.bottom)
+        assertTrue(importAllBounds.top >= exportBounds.bottom)
+        assertTrue(replayBounds.top >= importAllBounds.bottom)
     }
 
     @Test
@@ -1117,9 +1141,10 @@ class ChartAndLifecycleFeaturesTest {
         listOf(
             "chart_window_all",
             "chart_window_last_24h",
-            "chart_window_custom",
             "chart_window_since_last_surge",
+            "chart_window_custom",
             "chart_toggle_hide_dots",
+            "chart_toggle_day_dividers",
         ).forEach { tag ->
             composeRule.onNodeWithTag(tag).assertIsDisplayed()
         }
@@ -1127,28 +1152,44 @@ class ChartAndLifecycleFeaturesTest {
         composeRule.onNodeWithTag("chart_style_linear").assertDoesNotExist()
         composeRule.onNodeWithTag("chart_style_smooth").assertDoesNotExist()
 
-        listOf("الكل", "آخر 24 ساعة", "مخصص", "منذ آخر زيادة", "بدون نقاط").forEach { label ->
+        listOf("الكل", "آخر 24 ساعة", "آخر زيادة", "مخصص", "بدون نقاط", "فواصل الأيام").forEach { label ->
             composeRule.onNodeWithText(label).assertIsDisplayed()
         }
+        composeRule.onNodeWithText("منذ آخر زيادة").assertDoesNotExist()
         composeRule.onNodeWithText("خط").assertDoesNotExist()
         composeRule.onNodeWithText("منحني").assertDoesNotExist()
 
+        val allBounds = composeRule.onNodeWithTag("chart_window_all").getUnclippedBoundsInRoot()
         val last24Bounds = composeRule.onNodeWithTag("chart_window_last_24h").getUnclippedBoundsInRoot()
-        val customBounds = composeRule.onNodeWithTag("chart_window_custom").getUnclippedBoundsInRoot()
         val sinceSurgeBounds = composeRule.onNodeWithTag("chart_window_since_last_surge").getUnclippedBoundsInRoot()
+        val customBounds = composeRule.onNodeWithTag("chart_window_custom").getUnclippedBoundsInRoot()
         val hideDotsBounds = composeRule.onNodeWithTag("chart_toggle_hide_dots").getUnclippedBoundsInRoot()
+        val dayDividersBounds = composeRule.onNodeWithTag("chart_toggle_day_dividers").getUnclippedBoundsInRoot()
+
+        assertTrue("Expected since_last_surge on row 1 with all/last_24h", sinceSurgeBounds.top == allBounds.top && sinceSurgeBounds.top == last24Bounds.top)
+        assertTrue("Expected custom on row 2 below row 1", customBounds.top >= last24Bounds.bottom)
+        assertTrue("Expected hide_dots and day_dividers on row 2 with custom", hideDotsBounds.top == customBounds.top && dayDividersBounds.top == customBounds.top)
+
         assertTrue("Expected last_24h chip width >= 100.dp, got ${last24Bounds.width}", last24Bounds.width >= 100.dp)
-        assertTrue("Expected custom chip width >= 85.dp, got ${customBounds.width}", customBounds.width >= 85.dp)
-        assertTrue("Expected since_last_surge chip width >= 120.dp, got ${sinceSurgeBounds.width}", sinceSurgeBounds.width >= 120.dp)
-        assertTrue("Expected hide_dots chip width >= 95.dp, got ${hideDotsBounds.width}", hideDotsBounds.width >= 95.dp)
+        assertTrue("Expected since_last_surge chip width >= 85.dp, got ${sinceSurgeBounds.width}", sinceSurgeBounds.width >= 85.dp)
+        assertTrue("Expected custom chip width >= 65.dp, got ${customBounds.width}", customBounds.width >= 65.dp)
+        assertTrue("Expected hide_dots chip width >= 85.dp, got ${hideDotsBounds.width}", hideDotsBounds.width >= 85.dp)
+        assertTrue("Expected day_dividers chip width >= 90.dp, got ${dayDividersBounds.width}", dayDividersBounds.width >= 90.dp)
 
         composeRule.onNodeWithTag("chart_toggle_hide_dots").assertIsSelected()
+        composeRule.onNodeWithTag("chart_toggle_day_dividers").assertIsSelected()
         composeRule.onNodeWithTag("chart_window_since_last_surge").performClick()
         composeRule.onNodeWithTag("chart_toggle_hide_dots").performClick()
+        composeRule.onNodeWithTag("chart_toggle_day_dividers").performClick()
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("chart_window_since_last_surge").assertIsSelected()
         composeRule.onNodeWithTag("chart_toggle_hide_dots").assertIsNotSelected()
+        composeRule.onNodeWithTag("chart_toggle_day_dividers").assertIsNotSelected()
+
+        composeRule.onNodeWithTag("chart_toggle_day_dividers").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("chart_toggle_day_dividers").assertIsSelected()
 
         composeRule.onNodeWithTag("chart_window_last_24h").performClick()
         composeRule.waitForIdle()

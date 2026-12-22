@@ -40,14 +40,17 @@ object DropCadenceAnalyzer {
         minDelta: Long = MIN_SUDDEN_INCREASE_DELTA,
     ): DropCadenceReport {
         val cutoff = nowMs - SEVEN_DAYS_MS
+        val postZeroTimestamps = com.example.data.MonitorChainAnalytics.findPostZeroReadingTimestamps(snapshots)
         val dropTimestamps = snapshots
             .asSequence()
             .filter { snap ->
                 snap.timestampMs >= cutoff &&
+                    snap.timestampMs !in postZeroTimestamps &&
                     snap.direction == ChangeDirection.INCREASED &&
                     snap.delta >= minDelta &&
                     (snap.currentCount ?: 0L) > 0L &&
-                    (snap.previousCount == null || snap.previousCount > 0L)
+                    snap.previousCount != null &&
+                    snap.previousCount > 0L
             }
             .map { it.timestampMs }
             .sorted()

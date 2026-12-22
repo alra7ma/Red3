@@ -32,6 +32,7 @@ class NotificationHelper(private val context: Context) {
     companion object {
         const val CHANNEL_STATUS_ID = "red_monitor_status"
         private const val CHANNEL_ALERT_PREFIX = "red_counter_alert_"
+        private const val CHANNEL_ALARM_PREFIX = "red_counter_alarm_alert_"
 
         const val STATUS_NOTIFICATION_ID = 1001
         const val STATUS_COUNTER_BASE_ID = 1010
@@ -60,6 +61,7 @@ class NotificationHelper(private val context: Context) {
 
             manager.createNotificationChannels(listOf(statusChannel))
             ensureSoundAlertChannel(alertToneUriString)
+            ensureAlarmAlertChannel(vibrationEnabled = true)
         }
     }
 
@@ -113,6 +115,44 @@ class NotificationHelper(private val context: Context) {
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             }
             manager.createNotificationChannel(alertChannel)
+        }
+        return channelId
+    }
+
+    private fun ensureAlarmAlertChannel(vibrationEnabled: Boolean = true): String {
+        val vibKey = if (vibrationEnabled) "v1" else "v0"
+        val channelId = "${CHANNEL_ALARM_PREFIX}$vibKey"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val activeChannelIds = runCatching {
+                manager.activeNotifications.mapNotNull { it.notification.channelId }.toSet()
+            }.getOrDefault(emptySet())
+            manager.notificationChannels
+                .filter {
+                    it.id.startsWith(CHANNEL_ALARM_PREFIX) &&
+                        it.id != channelId &&
+                        it.id !in activeChannelIds
+                }
+                .forEach { old -> manager.deleteNotificationChannel(old.id) }
+
+            val alarmChannel = NotificationChannel(
+                channelId,
+                context.getString(R.string.notif_channel_alert_name),
+                NotificationManager.IMPORTANCE_HIGH,
+            ).apply {
+                description = context.getString(R.string.notif_channel_alert_desc)
+                enableLights(true)
+                lightColor = 0xFFE60000.toInt()
+                enableVibration(vibrationEnabled)
+                if (vibrationEnabled) {
+                    vibrationPattern = longArrayOf(0, 350, 150, 450, 150, 450)
+                }
+                // Sound is played directly via AlarmAlertSoundPlayer on USAGE_ALARM so it plays
+                // even during Silent, Vibrate, and DND modes without double playback.
+                setSound(null, null)
+                setBypassDnd(true)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            }
+            manager.createNotificationChannel(alarmChannel)
         }
         return channelId
     }
@@ -286,6 +326,10 @@ class NotificationHelper(private val context: Context) {
         alertToneUriString: String,
         isTest: Boolean = false,
     ) {
+        // Always emit alert sound on the ALARM stream (even under Silent / Vibrate / DND).
+        // App's own Sleep/Quiet Hours mode already suppresses calls to showFlashDropAlert.
+        AlarmAlertSoundPlayer.play(context, alertToneUriString)
+
         if (!hasNotificationPermission()) return
 
         val delta = newCount - previousCount
@@ -300,7 +344,7 @@ class NotificationHelper(private val context: Context) {
             newCount = newCount,
         )
 
-        val channelId = ensureSoundAlertChannel(alertToneUriString, vibrationEnabled)
+        val channelId = ensureAlarmAlertChannel(vibrationEnabled)
 
         val title = if (isTest) {
             "⚡ اختبار إنذار الزيادة في $counterTitle ($deltaFormatted)"
@@ -330,7 +374,7 @@ class NotificationHelper(private val context: Context) {
             if (vibrationEnabled) {
                 builder.setVibrate(longArrayOf(0, 400, 120, 400, 120, 500))
             }
-            builder.setSound(resolveToneUri(alertToneUriString))
+            builder.setSound(null)
         }
 
         NotificationManagerCompat.from(context).notify(notifId, builder.build())

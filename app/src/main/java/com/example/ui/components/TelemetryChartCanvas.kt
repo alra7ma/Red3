@@ -81,6 +81,7 @@ internal fun PrecisionTelemetryCanvas(
     bounds: ChartAxisBounds,
     plotStyle: ChartPlotStyle,
     hideDots: Boolean,
+    showDayDividers: Boolean = true,
     accentColor: Color,
     minAlertDelta: Long,
     selectedIndex: Int?,
@@ -333,7 +334,7 @@ internal fun PrecisionTelemetryCanvas(
         }
 
         // Green vertical marker at local midnight (00:00) of every day in the visible span
-        if (visSpanMs > 0L && midnightTimestamps.size <= 120) {
+        if (showDayDividers && visSpanMs > 0L && midnightTimestamps.size <= 120) {
             val midnightStrokePx = 1.5.dp.toPx()
             midnightTimestamps.forEach { midnightMs ->
                 val frac = (midnightMs - visStartMs).toFloat() / visSpanMs.toFloat()
@@ -425,7 +426,7 @@ internal fun PrecisionTelemetryCanvas(
                 if (b.x < leftPad - 4f || a.x > leftPad + usableW + 4f) continue
                 val nextPt = points[i + 1]
                 val segColor = when {
-                    nextPt.count > points[i].count && nextPt.delta >= minAlertDelta -> accentColor
+                    nextPt.count > points[i].count && !nextPt.isPostZero && nextPt.delta >= minAlertDelta -> accentColor
                     nextPt.count > points[i].count -> SignalEmerald
                     nextPt.count < points[i].count -> SignalAmber
                     else -> GeminiSapphire
@@ -471,23 +472,24 @@ internal fun PrecisionTelemetryCanvas(
                     if (pt.x < leftPad - 12f || pt.x > leftPad + usableW + 12f) return@forEachIndexed
                     val item = points[idx]
                     val isSelected = idx == selectedIndex
+                    val isSuddenSurge = !item.isPostZero && item.delta >= minAlertDelta
                     val isImportant = isSelected ||
                         idx == 0 ||
                         idx == coords.lastIndex ||
-                        item.delta >= minAlertDelta ||
+                        isSuddenSurge ||
                         item.direction == ChangeDirection.DECREASED
 
                     if (!denseMode || isImportant) {
                         val dotColor = when {
                             item.isLiveTail -> accentColor
-                            item.delta >= minAlertDelta -> accentColor
+                            isSuddenSurge -> accentColor
                             item.direction == ChangeDirection.INCREASED -> SignalEmerald
                             item.direction == ChangeDirection.DECREASED -> SignalAmber
                             item.direction == ChangeDirection.UNCHANGED -> GeminiSapphire
                             else -> accentColor
                         }
 
-                        if (isSelected || item.delta >= minAlertDelta) {
+                        if (isSelected || isSuddenSurge) {
                             drawCircle(
                                 color = dotColor.copy(alpha = if (isSelected) 0.30f else 0.20f),
                                 radius = if (isSelected) 10.dp.toPx() else 7.5.dp.toPx(),

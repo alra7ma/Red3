@@ -16,6 +16,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.example.data.MonitorChainAnalytics
 import com.example.data.local.MonitorSnapshotEntity
 import com.example.data.local.isZeroBaselineAnchor
 import com.example.model.ChangeDirection
@@ -120,7 +121,11 @@ fun DashboardScreen(
         CustomChartFilter(unit = unit, value = customFilterValue).clamped()
     }
     var hideChartDots by rememberSaveable { mutableStateOf(true) }
+    var showChartDayDividers by rememberSaveable { mutableStateOf(true) }
 
+    val excludedSurgeTimestampsMs = remember(state.history) {
+        MonitorChainAnalytics.findPostZeroReadingTimestamps(state.history)
+    }
     val activeHeatmapSnapshots = remember(state.history, state.chartPoints, state.firstValidTimestampMs) {
         val firstChartValidId = state.chartPoints
             .asSequence()
@@ -260,6 +265,9 @@ fun DashboardScreen(
                 },
                 hideDots = hideChartDots,
                 onToggleHideDots = { hideChartDots = it },
+                showDayDividers = showChartDayDividers,
+                onToggleShowDayDividers = { showChartDayDividers = it },
+                excludedSurgeTimestampsMs = excludedSurgeTimestampsMs,
             )
         }
 

@@ -324,8 +324,14 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun prepareMultipleBackupImports(files: List<Pair<String, String>>) {
-        if (files.isEmpty()) return
+    fun prepareMultipleBackupImports(
+        files: List<Pair<String, String>>,
+        onNoValidFiles: (() -> Unit)? = null,
+    ) {
+        if (files.isEmpty()) {
+            onNoValidFiles?.invoke()
+            return
+        }
         viewModelScope.launch {
             val validItems = ArrayList<PendingBatchBackupItem>()
             val invalidNames = ArrayList<String>()
@@ -343,6 +349,7 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
                 }
             }
             if (validItems.isEmpty()) {
+                onNoValidFiles?.invoke()
                 return@launch
             }
             val hasExisting = repository.hasExistingUserData()
@@ -396,6 +403,54 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
                 selection = selection,
             )
             syncPostBackupImportServices()
+        }
+    }
+
+    fun mergeMultipleBackupImportsDirectly(
+        files: List<Pair<String, String>>,
+        onComplete: (importedFilesCount: Int, invalidFilesCount: Int, uniqueSnapshotsCount: Int) -> Unit,
+    ) {
+        if (files.isEmpty()) {
+            onComplete(0, 0, 0)
+            return
+        }
+        viewModelScope.launch {
+            val validPayloads = ArrayList<com.example.util.LocalBackupPayload>()
+            var invalidCount = 0
+            files.forEach { (_, jsonText) ->
+                val payload = repository.parseBackupPreview(jsonText)
+                if (payload == null) {
+                    invalidCount++
+                } else {
+                    validPayloads += payload
+                }
+            }
+            if (validPayloads.isEmpty()) {
+                onComplete(0, invalidCount, 0)
+                return@launch
+            }
+            val sortedPayloads = validPayloads.sortedBy { payload ->
+                payload.exportedAtMs.takeIf { it > 0L }
+                    ?: payload.snapshots.maxOfOrNull { it.timestampMs }
+                    ?: 0L
+            }
+            val uniqueSnapshotKeys = HashSet<String>()
+            sortedPayloads.forEach { p ->
+                p.snapshots.forEach { s ->
+                    uniqueSnapshotKeys += "${s.counterKey}|${s.timestampMs}|${s.currentCount}|${s.direction.name}"
+                }
+            }
+            repository.importMultipleBackupPayloads(
+                payloads = sortedPayloads,
+                selection = BackupImportSelection(
+                    includeSettings = true,
+                    includeSnapshotsAndStats = true,
+                    includeVipData = true,
+                    mode = BackupImportMode.MERGE,
+                ),
+            )
+            syncPostBackupImportServices()
+            onComplete(sortedPayloads.size, invalidCount, uniqueSnapshotKeys.size)
         }
     }
 

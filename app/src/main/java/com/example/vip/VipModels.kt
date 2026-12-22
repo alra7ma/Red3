@@ -125,7 +125,6 @@ enum class ClassificationRule(
     RULE_3_4("3.4", ClassificationGroup.GROUP_3, 15, "مرآة ثمانية (ABCDDCBA)"),
 
     RULE_2_6("2.6", ClassificationGroup.GROUP_2, 16, "تقسيم سداسي (6 وحدات)"),
-    RULE_2_7("2.7", ClassificationGroup.GROUP_2, 17, "تقسيم سباعي (7 وحدات)"),
 }
 
 data class AnalyzedNumber(
@@ -140,7 +139,6 @@ data class AnalyzedNumber(
     val acceptanceStatus: AcceptanceStatus,
     val group4Tags: List<String> = emptyList(),
     val p6Partitions: List<ReferencePartition> = emptyList(),
-    val p7Partitions: List<ReferencePartition> = emptyList(),
 ) {
     val isAccepted: Boolean
         get() = acceptanceStatus != AcceptanceStatus.REJECTED
@@ -153,10 +151,9 @@ data class AnalyzedNumber(
             ?: p4Partitions.firstOrNull()
             ?: p5Partitions.firstOrNull()
             ?: p6Partitions.firstOrNull()
-            ?: p7Partitions.firstOrNull()
 
     val allPartitions: List<ReferencePartition>
-        get() = p3Partitions + p4Partitions + p5Partitions + p6Partitions + p7Partitions
+        get() = p3Partitions + p4Partitions + p5Partitions + p6Partitions
 }
 
 data class Group4ConsecutiveChain(

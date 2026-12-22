@@ -52,6 +52,10 @@ fun SettingsMonitoringContent(
     onSelectCounter: (counterKey: String) -> Unit,
     onUpdateCounterConfig: (counterKey: String, config: CounterConfig) -> Unit,
     onToggleCounterMonitoring: (counterKey: String, enabled: Boolean) -> Unit = { _, _ -> },
+    onPersistentNotificationChange: (Boolean) -> Unit = {},
+    hasOverlayPermission: Boolean = false,
+    onFloatingOverlayChange: (Boolean) -> Unit = {},
+    onRequestOverlayPermission: () -> Unit = {},
 ) {
     val redProfile = counters.firstOrNull { it.key == MonitorTarget.KEY_RED }
     val flexProfile = counters.firstOrNull { it.key == MonitorTarget.KEY_FLEX }
@@ -84,6 +88,75 @@ fun SettingsMonitoringContent(
                         )
                     },
                 )
+                HorizontalDivider(
+                    color = redAccent.copy(alpha = 0.16f),
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_persistent_notification),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 8.dp),
+                    )
+                    Switch(
+                        checked = prefs.showPersistentNotification,
+                        onCheckedChange = onPersistentNotificationChange,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = redAccent,
+                        ),
+                        modifier = Modifier.testTag("switch_persistent_notification"),
+                    )
+                }
+                HorizontalDivider(
+                    color = redAccent.copy(alpha = 0.16f),
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = "العداد العائم",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 8.dp),
+                    )
+                    Switch(
+                        checked = prefs.floatingOverlayEnabled && hasOverlayPermission,
+                        onCheckedChange = { wantEnabled ->
+                            if (wantEnabled && !hasOverlayPermission) {
+                                onRequestOverlayPermission()
+                            } else {
+                                onFloatingOverlayChange(wantEnabled)
+                            }
+                        },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = redAccent,
+                        ),
+                        modifier = Modifier.testTag("switch_floating_overlay"),
+                    )
+                }
             },
         )
     }

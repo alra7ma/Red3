@@ -49,6 +49,7 @@ interface CounterFetcher {
         customSelector: String,
         previousCount: Long?,
         captureOnIncrease: Boolean,
+        scanIntervalSeconds: Int = WebViewCounterFetcher.DEFAULT_SCAN_INTERVAL_SECONDS,
     ): Pair<FetchCounterResult, String?> = fetchCounter(url, customSelector) to null
 
     fun releaseIdleWebView() {}
@@ -212,9 +213,23 @@ class WebViewCounterFetcher(private val context: Context) : CounterFetcher {
     companion object {
         private const val MOBILE_USER_AGENT =
             "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
-        internal const val TOTAL_TIMEOUT_MS = 192_000L
+        internal const val TOTAL_TIMEOUT_MS = 300_000L
+        internal const val DEFAULT_SCAN_INTERVAL_SECONDS = 300
         internal const val VIP_CAPTURE_MAX_WAIT_MS = 1_800_000L
-        internal const val MAX_POLL_ATTEMPTS = 272
+        internal const val MAX_POLL_ATTEMPTS = 407
+        internal val FULL_RETRY_STAGE_TIMEOUTS_MS = listOf(
+            30_000L,
+            30_000L,
+            60_000L,
+            60_000L,
+            120_000L,
+        )
+
+        internal fun retryStageTimeoutsMsForInterval(intervalSeconds: Int): List<Long> = when {
+            intervalSeconds >= 300 -> FULL_RETRY_STAGE_TIMEOUTS_MS
+            intervalSeconds >= 180 -> FULL_RETRY_STAGE_TIMEOUTS_MS.take(4)
+            else -> FULL_RETRY_STAGE_TIMEOUTS_MS.take(2)
+        }
 
         private fun adaptivePollDelayMs(attempt: Int): Long = when {
             attempt < 6 -> 120L
@@ -255,29 +270,94 @@ class WebViewCounterFetcher(private val context: Context) : CounterFetcher {
         customSelector: String,
         previousCount: Long?,
         captureOnIncrease: Boolean,
+        scanIntervalSeconds: Int,
     ): Pair<FetchCounterResult, String?> {
         if (!hasNetworkConnection()) {
             return FetchCounterResult.Failure("لا يوجد اتصال بالإنترنت حالياً") to null
         }
 
+        val stageTimeouts = retryStageTimeoutsMsForInterval(scanIntervalSeconds)
+        val totalTimeoutSec = stageTimeouts.sum() / 1000L
+
         return fetchMutex.withLock {
             withContext(Dispatchers.Main) {
-                val webView = obtainOrCreateWebView()
+                var activeWebView = obtainOrCreateWebView()
                 val pageHost = runCatching { Uri.parse(url).host?.lowercase() }.getOrNull()
                 var rendererGone = false
                 try {
-                    val readResult = withTimeoutOrNull(TOTAL_TIMEOUT_MS) {
-                        executeReadOnWebView(
-                            webView = webView,
-                            url = url,
-                            customSelector = customSelector,
-                            pageHost = pageHost,
-                            onRendererGone = { rendererGone = true },
-                        )
-                    } ?: FetchCounterResult.Failure("انتهت مهلة تحميل الصفحة والعداد من الموقع (${TOTAL_TIMEOUT_MS / 1000L} ثانية)")
+                    var readResult: FetchCounterResult.Success? = null
+                    var lastFailure: FetchCounterResult.Failure? = null
+                    var sawZeroCount = false
 
-                    if (readResult !is FetchCounterResult.Success) {
-                        return@withContext readResult to null
+                    for ((stageIndex, stageTimeoutMs) in stageTimeouts.withIndex()) {
+                        if (!hasNetworkConnection()) {
+                            return@withContext FetchCounterResult.Failure("لا يوجد اتصال بالإنترنت حالياً") to null
+                        }
+                        if (stageIndex > 0) {
+                            parkWebViewIdle(activeWebView)
+                            activeWebView = obtainOrCreateWebView()
+                            rendererGone = false
+                        }
+
+                        var stageLastDiagSource = ""
+                        val stageResult = withTimeoutOrNull(stageTimeoutMs) {
+                            executeReadOnWebView(
+                                webView = activeWebView,
+                                url = url,
+                                customSelector = customSelector,
+                                pageHost = pageHost,
+                                onRendererGone = { rendererGone = true },
+                                onLastDiagSource = { stageLastDiagSource = it },
+                            )
+                        }
+
+                        if (stageResult is FetchCounterResult.Success) {
+                            readResult = stageResult
+                            break
+                        }
+
+                        val stageSec = stageTimeoutMs / 1000L
+                        val stageSawZero = stageLastDiagSource == "ZERO_COUNT" ||
+                            (stageResult is FetchCounterResult.Failure && stageResult.rawSnippet == "ZERO_COUNT")
+                        if (stageSawZero) {
+                            sawZeroCount = true
+                        }
+                        lastFailure = when {
+                            stageResult is FetchCounterResult.Failure -> stageResult
+                            stageSawZero -> FetchCounterResult.Failure(
+                                reason = "أظهر الموقع القيمة (0) ويُرجح أنه خطأ مؤقت في خادم فودافون — لم تُحتسب كقراءة صحيحة",
+                                rawSnippet = "ZERO_COUNT",
+                            )
+                            else -> FetchCounterResult.Failure(
+                                reason = "انتهت مهلة المرحلة ${stageIndex + 1} (${stageSec} ثانية)",
+                                rawSnippet = stageLastDiagSource,
+                            )
+                        }
+                    }
+
+                    if (readResult == null) {
+                        val lastReason = lastFailure?.reason?.takeIf { it.isNotBlank() }
+                        val resolvedRawSnippet = if (sawZeroCount) {
+                            "ZERO_COUNT"
+                        } else {
+                            lastFailure?.rawSnippet.orEmpty()
+                        }
+                        val finalReason = buildString {
+                            if (sawZeroCount) {
+                                append("أظهر الموقع القيمة (0) ولم تُحتسب كقراءة صحيحة بعد ")
+                            } else {
+                                append("تعذر العثور على قراءة صحيحة بعد ")
+                            }
+                            append("${stageTimeouts.size} محاولات بإجمالي مهلة $totalTimeoutSec ثانية")
+                            if (lastReason != null && !(sawZeroCount && lastReason.contains("(0)"))) {
+                                append(" — ")
+                                append(lastReason)
+                            }
+                        }
+                        return@withContext FetchCounterResult.Failure(
+                            reason = finalReason,
+                            rawSnippet = resolvedRawSnippet,
+                        ) to null
                     }
 
                     val delta = if (previousCount != null && previousCount > 0L) {
@@ -287,14 +367,14 @@ class WebViewCounterFetcher(private val context: Context) : CounterFetcher {
                     }
                     val shouldRunFullVipSort = captureOnIncrease &&
                         !rendererGone &&
-                        reusableWebView === webView &&
+                        reusableWebView === activeWebView &&
                         delta >= MonitorTarget.INCREASE_ALERT_MIN_DELTA.toLong() &&
                         !RedCounterApp.isAppInForegroundFlow.value
 
                     val snapshotHtml = if (shouldRunFullVipSort) {
                         withTimeoutOrNull(VIP_CAPTURE_MAX_WAIT_MS) {
                             runBackgroundVipBatchCapture(
-                                webView = webView,
+                                webView = activeWebView,
                                 pageHost = pageHost,
                                 targetCount = readResult.reading.totalCount,
                             )
@@ -306,7 +386,7 @@ class WebViewCounterFetcher(private val context: Context) : CounterFetcher {
                     readResult to snapshotHtml
                 } finally {
                     progressListener = null
-                    parkWebViewIdle(webView)
+                    parkWebViewIdle(activeWebView)
                 }
             }
         }
@@ -420,6 +500,7 @@ class WebViewCounterFetcher(private val context: Context) : CounterFetcher {
         customSelector: String,
         pageHost: String?,
         onRendererGone: () -> Unit,
+        onLastDiagSource: (String) -> Unit = {},
     ): FetchCounterResult {
         var localRendererGone = false
 
@@ -457,6 +538,7 @@ class WebViewCounterFetcher(private val context: Context) : CounterFetcher {
                 }
                 if (parsed is FetchCounterResult.Failure && parsed.rawSnippet.isNotBlank()) {
                     lastDiagSource = parsed.rawSnippet
+                    onLastDiagSource(lastDiagSource)
                 }
             }
             delay(adaptivePollDelayMs(attempt))
@@ -471,7 +553,10 @@ class WebViewCounterFetcher(private val context: Context) : CounterFetcher {
         } else {
             "لم يظهر عداد الأرقام في الصفحة خلال المهلة، سيتم إعادة المحاولة تلقائياً."
         }
-        return FetchCounterResult.Failure(hint)
+        return FetchCounterResult.Failure(
+            reason = hint,
+            rawSnippet = if (lastDiagSource == "ZERO_COUNT") "ZERO_COUNT" else lastDiagSource,
+        )
     }
 
     private suspend fun runBackgroundVipBatchCapture(

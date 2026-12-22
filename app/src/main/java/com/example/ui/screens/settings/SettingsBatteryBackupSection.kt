@@ -47,6 +47,7 @@ fun SettingsBatteryBackupContent(
     onRequestDisableUnusedAppRestrictions: () -> Unit = {},
     onExportLocalBackup: () -> Unit,
     onImportLocalBackup: () -> Unit,
+    onImportAllBackupsInFolder: (() -> Unit)? = null,
     backupFolderPath: String = BackupStorageHelper.BACKUP_FOLDER_DISPLAY_PATH,
     backupFolderStatusText: String? = null,
     isBackupFolderLinked: Boolean = false,
@@ -270,6 +271,33 @@ fun SettingsBatteryBackupContent(
                 style = MaterialTheme.typography.labelLarge,
                 textAlign = TextAlign.Center,
                 maxLines = 2,
+            )
+        }
+    }
+
+    if (onImportAllBackupsInFolder != null) {
+        OutlinedButton(
+            onClick = onImportAllBackupsInFolder,
+            shape = MaterialTheme.shapes.medium,
+            border = outlinedBorder,
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .testTag("import_all_folder_backups_button"),
+        ) {
+            Icon(
+                imageVector = AppIcons.Filled.Backup,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = stringResource(R.string.settings_import_all_backups_in_folder),
+                style = MaterialTheme.typography.labelLarge,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }

@@ -262,19 +262,30 @@ class VipNumbersViewModel(application: Application) : AndroidViewModel(applicati
             viewModelScope.launch {
                 combine(repo.allSnapshotsFlow, repo.countersFlow) { snapshots, counters ->
                     val map = HashMap<String, MutableSet<Long>>()
+                    val postZeroByCounter = snapshots
+                        .groupBy { it.counterKey }
+                        .mapValues { (_, list) ->
+                            com.example.data.MonitorChainAnalytics.findPostZeroReadingTimestamps(list)
+                        }
                     for (snap in snapshots) {
                         if (snap.isZeroBaselineAnchor()) continue
+                        val excluded = postZeroByCounter[snap.counterKey].orEmpty()
+                        if (snap.timestampMs in excluded) continue
                         if (snap.direction == ChangeDirection.INCREASED &&
                             snap.delta >= MonitorTarget.INCREASE_ALERT_MIN_DELTA.toLong() &&
-                            (snap.previousCount == null || snap.previousCount > 0L)
+                            snap.previousCount != null &&
+                            snap.previousCount > 0L
                         ) {
                             map.getOrPut(snap.counterKey) { LinkedHashSet() }.add(snap.timestampMs)
                         }
                     }
                     for (counter in counters) {
-                        counter.stats.lastSuddenIncreaseTimestampMs?.let { ts ->
-                            map.getOrPut(counter.key) { LinkedHashSet() }.add(ts)
-                        }
+                        val excluded = postZeroByCounter[counter.key].orEmpty()
+                        counter.stats.lastSuddenIncreaseTimestampMs
+                            ?.takeIf { it !in excluded }
+                            ?.let { ts ->
+                                map.getOrPut(counter.key) { LinkedHashSet() }.add(ts)
+                            }
                     }
                     map.mapValues { (_, set) -> set.sorted() }
                 }.collect { groupedSurges ->

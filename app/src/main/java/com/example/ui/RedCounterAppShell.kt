@@ -267,6 +267,7 @@ fun RedCounterMonitorRoot(
     var canWriteBackupDirectly by remember { mutableStateOf(false) }
     var showBackupFolderSetupDialog by remember { mutableStateOf(false) }
     var triggerExportOnBackupDialogConfirm by remember { mutableStateOf(false) }
+    var triggerImportAllOnBackupDialogConfirm by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         val writable = withContext(Dispatchers.IO) {
             BackupStorageHelper.canWriteDirectlyToInternalRoot()
@@ -284,6 +285,7 @@ fun RedCounterMonitorRoot(
         )
     }
     var pendingExportAfterFolderPick by remember { mutableStateOf(false) }
+    var pendingImportAllAfterFolderPick by remember { mutableStateOf(false) }
 
     lateinit var pickBackupFolderLauncher: androidx.activity.result.ActivityResultLauncher<Uri?>
 
@@ -313,18 +315,63 @@ fun RedCounterMonitorRoot(
         }
     }
 
+    fun prepareFolderBackupsPreview(files: List<Pair<String, String>>) {
+        backupFolderStatusText = "جاري دمج ${files.size} نسخ احتياطية…"
+        viewModel.mergeMultipleBackupImportsDirectly(
+            files = files,
+        ) { importedCount, invalidCount, uniqueSnapshotsCount ->
+            if (importedCount == 0) {
+                backupFolderStatusText = "لا توجد ملفات نسخ احتياطية صالحة في المجلد"
+                Toast.makeText(
+                    context,
+                    "لا توجد ملفات نسخ احتياطية صالحة في المجلد",
+                    Toast.LENGTH_SHORT,
+                ).show()
+            } else {
+                val skippedSuffix = if (invalidCount > 0) " (تم تجاهل $invalidCount غير صالحة)" else ""
+                val msg = "تم دمج $importedCount نسخ ($uniqueSnapshotsCount قراءة)$skippedSuffix"
+                backupFolderStatusText = msg
+                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    fun importAllBackupsFromTree(treeUri: Uri) {
+        coroutineScope.launch {
+            backupFolderStatusText = "جاري قراءة جميع النسخ من المجلد…"
+            val files = withContext(Dispatchers.IO) {
+                BackupStorageHelper.readAllBackupJsonFilesFromTree(context, treeUri)
+            }
+            if (files.isEmpty()) {
+                backupFolderStatusText = "لا توجد ملفات نسخ احتياطية في المجلد"
+                Toast.makeText(
+                    context,
+                    "لا توجد نسخ احتياطية في المجلد حالياً",
+                    Toast.LENGTH_SHORT,
+                ).show()
+            } else {
+                prepareFolderBackupsPreview(files)
+            }
+        }
+    }
+
     pickBackupFolderLauncher = rememberLauncherForActivityResult(
         contract = BackupStorageHelper.OpenBackupFolderContract(),
     ) { uri ->
         if (uri == null) {
             pendingExportAfterFolderPick = false
+            pendingImportAllAfterFolderPick = false
             return@rememberLauncherForActivityResult
         }
         BackupStorageHelper.saveBackupTreeUri(context, uri)
         backupTreeUri = uri
         if (pendingExportAfterFolderPick) {
             pendingExportAfterFolderPick = false
+            pendingImportAllAfterFolderPick = false
             saveBackupToTree(uri)
+        } else if (pendingImportAllAfterFolderPick) {
+            pendingImportAllAfterFolderPick = false
+            importAllBackupsFromTree(uri)
         } else {
             coroutineScope.launch {
                 val hasData = viewModel.hasExistingUserData()
@@ -372,6 +419,31 @@ fun RedCounterMonitorRoot(
             } else {
                 backupFolderStatusText = "يلزم ربط مجلد «${BackupStorageHelper.BACKUP_FOLDER_NAME}» مرة واحدة"
                 triggerExportOnBackupDialogConfirm = true
+                triggerImportAllOnBackupDialogConfirm = false
+                showBackupFolderSetupDialog = true
+            }
+        }
+    }
+
+    fun triggerImportAllBackupsFromFolder() {
+        coroutineScope.launch {
+            backupFolderStatusText = "جاري البحث عن النسخ الاحتياطية في المجلد…"
+            val files = withContext(Dispatchers.IO) {
+                BackupStorageHelper.loadAllBackupFilesFromFolder(context)
+            }
+            if (files.isNotEmpty()) {
+                prepareFolderBackupsPreview(files)
+            } else if (BackupStorageHelper.readBackupTreeUri(context) != null || canWriteBackupDirectly) {
+                backupFolderStatusText = "لا توجد ملفات نسخ احتياطية في المجلد"
+                Toast.makeText(
+                    context,
+                    "لا توجد نسخ احتياطية في المجلد حالياً",
+                    Toast.LENGTH_SHORT,
+                ).show()
+            } else {
+                backupFolderStatusText = "يلزم ربط مجلد «${BackupStorageHelper.BACKUP_FOLDER_NAME}» مرة واحدة"
+                triggerExportOnBackupDialogConfirm = false
+                triggerImportAllOnBackupDialogConfirm = true
                 showBackupFolderSetupDialog = true
             }
         }
@@ -752,6 +824,7 @@ fun RedCounterMonitorRoot(
                                 onImportLocalBackup = {
                                     importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
                                 },
+                                onImportAllBackupsInFolder = ::triggerImportAllBackupsFromFolder,
                                 backupFolderPath = remember(backupTreeUri) {
                                     BackupStorageHelper.formatTreeDisplayPath(context, backupTreeUri)
                                 },
@@ -777,6 +850,7 @@ fun RedCounterMonitorRoot(
                                         }
                                     } else {
                                         triggerExportOnBackupDialogConfirm = false
+                                        triggerImportAllOnBackupDialogConfirm = false
                                         showBackupFolderSetupDialog = true
                                     }
                                 },
@@ -825,6 +899,9 @@ fun RedCounterMonitorRoot(
                         onClick = {
                             showBackupFolderSetupDialog = false
                             pendingExportAfterFolderPick = triggerExportOnBackupDialogConfirm
+                            pendingImportAllAfterFolderPick = triggerImportAllOnBackupDialogConfirm
+                            triggerExportOnBackupDialogConfirm = false
+                            triggerImportAllOnBackupDialogConfirm = false
                             pickBackupFolderLauncher.launch(BackupStorageHelper.buildInitialBackupFolderUri())
                         },
                     ) {
