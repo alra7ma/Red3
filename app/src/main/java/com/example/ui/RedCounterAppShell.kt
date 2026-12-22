@@ -287,17 +287,6 @@ fun RedCounterMonitorRoot(
         waitingForNotificationPrompt = false
     }
 
-    val overlayPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult(),
-    ) {
-        val granted = FloatingCounterOverlayService.canDrawOverlays(context)
-        hasOverlayPermission = granted
-        if (granted && pendingOverlayEnableAfterGrant) {
-            viewModel.setFloatingOverlayEnabled(true)
-        }
-        pendingOverlayEnableAfterGrant = false
-    }
-
     val alertTonePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri: Uri? ->
@@ -330,6 +319,9 @@ fun RedCounterMonitorRoot(
     var backupTreeUri by remember { mutableStateOf(BackupStorageHelper.readBackupTreeUri(context)) }
     var canWriteBackupDirectly by remember { mutableStateOf(false) }
     var checkedDirectBackupAccess by remember { mutableStateOf(false) }
+    var freshInstallImportCheckCompleted by remember { mutableStateOf(false) }
+    var pendingFolderPickerForImport by remember { mutableStateOf(false) }
+    var isImportingAllBackups by remember { mutableStateOf(false) }
     var showBackupFolderSetupDialog by remember { mutableStateOf(false) }
     var triggerExportOnBackupDialogConfirm by remember { mutableStateOf(false) }
     var triggerImportAllOnBackupDialogConfirm by remember { mutableStateOf(false) }
@@ -345,8 +337,10 @@ fun RedCounterMonitorRoot(
     }
     LaunchedEffect(initialAutoRestoreCompleted, checkedDirectBackupAccess, backupTreeUri, canWriteBackupDirectly) {
         if (!initialAutoRestoreCompleted || !checkedDirectBackupAccess) return@LaunchedEffect
-        if (backupTreeUri != null || canWriteBackupDirectly) return@LaunchedEffect
-        if (BackupStorageHelper.hasPromptedFreshInstallImport(context)) return@LaunchedEffect
+        if (backupTreeUri != null || canWriteBackupDirectly || BackupStorageHelper.hasPromptedFreshInstallImport(context)) {
+            freshInstallImportCheckCompleted = true
+            return@LaunchedEffect
+        }
         val hasData = viewModel.hasExistingUserData()
         if (!hasData) {
             BackupStorageHelper.markFreshInstallImportPrompted(context)
@@ -354,6 +348,7 @@ fun RedCounterMonitorRoot(
             triggerImportAllOnBackupDialogConfirm = true
             showBackupFolderSetupDialog = true
         }
+        freshInstallImportCheckCompleted = true
     }
     var backupFolderStatusText by remember {
         val lastMeta = BackupStorageHelper.readLastBackupMeta(context)
@@ -400,6 +395,7 @@ fun RedCounterMonitorRoot(
         files: List<Pair<String, String>>,
         replaceExisting: Boolean = false,
     ) {
+        isImportingAllBackups = true
         backupFolderStatusText = "جاري استيراد ${files.size} نسخ احتياطية…"
         viewModel.mergeMultipleBackupImportsDirectly(
             files = files,
@@ -418,10 +414,12 @@ fun RedCounterMonitorRoot(
                 backupFolderStatusText = msg
                 Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
             }
+            isImportingAllBackups = false
         }
     }
 
     fun importAllBackupsFromTree(treeUri: Uri) {
+        isImportingAllBackups = true
         coroutineScope.launch {
             backupFolderStatusText = "جاري قراءة جميع النسخ من المجلد…"
             val hasData = viewModel.hasExistingUserData()
@@ -435,6 +433,7 @@ fun RedCounterMonitorRoot(
                     "لا توجد نسخ احتياطية في المجلد حالياً",
                     Toast.LENGTH_SHORT,
                 ).show()
+                isImportingAllBackups = false
             } else {
                 prepareFolderBackupsPreview(files, replaceExisting = !hasData)
             }
@@ -444,9 +443,11 @@ fun RedCounterMonitorRoot(
     pickBackupFolderLauncher = rememberLauncherForActivityResult(
         contract = BackupStorageHelper.OpenBackupFolderContract(),
     ) { uri ->
+        pendingFolderPickerForImport = false
         if (uri == null) {
             pendingExportAfterFolderPick = false
             pendingImportAllAfterFolderPick = false
+            isImportingAllBackups = false
             return@rememberLauncherForActivityResult
         }
         BackupStorageHelper.saveBackupTreeUri(context, uri)
@@ -459,6 +460,7 @@ fun RedCounterMonitorRoot(
             pendingImportAllAfterFolderPick = false
             importAllBackupsFromTree(uri)
         } else {
+            isImportingAllBackups = true
             coroutineScope.launch {
                 val hasData = viewModel.hasExistingUserData()
                 if (!hasData) {
@@ -474,6 +476,7 @@ fun RedCounterMonitorRoot(
                         ?.scheduleAutoBackup(immediate = true)
                 }
                 backupFolderStatusText = "المجلد مرتبط وجاهز للحفظ المباشر"
+                isImportingAllBackups = false
             }
         }
     }
@@ -507,6 +510,7 @@ fun RedCounterMonitorRoot(
     }
 
     fun triggerImportAllBackupsFromFolder() {
+        isImportingAllBackups = true
         coroutineScope.launch {
             backupFolderStatusText = "جاري البحث عن النسخ الاحتياطية في المجلد…"
             val hasData = viewModel.hasExistingUserData()
@@ -522,11 +526,13 @@ fun RedCounterMonitorRoot(
                     "لا توجد نسخ احتياطية في المجلد حالياً",
                     Toast.LENGTH_SHORT,
                 ).show()
+                isImportingAllBackups = false
             } else {
                 backupFolderStatusText = "يلزم ربط مجلد «${BackupStorageHelper.BACKUP_FOLDER_NAME}» مرة واحدة"
                 triggerExportOnBackupDialogConfirm = false
                 triggerImportAllOnBackupDialogConfirm = true
                 showBackupFolderSetupDialog = true
+                isImportingAllBackups = false
             }
         }
     }
@@ -574,7 +580,10 @@ fun RedCounterMonitorRoot(
     fun requestOverlayPermission(): Boolean {
         pendingOverlayEnableAfterGrant = true
         val launched = SystemSettingsHelper.launchOverlayPermissionSettings(context) { intent ->
-            overlayPermissionLauncher.launch(intent)
+            if (context !is android.app.Activity) {
+                intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
         }
         if (launched) {
             com.example.util.PermissionReturnWatcher.watchOverlayPermission(context) {
@@ -601,7 +610,12 @@ fun RedCounterMonitorRoot(
 
     LaunchedEffect(
         initialAutoRestoreCompleted,
+        checkedDirectBackupAccess,
+        freshInstallImportCheckCompleted,
         showBackupFolderSetupDialog,
+        pendingFolderPickerForImport,
+        pendingImportAllAfterFolderPick,
+        isImportingAllBackups,
         state.prefs.hasCompletedOnboarding,
         state.pendingBackupPreview,
         state.pendingBatchBackupPreview,
@@ -617,7 +631,12 @@ fun RedCounterMonitorRoot(
         promptedStartupSteps,
     ) {
         if (!initialAutoRestoreCompleted ||
+            !checkedDirectBackupAccess ||
+            !freshInstallImportCheckCompleted ||
             showBackupFolderSetupDialog ||
+            pendingFolderPickerForImport ||
+            pendingImportAllAfterFolderPick ||
+            isImportingAllBackups ||
             !state.prefs.hasCompletedOnboarding ||
             state.pendingBackupPreview != null ||
             state.pendingBatchBackupPreview != null ||
@@ -663,11 +682,18 @@ fun RedCounterMonitorRoot(
         viewModel.ensureServiceRunningIfEnabled()
     }
 
-    if (initialAutoRestoreCompleted &&
-        !showBackupFolderSetupDialog &&
-        !state.prefs.hasCompletedOnboarding &&
-        state.pendingBackupPreview == null &&
-        state.pendingBatchBackupPreview == null
+    if (StartupPermissionFlow.shouldShowOnboardingDialog(
+            initialAutoRestoreCompleted = initialAutoRestoreCompleted,
+            checkedDirectBackupAccess = checkedDirectBackupAccess,
+            freshInstallImportCheckCompleted = freshInstallImportCheckCompleted,
+            showBackupFolderSetupDialog = showBackupFolderSetupDialog,
+            pendingFolderPickerForImport = pendingFolderPickerForImport,
+            pendingImportAllAfterFolderPick = pendingImportAllAfterFolderPick,
+            isImportingAllBackups = isImportingAllBackups,
+            hasPendingBackupPreview = state.pendingBackupPreview != null ||
+                state.pendingBatchBackupPreview != null,
+            hasCompletedOnboarding = state.prefs.hasCompletedOnboarding,
+        )
     ) {
         OnboardingDialog(
             onFinish = viewModel::completeOnboarding,
@@ -1045,9 +1071,11 @@ fun RedCounterMonitorRoot(
                 confirmButton = {
                     Button(
                         onClick = {
+                            val isImportFlow = triggerImportAllOnBackupDialogConfirm
                             showBackupFolderSetupDialog = false
                             pendingExportAfterFolderPick = triggerExportOnBackupDialogConfirm
-                            pendingImportAllAfterFolderPick = triggerImportAllOnBackupDialogConfirm
+                            pendingImportAllAfterFolderPick = isImportFlow
+                            pendingFolderPickerForImport = isImportFlow
                             triggerExportOnBackupDialogConfirm = false
                             triggerImportAllOnBackupDialogConfirm = false
                             pickBackupFolderLauncher.launch(BackupStorageHelper.buildInitialBackupFolderUri())

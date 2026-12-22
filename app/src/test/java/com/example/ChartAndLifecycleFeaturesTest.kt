@@ -1409,6 +1409,7 @@ class ChartAndLifecycleFeaturesTest {
         assertTrue((returnIntent.flags and android.content.Intent.FLAG_ACTIVITY_NEW_TASK) != 0)
         assertTrue((returnIntent.flags and android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP) != 0)
         assertTrue((returnIntent.flags and android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP) != 0)
+        assertFalse((returnIntent.flags and android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT) != 0)
     }
 
     @Test
@@ -1509,5 +1510,87 @@ class ChartAndLifecycleFeaturesTest {
             alreadyPrompted = emptySet(),
         )
         assertEquals(com.example.util.StartupPermissionStep.UNUSED_RESTRICTIONS, stepSkipGranted)
+    }
+
+    @Test
+    fun `onboarding waits until backup access check, folder picker, and all backup imports finish`() {
+        assertFalse(
+            com.example.util.StartupPermissionFlow.shouldShowOnboardingDialog(
+                initialAutoRestoreCompleted = true,
+                checkedDirectBackupAccess = false,
+                freshInstallImportCheckCompleted = false,
+                showBackupFolderSetupDialog = false,
+                pendingFolderPickerForImport = false,
+                pendingImportAllAfterFolderPick = false,
+                isImportingAllBackups = false,
+                hasPendingBackupPreview = false,
+                hasCompletedOnboarding = false,
+            ),
+        )
+        assertFalse(
+            com.example.util.StartupPermissionFlow.shouldShowOnboardingDialog(
+                initialAutoRestoreCompleted = true,
+                checkedDirectBackupAccess = true,
+                freshInstallImportCheckCompleted = false,
+                showBackupFolderSetupDialog = false,
+                pendingFolderPickerForImport = false,
+                pendingImportAllAfterFolderPick = false,
+                isImportingAllBackups = false,
+                hasPendingBackupPreview = false,
+                hasCompletedOnboarding = false,
+            ),
+        )
+        assertFalse(
+            com.example.util.StartupPermissionFlow.shouldShowOnboardingDialog(
+                initialAutoRestoreCompleted = true,
+                checkedDirectBackupAccess = true,
+                freshInstallImportCheckCompleted = true,
+                showBackupFolderSetupDialog = false,
+                pendingFolderPickerForImport = true,
+                pendingImportAllAfterFolderPick = true,
+                isImportingAllBackups = false,
+                hasPendingBackupPreview = false,
+                hasCompletedOnboarding = false,
+            ),
+        )
+        assertFalse(
+            com.example.util.StartupPermissionFlow.shouldShowOnboardingDialog(
+                initialAutoRestoreCompleted = true,
+                checkedDirectBackupAccess = true,
+                freshInstallImportCheckCompleted = true,
+                showBackupFolderSetupDialog = false,
+                pendingFolderPickerForImport = false,
+                pendingImportAllAfterFolderPick = false,
+                isImportingAllBackups = true,
+                hasPendingBackupPreview = false,
+                hasCompletedOnboarding = false,
+            ),
+        )
+        assertTrue(
+            com.example.util.StartupPermissionFlow.shouldShowOnboardingDialog(
+                initialAutoRestoreCompleted = true,
+                checkedDirectBackupAccess = true,
+                freshInstallImportCheckCompleted = true,
+                showBackupFolderSetupDialog = false,
+                pendingFolderPickerForImport = false,
+                pendingImportAllAfterFolderPick = false,
+                isImportingAllBackups = false,
+                hasPendingBackupPreview = false,
+                hasCompletedOnboarding = false,
+            ),
+        )
+        assertFalse(
+            com.example.util.StartupPermissionFlow.shouldShowOnboardingDialog(
+                initialAutoRestoreCompleted = true,
+                checkedDirectBackupAccess = true,
+                freshInstallImportCheckCompleted = true,
+                showBackupFolderSetupDialog = false,
+                pendingFolderPickerForImport = false,
+                pendingImportAllAfterFolderPick = false,
+                isImportingAllBackups = false,
+                hasPendingBackupPreview = false,
+                hasCompletedOnboarding = true,
+            ),
+        )
     }
 }

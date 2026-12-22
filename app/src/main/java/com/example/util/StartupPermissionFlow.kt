@@ -32,4 +32,25 @@ object StartupPermissionFlow {
             StartupPermissionStep.UNUSED_RESTRICTIONS
         else -> null
     }
+
+    fun shouldShowOnboardingDialog(
+        initialAutoRestoreCompleted: Boolean,
+        checkedDirectBackupAccess: Boolean,
+        freshInstallImportCheckCompleted: Boolean,
+        showBackupFolderSetupDialog: Boolean,
+        pendingFolderPickerForImport: Boolean,
+        pendingImportAllAfterFolderPick: Boolean,
+        isImportingAllBackups: Boolean,
+        hasPendingBackupPreview: Boolean,
+        hasCompletedOnboarding: Boolean,
+    ): Boolean =
+        initialAutoRestoreCompleted &&
+            checkedDirectBackupAccess &&
+            freshInstallImportCheckCompleted &&
+            !showBackupFolderSetupDialog &&
+            !pendingFolderPickerForImport &&
+            !pendingImportAllAfterFolderPick &&
+            !isImportingAllBackups &&
+            !hasPendingBackupPreview &&
+            !hasCompletedOnboarding
 }
