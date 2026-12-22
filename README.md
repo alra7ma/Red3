@@ -179,7 +179,7 @@ rm -f "$TMPKS"
 | Gradle Wrapper (`gradle-wrapper.properties`) | `9.3.1` |
 | Android Gradle Plugin (`agp`) | `9.1.1` |
 | Kotlin | `2.4.21` |
-| KSP (`googleDevtoolsKsp`) | `2.3.5` |
+| KSP (`googleDevtoolsKsp`) | `2.3.6` |
 | Compose BOM | `2024.09.00` |
 | Room (`runtime` / `ktx` / `compiler`) | `2.7.0` |
 | DataStore Preferences | `1.1.7` |
@@ -284,7 +284,7 @@ if [ ! -f debug.keystore ]; then base64 -d debug.keystore.base64 > debug.keystor
 ## 7. ملاحظات تقنية صغيرة وتحذيرات معروفة (الهفوات والتفاصيل الدقيقة)
 
 1. **تحذير `ChartFilterComponents.kt:129` (تم الإصلاح):** أُزيل الشرط المكرر `if (!isValidValue || parsedValue == null)` واستُبدل بـ `if (parsedValue == null || parsedValue !in 1..selectedUnit.maxValue)` لإزالة تحذير `Condition is always 'false'`.
-2. **خطأ `AWT-EventQueue-0 NullPointerException` من KSP على `stderr`:** يظهر أحياناً أثناء تشغيل Gradle في بيئة headless لكنه لا يمنع البناء أو الاختبارات (ينتهي الأمر بنجاح `exit code 0`).
+2. **خطأ `AWT-EventQueue-0 NullPointerException` من KSP على `stderr` (تم الإصلاح):** كان يظهر في `KSP 2.3.5` بسبب `BinaryFileTypeDecompilers.lambda$notifyDecompilerSetChange$1` عند تشغيل Gradle في بيئة headless؛ تم إصلاحه جذرياً بترقية `googleDevtoolsKsp` إلى **`2.3.6`** في `gradle/libs.versions.toml` واختفى تماماً من مخرجات البناء والاختبارات.
 3. **رسالة `E/chromium: variations_seed_loader.cc(37) Seed missing signature.`:** رسالة داخلية غير ضارة من محرك Chromium داخل WebView عند التشغيل ولا تؤثر على عمل التطبيق.
 4. **تنبيهات `DEPRECATION` في WebView والنظام:** استخدام `databaseEnabled` وغيره مغطّى بـ `@Suppress("DEPRECATION")` في `CounterFetcher.kt`, `VipNumbersOverlay.kt`, `LiveWebViewScreen.kt`, `FloatingCounterOverlayService.kt`, `RedMonitorService.kt`, `AlarmAlertSoundPlayer.kt`.
 5. **معاملات غير مستخدمة محفوظة عمداً:** موسومة بـ `@Suppress("UNUSED_PARAMETER")` في `SettingsDataStore.kt`, `SettingsJsonCodec.kt`, `Theme.kt`, `SettingsAppearanceSystemSection.kt`, `FloatingOverlayCustomizerCard.kt`.
@@ -308,6 +308,14 @@ if [ ! -f debug.keystore ]; then base64 -d debug.keystore.base64 > debug.keystor
 ## 8. سجل التغييرات التفصيلي (Changelog)
 
 ### 2026-12-22
+- **إصلاح خطأ KSP وخطوة التحقق من التوقيع في GitHub Actions (`.github/workflows/blank.yml` و`gradle/libs.versions.toml`):**
+  - ترقية `googleDevtoolsKsp` من `2.3.5` إلى **`2.3.6`** في `gradle/libs.versions.toml` (دون أي تكرار أو تعارض في التعريفات)، مما أصلح جذرياً خطأ `AWT-EventQueue-0 NullPointerException` (`ApplicationManager.getApplication() is null` في `BinaryFileTypeDecompilers.lambda$notifyDecompilerSetChange$1`)؛ وتأكّد اختفاؤه تماماً عند إعادة تشغيل `:app:kspDebugKotlin` و`:app:kspDebugUnitTestKotlin` و`:app:testDebugUnitTest --no-daemon`.
+  - تحسين خطوة `Prepare Build Environment` في `.github/workflows/blank.yml`: إعطاء الأولوية لسر GitHub `DEBUG_KEYSTORE_BASE64` مع تنظيف المسافات/الأسطر الجديدة قبل فك الترميز، والإبقاء على `debug.keystore.base64` كخيار بديل لحماية التحديث فوق النسخة السابقة، وإلغاء توليد مفتاح عشوائي مع إصدار `::error::` صريح عند غياب كلا المصدرين، والتحقق من سلامة مخزن المفاتيح عبر `keytool -list`.
+  - التحقق من جميع اختبارات الوحدة وRobolectric (`14` ملفات / `113` اختباراً — `0` فشل، `0` أخطاء، `0` متخطّى) وبناء `app/build/outputs/apk/debug/app-debug.apk` بنجاح (`4.9M`).
+- **تحديث شعار التطبيق (الأيقونة التكيفية ونسخ الكثافات) بتدرج سماوي مع وردي بأسلوب «أنا فودافون»:**
+  - تحديث خلفية الأيقونة التكيفية (`app/src/main/res/drawable/ic_launcher_background.xml`) إلى تدرج خطي قطري (`angle="315"`) من السماوي (`#12CFFF`) مروراً بـ `#8A9CEE` إلى الوردي (`#FC5EB4`) بدلاً من الأحمر الثابت (`#C80201`).
+  - استبدال `ic_launcher_vodafone_badge.webp` بملف `ic_launcher_vodafone_badge.png` (خلفية شفافة مع ظل ناعم وشارة بيضاء لامعة تحتوي على رمز القطرة/الموجات المتدرج بين السماوي والوردي بدون هالات أو حواف)، وضبط `ic_launcher_foreground.xml` على `108dp × 108dp` مع بقاء الشارة داخل المنطقة الآمنة (`~56.5dp` ضمن `66dp`).
+  - توليد أيقونات PNG الاحتياطية لجميع الكثافات (`mipmap-mdpi` إلى `xxxhdpi`) لملفي `ic_launcher.png` و`ic_launcher_round.png` (مقصوصة دائرياً بحواف شفافة ناعمة) وحذف ملفات `.webp` القديمة من مجلدات `mipmap-*`.
 - **إضافة زر إظهار/إخفاء الرقم السري أثناء الكتابة (`SettingsUsersSection.kt` و`AppIcons.kt`):**
   - إضافة أيقونتَي `Visibility` و`VisibilityOff` داخل `AppIcons.Filled` وتوحيد حقول الرقم السري الستة (إنشاء الرقم السري وتأكيده، فتح قسم المستخدمين، وتغيير الرقم السري) عبر المكون المشترك `PinOutlinedTextField` مع زر عين تفاعلي (`*_visibility_toggle`) بمساحة لمس قياسية `48.dp` لإظهار وإخفاء الأرقام أثناء الكتابة.
 - **السماح الصريح بأخذ لقطات الشاشة في أي جزء من التطبيق:**

@@ -39,25 +39,22 @@ jobs:
           fi
 
           if [ ! -f debug.keystore ]; then
-            if [ -f debug.keystore.base64 ]; then
-              base64 -d debug.keystore.base64 > debug.keystore
-            elif [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
-              printf '%s' "$DEBUG_KEYSTORE_BASE64" | base64 -d > debug.keystore
+            if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
+              printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > debug.keystore
+              echo "Decoded debug.keystore from GitHub Actions secret DEBUG_KEYSTORE_BASE64."
+            elif [ -f debug.keystore.base64 ]; then
+              tr -d '[:space:]' < debug.keystore.base64 | base64 -d > debug.keystore
+              echo "Decoded debug.keystore from debug.keystore.base64."
             else
-              echo "::warning::Neither debug.keystore nor debug.keystore.base64 found; generating a fresh debug keystore for CI."
-              keytool -genkeypair \
-                -v \
-                -keystore debug.keystore \
-                -storetype PKCS12 \
-                -storepass android \
-                -alias androiddebugkey \
-                -keypass android \
-                -keyalg RSA \
-                -keysize 2048 \
-                -validity 10000 \
-                -dname "CN=Android Debug,O=Android,C=US"
+              echo "::error::No fixed signing keystore found. Set secrets.DEBUG_KEYSTORE_BASE64 (recommended) or restore debug.keystore.base64 so updates install cleanly over previous versions."
+              exit 1
             fi
           fi
+
+          keytool -list \
+            -keystore debug.keystore \
+            -storepass android \
+            -alias androiddebugkey >/dev/null
 
       - name: Run Unit Tests
         shell: bash
