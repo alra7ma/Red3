@@ -17,6 +17,7 @@ import org.json.JSONObject
 object VodafoneReserveScript {
 
     const val POST_CARD_CLICK_DELAY_MS = 2_000L
+    const val PRE_MYSELF_CLICK_DELAY_MS = 2_000L
 
     const val STAGE_START = "START"
     const val STAGE_AFTER_LINE_CHOSEN = "AFTER_LINE_CHOSEN"
@@ -27,6 +28,7 @@ object VodafoneReserveScript {
         attemptNonce: Long = 0L,
         postCardClickDelayMs: Long = POST_CARD_CLICK_DELAY_MS,
         resumeStage: String = STAGE_START,
+        preMyselfClickDelayMs: Long = PRE_MYSELF_CLICK_DELAY_MS,
     ): String {
         val digits = phoneNumber.filter { it.isDigit() }
         val short9Digits = if (digits.length == 11 && digits.startsWith("01")) digits.substring(2) else digits
@@ -37,6 +39,7 @@ object VodafoneReserveScript {
         val attemptKey = JSONObject.quote("${digits}_$attemptNonce")
         val escapedResumeStage = JSONObject.quote(resumeStage)
         val delayMs = postCardClickDelayMs.coerceAtLeast(0L)
+        val preMyselfDelay = preMyselfClickDelayMs.coerceAtLeast(0L)
 
         return """
         (function() {
@@ -46,6 +49,7 @@ object VodafoneReserveScript {
             var attemptKey = $attemptKey;
             var resumeStage = $escapedResumeStage;
             var requiredDelayMs = $delayMs;
+            var preMyselfDelayMs = $preMyselfDelay;
 
             if (!fullNum) {
                 return JSON.stringify({
@@ -963,9 +967,17 @@ object VodafoneReserveScript {
             var nativeSelect = findAnyNativeSelectForMyself(whoLabel, whoCard);
             if (nativeSelect) {
                 try { whoLabel.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (e) {}
+                if (!state.whoDropdownClicked) {
+                    state.whoDropdownClicked = true;
+                    state.whoDropdownClickedAt = Date.now();
+                    return makeResponse("DROPDOWN_OPENED_WAITING_DELAY", preMyselfDelayMs, "waiting_pre_myself_delay_native");
+                }
+                var nativeElapsed = Date.now() - state.whoDropdownClickedAt;
+                if (nativeElapsed < preMyselfDelayMs) {
+                    return makeResponse("DROPDOWN_OPENED_WAITING_DELAY", Math.max(0, preMyselfDelayMs - nativeElapsed), "waiting_pre_myself_delay_native");
+                }
                 var selRes = selectNativeOption(nativeSelect);
                 if (selRes.found && selRes.applied) {
-                    state.whoDropdownClicked = true;
                     state.myselfClicked = true;
                     state.myselfClickedAt = Date.now();
                     if (selRes.alreadySelected || isMyselfConfirmedInDom(whoLabel, whoCard)) {
@@ -982,21 +994,37 @@ object VodafoneReserveScript {
             // Never treat a <select> as a custom dropdown toggle to click!
             if (dropdownEl && (dropdownEl.tagName === "SELECT" || (dropdownEl.querySelector && dropdownEl.querySelector("select")))) {
                 var innerSelect = dropdownEl.tagName === "SELECT" ? dropdownEl : dropdownEl.querySelector("select");
+                if (!state.whoDropdownClicked) {
+                    state.whoDropdownClicked = true;
+                    state.whoDropdownClickedAt = Date.now();
+                    return makeResponse("DROPDOWN_OPENED_WAITING_DELAY", preMyselfDelayMs, "waiting_pre_myself_delay_inner");
+                }
+                var innerElapsed = Date.now() - state.whoDropdownClickedAt;
+                if (innerElapsed < preMyselfDelayMs) {
+                    return makeResponse("DROPDOWN_OPENED_WAITING_DELAY", Math.max(0, preMyselfDelayMs - innerElapsed), "waiting_pre_myself_delay_inner");
+                }
                 var innerRes = selectNativeOption(innerSelect);
                 if (innerRes.found && innerRes.applied) {
-                    state.whoDropdownClicked = true;
                     state.myselfClicked = true;
                     state.myselfClickedAt = Date.now();
                     return makeResponse(isMyselfConfirmedInDom(whoLabel, whoCard) ? "DONE" : "VERIFYING_MYSELF_SELECTION", 0, "inner_select_applied");
                 }
             }
 
-            // First check if a visible "لنفسي" option is ALREADY open in the DOM before toggling the dropdown
+            // Wait 2 seconds after opening "إختر" before clicking "لنفسي"
             var openMyselfOpt = findMyselfOptionInPopup(dropdownEl, whoLabel);
             if (openMyselfOpt) {
+                if (!state.whoDropdownClicked) {
+                    state.whoDropdownClicked = true;
+                    state.whoDropdownClickedAt = Date.now();
+                    return makeResponse("DROPDOWN_OPENED_WAITING_DELAY", preMyselfDelayMs, "waiting_pre_myself_delay");
+                }
+                var elapsedSinceOpen = Date.now() - state.whoDropdownClickedAt;
+                if (elapsedSinceOpen < preMyselfDelayMs) {
+                    return makeResponse("DROPDOWN_OPENED_WAITING_DELAY", Math.max(0, preMyselfDelayMs - elapsedSinceOpen), "waiting_pre_myself_delay");
+                }
                 var pickedNow = dispatchTapClick(openMyselfOpt, false, false);
                 if (pickedNow) {
-                    state.whoDropdownClicked = true;
                     state.myselfClicked = true;
                     state.myselfClickedAt = Date.now();
                     if (isMyselfConfirmedInDom(whoLabel, whoCard)) {
@@ -1015,13 +1043,17 @@ object VodafoneReserveScript {
                 state.myselfClicked = false;
             }
 
-            // If dropdown was already clicked, avoid rapidly re-clicking and closing it!
+            // If dropdown was already clicked, wait the full 2 seconds first and avoid rapidly re-clicking and closing it!
             if (state.whoDropdownClicked) {
                 var sinceOpen = Date.now() - state.whoDropdownClickedAt;
-                if (sinceOpen > 2600 && state.whoDropdownClicks < 3 && dropdownEl) {
+                if (sinceOpen < preMyselfDelayMs) {
+                    return makeResponse("DROPDOWN_OPENED_WAITING_DELAY", Math.max(0, preMyselfDelayMs - sinceOpen), "waiting_pre_myself_delay");
+                }
+                if (sinceOpen > (preMyselfDelayMs + 2600) && state.whoDropdownClicks < 3 && dropdownEl) {
                     state.whoDropdownClickedAt = Date.now();
                     state.whoDropdownClicks++;
                     dispatchSimpleClick(dropdownEl);
+                    return makeResponse("DROPDOWN_OPENED_WAITING_DELAY", preMyselfDelayMs, "who_dropdown_reclicked");
                 }
                 return makeResponse("DROPDOWN_OPENED_WAITING_OPTION", 0, "waiting_myself_option");
             }
@@ -1038,7 +1070,7 @@ object VodafoneReserveScript {
             state.whoDropdownClicked = true;
             state.whoDropdownClickedAt = Date.now();
             state.whoDropdownClicks++;
-            return makeResponse("DROPDOWN_OPENED_WAITING_OPTION", 0, "who_dropdown_clicked");
+            return makeResponse("DROPDOWN_OPENED_WAITING_DELAY", preMyselfDelayMs, "who_dropdown_clicked");
         })();
         """.trimIndent()
     }

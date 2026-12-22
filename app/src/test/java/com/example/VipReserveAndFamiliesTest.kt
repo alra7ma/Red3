@@ -286,6 +286,8 @@ class VipReserveAndFamiliesTest {
         assertTrue(js.contains("AFTER_PLAN_CHOSEN"))
         assertTrue(js.contains("queryAllDeep"))
         assertTrue(js.contains("selectNativeOption"))
+        assertTrue(js.contains("DROPDOWN_OPENED_WAITING_DELAY"))
+        assertTrue(js.contains("preMyselfDelayMs = 2000"))
         assertTrue(js.contains("VERIFYING_MYSELF_SELECTION"))
         assertTrue(js.contains("isMyselfConfirmedInDom"))
     }

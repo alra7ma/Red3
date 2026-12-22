@@ -284,6 +284,10 @@ fun LiveWebViewScreen(
                         reserveStatusText = "تم اختيار الباقة • جاري الوصول إلى «بتشتري لمين؟»…"
                         nextDelayMs = 650L
                     }
+                    "DROPDOWN_OPENED_WAITING_DELAY" -> {
+                        reserveStatusText = "تم فتح قائمة «بتشتري لمين؟» • انتظار ثانيتين قبل اختيار «لنفسي»…"
+                        nextDelayMs = remainingMs.coerceIn(100L, VodafoneReserveScript.PRE_MYSELF_CLICK_DELAY_MS) + 60L
+                    }
                     "DROPDOWN_OPENED_WAITING_OPTION" -> {
                         reserveStatusText = "جاري اختيار «لنفسي»…"
                         nextDelayMs = 450L
