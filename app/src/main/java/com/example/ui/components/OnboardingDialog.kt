@@ -69,6 +69,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.SecureFlagPolicy
 import com.example.R
 import com.example.ui.theme.GeminiSapphire
 import com.example.ui.theme.GeminiViolet
@@ -251,7 +252,10 @@ fun OnboardingDialog(
 
     Dialog(
         onDismissRequest = onFinish,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            securePolicy = SecureFlagPolicy.SecureOff,
+        ),
     ) {
         Surface(
             modifier = Modifier

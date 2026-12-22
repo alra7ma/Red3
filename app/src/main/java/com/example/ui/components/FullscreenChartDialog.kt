@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
 import android.view.ViewGroup
+import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -32,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
+import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -142,11 +144,13 @@ internal fun FullscreenTelemetryChartDialog(
                 decorFitsSystemWindows = false,
                 dismissOnBackPress = true,
                 dismissOnClickOutside = false,
+                securePolicy = SecureFlagPolicy.SecureOff,
             ),
         ) {
             val dialogView = LocalView.current
             DisposableEffect(dialogView) {
                 val dialogWindow = (dialogView.parent as? DialogWindowProvider)?.window
+                dialogWindow?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
                 dialogWindow?.setLayout(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT,

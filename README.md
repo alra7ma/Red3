@@ -168,7 +168,7 @@ rm -f "$TMPKS"
 - `android:supportsRtl="true"`
 - `android:usesCleartextTraffic="false"` (إلزام HTTPS)
 - `android:dataExtractionRules="@xml/data_extraction_rules"` و`android:fullBackupContent="@xml/backup_rules"`
-- `MainActivity`: `launchMode="singleTop"`, `exported="true"`, `configChanges="orientation|screenSize|screenLayout|smallestScreenSize"`.
+- `MainActivity`: `launchMode="singleTop"`, `exported="true"`, `configChanges="orientation|screenSize|screenLayout|smallestScreenSize"`، مع السماح الصريح بأخذ لقطات الشاشة ومعاينة التطبيق في قائمة المهام الحديثة (`clearFlags(FLAG_SECURE)` و`setRecentsScreenshotEnabled(true)` على Android 13+) وضبط `SecureFlagPolicy.SecureOff` في النوافذ المخصصة.
 
 ---
 
@@ -308,6 +308,11 @@ if [ ! -f debug.keystore ]; then base64 -d debug.keystore.base64 > debug.keystor
 ## 8. سجل التغييرات التفصيلي (Changelog)
 
 ### 2026-12-22
+- **إضافة زر إظهار/إخفاء الرقم السري أثناء الكتابة (`SettingsUsersSection.kt` و`AppIcons.kt`):**
+  - إضافة أيقونتَي `Visibility` و`VisibilityOff` داخل `AppIcons.Filled` وتوحيد حقول الرقم السري الستة (إنشاء الرقم السري وتأكيده، فتح قسم المستخدمين، وتغيير الرقم السري) عبر المكون المشترك `PinOutlinedTextField` مع زر عين تفاعلي (`*_visibility_toggle`) بمساحة لمس قياسية `48.dp` لإظهار وإخفاء الأرقام أثناء الكتابة.
+- **السماح الصريح بأخذ لقطات الشاشة في أي جزء من التطبيق:**
+  - التحقق من عدم وجود `FLAG_SECURE` في أي ملف من المشروع أو البيان، وإضافة `allowScreenshots()` داخل `MainActivity.kt` (`onCreate` و`onResume`) لمسح `WindowManager.LayoutParams.FLAG_SECURE` صراحةً وتفعيل `setRecentsScreenshotEnabled(true)` على Android 13+.
+  - ضبط `securePolicy = SecureFlagPolicy.SecureOff` في `OnboardingDialog.kt` و`FullscreenChartDialog.kt` (مع `clearFlags(FLAG_SECURE)` لنافذة الرسم البياني بملء الشاشة).
 - **الرجوع خطوة بخطوة أثناء رحلة الحجز فقط (`LiveWebViewScreen.kt` و`RedCounterAppShell.kt`):**
   - إضافة حالة `isReserveSessionActive` في `RedCounterAppShell.kt` تُفعَّل حصرياً عند الضغط على زر **«حجز»** وتُصفَّر عند التنقل اليدوي بين التبويبات أو الخروج من الرحلة.
   - إضافة `BackHandler` داخل `LiveWebViewScreen.kt` ومنطق `ReserveBackAction` / `resolveReserveBackAction(...)`: أثناء الحجز فقط، يُغلق اختيار المستخدم أولاً إن كان مفتوحاً، ثم ينفّذ `webView.goBack()` خطوة بخطوة (مع إلغاء `fillDetailsJob` وإخفاء بطاقة «لنفسي»)، ولا يعود إلى التطبيق إلا عند نفاد سجل WebView. عند فتح الصفحة الحية مباشرةً يبقى الرجوع المباشر إلى الرئيسية.

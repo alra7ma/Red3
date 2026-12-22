@@ -41,6 +41,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.example.ui.icons.AppIcons
 import com.example.util.PaymentProofOption
@@ -143,35 +144,25 @@ fun SettingsUsersContent() {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            OutlinedTextField(
+            PinOutlinedTextField(
                 value = pinEntry,
                 onValueChange = { raw ->
                     pinEntry = raw.filter { it.isDigit() }.take(ReserveUsersStore.MAX_PIN_LENGTH)
                     pinError = null
                 },
-                label = { Text("الرقم السري الجديد") },
-                singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("users_setup_pin_input"),
+                label = "الرقم السري الجديد",
+                testTag = "users_setup_pin_input",
             )
-            OutlinedTextField(
+            PinOutlinedTextField(
                 value = confirmPinEntry,
                 onValueChange = { raw ->
                     confirmPinEntry = raw.filter { it.isDigit() }.take(ReserveUsersStore.MAX_PIN_LENGTH)
                     pinError = null
                 },
-                label = { Text("تأكيد الرقم السري") },
-                singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                label = "تأكيد الرقم السري",
                 isError = pinError != null,
-                supportingText = pinError?.let { msg -> { Text(msg) } },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("users_setup_pin_confirm_input"),
+                supportingText = pinError,
+                testTag = "users_setup_pin_confirm_input",
             )
             Button(
                 onClick = {
@@ -208,21 +199,16 @@ fun SettingsUsersContent() {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            OutlinedTextField(
+            PinOutlinedTextField(
                 value = pinEntry,
                 onValueChange = { raw ->
                     pinEntry = raw.filter { it.isDigit() }.take(ReserveUsersStore.MAX_PIN_LENGTH)
                     pinError = null
                 },
-                label = { Text("أدخل الرقم السري") },
-                singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                label = "أدخل الرقم السري",
                 isError = pinError != null,
-                supportingText = pinError?.let { msg -> { Text(msg) } },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("users_pin_input"),
+                supportingText = pinError,
+                testTag = "users_pin_input",
             )
             Button(
                 onClick = {
@@ -588,41 +574,32 @@ private fun ChangeUsersPinDialog(
         title = { Text("تغيير الرقم السري") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
+                PinOutlinedTextField(
                     value = currentPin,
                     onValueChange = {
                         currentPin = it.filter { ch -> ch.isDigit() }.take(ReserveUsersStore.MAX_PIN_LENGTH)
                         errorText = null
                     },
-                    label = { Text("الرقم السري الحالي") },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                    modifier = Modifier.fillMaxWidth(),
+                    label = "الرقم السري الحالي",
+                    testTag = "users_change_current_pin_input",
                 )
-                OutlinedTextField(
+                PinOutlinedTextField(
                     value = newPin,
                     onValueChange = {
                         newPin = it.filter { ch -> ch.isDigit() }.take(ReserveUsersStore.MAX_PIN_LENGTH)
                         errorText = null
                     },
-                    label = { Text("الرقم السري الجديد") },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                    modifier = Modifier.fillMaxWidth(),
+                    label = "الرقم السري الجديد",
+                    testTag = "users_change_new_pin_input",
                 )
-                OutlinedTextField(
+                PinOutlinedTextField(
                     value = confirmPin,
                     onValueChange = {
                         confirmPin = it.filter { ch -> ch.isDigit() }.take(ReserveUsersStore.MAX_PIN_LENGTH)
                         errorText = null
                     },
-                    label = { Text("تأكيد الرقم السري الجديد") },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                    modifier = Modifier.fillMaxWidth(),
+                    label = "تأكيد الرقم السري الجديد",
+                    testTag = "users_change_confirm_pin_input",
                 )
                 errorText?.let { msg ->
                     Text(
@@ -662,5 +639,41 @@ private fun ChangeUsersPinDialog(
                 Text("إلغاء")
             }
         },
+    )
+}
+
+@Composable
+private fun PinOutlinedTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    testTag: String,
+    isError: Boolean = false,
+    supportingText: String? = null,
+) {
+    var visible by remember { mutableStateOf(false) }
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(label) },
+        singleLine = true,
+        visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+        isError = isError,
+        supportingText = supportingText?.let { msg -> { Text(msg) } },
+        trailingIcon = {
+            IconButton(
+                onClick = { visible = !visible },
+                modifier = Modifier.testTag("${testTag}_visibility_toggle"),
+            ) {
+                Icon(
+                    imageVector = if (visible) AppIcons.Filled.VisibilityOff else AppIcons.Filled.Visibility,
+                    contentDescription = if (visible) "إخفاء الرقم السري" else "إظهار الرقم السري",
+                )
+            }
+        },
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(testTag),
     )
 }
