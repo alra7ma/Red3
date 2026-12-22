@@ -206,6 +206,9 @@ class MonitorViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             val runtime = repository.runtimeState.value
             val prefs = repository.preferencesFlow.first()
+            if (prefs.floatingOverlayEnabled && FloatingCounterOverlayService.canDrawOverlays(app)) {
+                FloatingCounterOverlayService.startIfPermitted(app)
+            }
             if (runtime.isCounterChecking(prefs.activeCounterKey) || runtime.isCheckingNow) return@launch
             val lastCheck = prefs.lastCheckTimestampMs
             if (lastCheck != null && System.currentTimeMillis() - lastCheck < 5_000L) return@launch

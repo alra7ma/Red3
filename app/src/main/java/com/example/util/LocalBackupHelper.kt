@@ -95,7 +95,7 @@ data class LocalBackupPayload(
     val alertToneUri: String = "",
     val alertToneTitle: String = "النغمة الافتراضية",
     val hasCompletedOnboarding: Boolean = true,
-    val floatingOverlayEnabled: Boolean = false,
+    val floatingOverlayEnabled: Boolean = true,
     val quietPendingEvents: List<QuietAlertEvent> = emptyList(),
     val lastMorningSummaryDateKey: String = "",
     val counterStats: Map<String, CounterStats> = emptyMap(),
@@ -593,7 +593,7 @@ object LocalBackupHelper {
                 alertToneTitle = root.optString("alertToneTitle", "النغمة الافتراضية")
                     .ifBlank { "النغمة الافتراضية" },
                 hasCompletedOnboarding = root.optBoolean("hasCompletedOnboarding", true),
-                floatingOverlayEnabled = root.optBoolean("floatingOverlayEnabled", false),
+                floatingOverlayEnabled = root.optBoolean("floatingOverlayEnabled", true),
                 quietPendingEvents = quietPendingEvents,
                 lastMorningSummaryDateKey = root.optString("lastMorningSummaryDateKey", ""),
                 counterStats = statsMap,

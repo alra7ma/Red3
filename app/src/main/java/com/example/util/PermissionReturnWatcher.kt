@@ -104,6 +104,7 @@ object PermissionReturnWatcher {
             val initOverlay = FloatingCounterOverlayService.canDrawOverlays(appContext)
             val initBattery = SystemSettingsHelper.isIgnoringBatteryOptimizations(appContext)
             val initDataUnrestricted = !SystemSettingsHelper.isBackgroundDataRestricted(appContext)
+            val initBgAllowed = !SystemSettingsHelper.isBackgroundRestricted(appContext)
             val initUnusedDisabled = SystemSettingsHelper.isUnusedAppRestrictionsDisabledSuspend(appContext)
             val deadlineMs = System.currentTimeMillis() + MAX_WATCH_DURATION_MS
             while (isActive && System.currentTimeMillis() < deadlineMs) {
@@ -120,9 +121,13 @@ object PermissionReturnWatcher {
                     initDataUnrestricted,
                     !SystemSettingsHelper.isBackgroundDataRestricted(appContext),
                 )
+                val bgJustAllowed = shouldTriggerReturn(
+                    initBgAllowed,
+                    !SystemSettingsHelper.isBackgroundRestricted(appContext),
+                )
                 val unusedJustDisabled = initUnusedDisabled == false &&
                     SystemSettingsHelper.isUnusedAppRestrictionsDisabledSuspend(appContext) == true
-                if (overlayJustGranted || batteryJustExempted || dataJustUnrestricted || unusedJustDisabled) {
+                if (overlayJustGranted || batteryJustExempted || dataJustUnrestricted || bgJustAllowed || unusedJustDisabled) {
                     withContext(Dispatchers.Main.immediate) {
                         runCatching { appContext.startActivity(buildReturnToMainIntent(appContext)) }
                     }

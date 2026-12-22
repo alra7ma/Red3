@@ -167,7 +167,7 @@ class SettingsDataStore(private val context: Context) {
             quietStartMinutes = prefs[Keys.QUIET_START_MINUTES] ?: (23 * 60),
             quietEndMinutes = prefs[Keys.QUIET_END_MINUTES] ?: (8 * 60),
             morningSummaryEnabled = prefs[Keys.MORNING_SUMMARY_ENABLED] ?: true,
-            floatingOverlayEnabled = prefs[Keys.FLOATING_OVERLAY_ENABLED] ?: false,
+            floatingOverlayEnabled = prefs[Keys.FLOATING_OVERLAY_ENABLED] ?: true,
             floatingOverlayConfig = readFloatingOverlayConfig(prefs),
             hasCompletedOnboarding = prefs[Keys.HAS_COMPLETED_ONBOARDING] ?: false,
             soundEnabled = true,

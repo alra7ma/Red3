@@ -1410,4 +1410,49 @@ class ChartAndLifecycleFeaturesTest {
         assertTrue((returnIntent.flags and android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP) != 0)
         assertTrue((returnIntent.flags and android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP) != 0)
     }
+
+    @Test
+    fun `unified permissions strip groups overlay battery background and unused restrictions and floating defaults true`() {
+        assertTrue(MonitorPreferences().floatingOverlayEnabled)
+
+        var overlayClicks = 0
+        var batteryClicks = 0
+        var backgroundClicks = 0
+        var unusedClicks = 0
+
+        composeRule.setContent {
+            RedCounterTheme {
+                com.example.ui.screens.dashboard.UnifiedPermissionsStrip(
+                    isIgnoringBatteryOptimizations = false,
+                    isBackgroundRestricted = true,
+                    isBackgroundDataUnrestricted = true,
+                    isUnusedAppRestrictionsDisabled = false,
+                    isUnusedAppRestrictionsSupported = true,
+                    hasNotificationPermission = true,
+                    hasOverlayPermission = false,
+                    onRequestIgnoreBatteryOptimizations = { batteryClicks++ },
+                    onRequestBackgroundActivity = { backgroundClicks++ },
+                    onRequestUnrestrictedData = {},
+                    onRequestDisableUnusedAppRestrictions = { unusedClicks++ },
+                    onRequestNotificationPermission = {},
+                    onRequestOverlayPermission = { overlayClicks++ },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("unified_permissions_strip").assertIsDisplayed()
+        composeRule.onNodeWithTag("background_permissions_strip").assertDoesNotExist()
+        composeRule.onNodeWithTag("notifications_overlay_permissions_strip").assertDoesNotExist()
+
+        composeRule.onNodeWithTag("grant_overlay_permission_button").performClick()
+        composeRule.onNodeWithTag("grant_battery_unrestricted_button").performClick()
+        composeRule.onNodeWithTag("grant_background_activity_button").performClick()
+        composeRule.onNodeWithTag("grant_unused_app_restrictions_button").performClick()
+
+        assertEquals(1, overlayClicks)
+        assertEquals(1, batteryClicks)
+        assertEquals(1, backgroundClicks)
+        assertEquals(1, unusedClicks)
+    }
 }

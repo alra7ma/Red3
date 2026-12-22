@@ -88,7 +88,9 @@
     <string name="dir_error">خطأ</string>
 
     <!-- Dashboard Permissions & Backup -->
-    <string name="dashboard_notifications_overlay_permissions_title">صلاحيات مطلوبة لتشغيل الإشعارات والزر العائم</string>
+    <string name="dashboard_unified_permissions_title">صلاحيات مطلوبة للعمل في الخلفية والزر العائم</string>
+    <string name="dashboard_unified_permissions_subtitle">اضغط على كل زر لتفعيل الإذن والعودة تلقائياً إلى الرئيسية</string>
+    <string name="dashboard_background_activity_chip">العمل في الخلفية</string>
     <string name="dashboard_overlay_permission_chip">الزر العائم</string>
     <string name="dashboard_unrestricted_data_chip">الاستخدام غير المقيد للبيانات</string>
     <string name="settings_open_backup_folder">فتح مجلد النسخ الاحتياطية</string>

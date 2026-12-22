@@ -55,19 +55,25 @@ import com.example.util.TimeFormatter
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SystemPermissionsStrip(
+fun UnifiedPermissionsStrip(
     isIgnoringBatteryOptimizations: Boolean,
+    isBackgroundRestricted: Boolean,
     isBackgroundDataUnrestricted: Boolean,
+    isUnusedAppRestrictionsDisabled: Boolean,
+    isUnusedAppRestrictionsSupported: Boolean,
+    hasNotificationPermission: Boolean,
+    hasOverlayPermission: Boolean,
     onRequestIgnoreBatteryOptimizations: () -> Unit,
+    onRequestBackgroundActivity: () -> Unit,
     onRequestUnrestrictedData: () -> Unit,
-    isUnusedAppRestrictionsDisabled: Boolean = true,
-    isUnusedAppRestrictionsSupported: Boolean = false,
-    onRequestDisableUnusedAppRestrictions: () -> Unit = {},
+    onRequestDisableUnusedAppRestrictions: () -> Unit,
+    onRequestNotificationPermission: () -> Unit,
+    onRequestOverlayPermission: () -> Unit,
 ) {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .testTag("background_permissions_strip"),
+            .testTag("unified_permissions_strip"),
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)),
@@ -78,15 +84,44 @@ fun SystemPermissionsStrip(
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(
-                text = "صلاحيات مطلوبة للاستمرار في الخلفية",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = stringResource(R.string.dashboard_unified_permissions_title),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = stringResource(R.string.dashboard_unified_permissions_subtitle),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
+                if (!hasOverlayPermission) {
+                    FilledTonalButton(
+                        onClick = onRequestOverlayPermission,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("grant_overlay_permission_button"),
+                    ) {
+                        Icon(
+                            imageVector = AppIcons.Filled.PictureInPictureAlt,
+                            contentDescription = null,
+                            tint = SignalAmber,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.dashboard_overlay_permission_chip),
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    }
+                }
                 if (!isIgnoringBatteryOptimizations) {
                     FilledTonalButton(
                         onClick = onRequestIgnoreBatteryOptimizations,
@@ -105,23 +140,23 @@ fun SystemPermissionsStrip(
                         Text(text = "استثناء البطارية", style = MaterialTheme.typography.labelMedium)
                     }
                 }
-                if (!isBackgroundDataUnrestricted) {
+                if (isBackgroundRestricted) {
                     FilledTonalButton(
-                        onClick = onRequestUnrestrictedData,
+                        onClick = onRequestBackgroundActivity,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                         modifier = Modifier
                             .heightIn(min = 48.dp)
-                            .testTag("grant_data_unrestricted_button"),
+                            .testTag("grant_background_activity_button"),
                     ) {
                         Icon(
-                            imageVector = AppIcons.Filled.DataSaverOff,
+                            imageVector = AppIcons.Filled.Bolt,
                             contentDescription = null,
                             tint = SignalAmber,
                             modifier = Modifier.size(16.dp),
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = stringResource(R.string.dashboard_unrestricted_data_chip),
+                            text = stringResource(R.string.dashboard_background_activity_chip),
                             style = MaterialTheme.typography.labelMedium,
                         )
                     }
@@ -147,42 +182,27 @@ fun SystemPermissionsStrip(
                         )
                     }
                 }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-fun NotificationsAndOverlayPermissionsStrip(
-    hasNotificationPermission: Boolean,
-    hasOverlayPermission: Boolean,
-    onRequestNotificationPermission: () -> Unit,
-    onRequestOverlayPermission: () -> Unit,
-) {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("notifications_overlay_permissions_strip"),
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(
-                text = stringResource(R.string.dashboard_notifications_overlay_permissions_title),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-            )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
+                if (!isBackgroundDataUnrestricted) {
+                    FilledTonalButton(
+                        onClick = onRequestUnrestrictedData,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("grant_data_unrestricted_button"),
+                    ) {
+                        Icon(
+                            imageVector = AppIcons.Filled.DataSaverOff,
+                            contentDescription = null,
+                            tint = SignalAmber,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.dashboard_unrestricted_data_chip),
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    }
+                }
                 if (!hasNotificationPermission) {
                     FilledTonalButton(
                         onClick = onRequestNotificationPermission,
@@ -199,27 +219,6 @@ fun NotificationsAndOverlayPermissionsStrip(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(text = "الإشعارات", style = MaterialTheme.typography.labelMedium)
-                    }
-                }
-                if (!hasOverlayPermission) {
-                    FilledTonalButton(
-                        onClick = onRequestOverlayPermission,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("grant_overlay_permission_button"),
-                    ) {
-                        Icon(
-                            imageVector = AppIcons.Filled.PictureInPictureAlt,
-                            contentDescription = null,
-                            tint = SignalAmber,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = stringResource(R.string.dashboard_overlay_permission_chip),
-                            style = MaterialTheme.typography.labelMedium,
-                        )
                     }
                 }
             }

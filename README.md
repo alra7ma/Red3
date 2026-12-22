@@ -85,8 +85,10 @@ rm -f "$TMPKS"
   - قناة إشعار التنبيه مهيّأة بـ `setBypassDnd(true)` في `NotificationHelper.kt`.
   - **الاستثناء الوحيد:** وضع النوم / ساعات الهدوء (`QuietHoursHelper`) في الإعدادات يمنع إطلاق الصوت والاهتزاز خلالها.
   - يعتمد على إذني `MODIFY_AUDIO_SETTINGS` و`VIBRATE`.
-- **الزر العائم (Floating Overlay):**
+- **الزر العائم (Floating Overlay) وبطاقة الصلاحيات الموحّدة في الرئيسية:**
   - خدمة `FloatingCounterOverlayService` (`foregroundServiceType="specialUse"`).
+  - أصبحت قيمة `floatingOverlayEnabled` الافتراضية **`true`** في `MonitorPreferences` و`SettingsDataStore` وبديل `LocalBackupHelper.parse`، ويُشغَّل الزر العائم تلقائياً فور فتح التطبيق (`RedCounterApp` و`MonitorViewModel.checkOnAppOpen`) أو فور منح إذن الظهور فوق التطبيقات الأخرى (`RedCounterAppShell` في `ON_RESUME`) دون الحاجة للدخول إلى الإعدادات.
+  - تم دمج بطاقتَي الصلاحيات في الصفحة الرئيسية (`DashboardComponents.kt` و`DashboardScreen.kt`) داخل **بطاقة واحدة موحّدة** (`UnifiedPermissionsStrip` / `unified_permissions_strip`) تجمع أزرار: **«الزر العائم»**، **«استثناء البطارية»**، **«العمل في الخلفية»** (عند تفعيل تقييد الخلفية عبر `ActivityManager.isBackgroundRestricted` على Android 9+)، **«منع إيقاف النشاط»**، و(عند الحاجة) بيانات الخلفية والإشعارات — مع بقاء خيار العودة التلقائية للرئيسية عبر `PermissionReturnWatcher`.
   - تم نقل مفتاح تفعيل/تعطيل الزر العائم إلى **أقصى أسفل مربع «فودافون ريد»** داخل الإعدادات (`SettingsMonitoringSection.kt`).
   - **حُذف** مربع معاينة الزر العائم وتعليمات الضغط (`FloatingOverlayCustomizerCard`) من قائمة الإعدادات، ويظهر محتواه فقط **كإشعار مؤقت لمدة 3 ثوانٍ** (`floating_overlay_hint_notice`) أعلى الشاشة عند الضغط لتفعيل الزر العائم.
 - **اللوحة السريعة والويدجت:**
@@ -234,7 +236,7 @@ rm -f "$TMPKS"
 │       │   │   ├── vip/                      # SpecAnalyzer, VipMetricsCalculator, VipModels, Stores, Reports...
 │       │   │   └── widget/                   # Providers, Updater, ActionReceiver
 │       │   └── res/values/strings.xml
-│       └── test/java/com/example/            # 14 ملف اختبار (108 اختبار وحدة وRobolectric)
+│       └── test/java/com/example/            # 14 ملف اختبار (109 اختبار وحدة وRobolectric)
 ├── gradle/
 │   ├── libs.versions.toml
 │   └── wrapper/gradle-wrapper.properties
@@ -255,7 +257,7 @@ rm -f "$TMPKS"
 # 1) فك ملف التوقيع الموحد إذا لم يكن موجوداً
 if [ ! -f debug.keystore ]; then base64 -d debug.keystore.base64 > debug.keystore; fi
 
-# 2) تشغيل جميع اختبارات الوحدة وRobolectric (108 اختبار)
+# 2) تشغيل جميع اختبارات الوحدة وRobolectric (109 اختبار)
 ./gradlew :app:testDebugUnitTest
 
 # 3) بناء ملف APK (Debug الموقّع بـ debugConfig)
@@ -298,6 +300,11 @@ if [ ! -f debug.keystore ]; then base64 -d debug.keystore.base64 > debug.keystor
 ## 8. سجل التغييرات التفصيلي (Changelog)
 
 ### 2026-12-22
+- **دمج بطاقة الصلاحيات بالرئيسية + التفعيل التلقائي للزر العائم عند فتح التطبيق:**
+  - دمج بطاقتَي `SystemPermissionsStrip` و`NotificationsAndOverlayPermissionsStrip` في بطاقة واحدة موحّدة `UnifiedPermissionsStrip` (`unified_permissions_strip`) في `DashboardComponents.kt` و`DashboardScreen.kt` تعرض مجتمعةً: **«الزر العائم»**، **«استثناء البطارية»**، **«العمل في الخلفية»** (عند تقييد الخلفية على Android 9+ عبر `SystemSettingsHelper.isBackgroundRestricted`)، و**«منع إيقاف النشاط»** (إضافةً لبيانات الخلفية والإشعارات عند غيابها).
+  - تحديث `PermissionReturnWatcher.watchAppDetailsSettings` و`RedCounterAppShell.kt` لمراقبة تحرير تقييد الخلفية والعودة التلقائية للرئيسية.
+  - جعل `floatingOverlayEnabled` مفعَّلاً افتراضياً (`true`) في `MonitorModels.kt` و`SettingsDataStore.kt` وبديل `LocalBackupHelper.kt`، وتشغيل `FloatingCounterOverlayService` تلقائياً داخل `MonitorViewModel.checkOnAppOpen()` وفور منح إذن الظهور فوق التطبيقات الأخرى في `ON_RESUME`.
+  - إضافة اختبار في `ChartAndLifecycleFeaturesTest.kt` للتحقق من البطاقة الموحّدة والقيمة الافتراضية `floatingOverlayEnabled = true` (إجمالي `109` اختباراً).
 - **إيقاف الاختيار التلقائي لـ «لنفسي» + بطاقة «إتمام العملية» + قسم «المستخدمون» المحمي برقم سري:**
   - تعديل `VodafoneReserveScript.kt` لإزالة الانتظار والاختيار التلقائي لخيار «لنفسي» بعد الضغط على «إختر» تحت «بتشتري لمين؟»، وإعادة `WAITING_USER_MYSELF` ليتولى المستخدم اختيار «لنفسي» يدوياً.
   - إضافة `VodafoneReserveScript.buildFillUserDetailsJs(nationalId, firstName, lastName)` لملء حقول **الرقم القومي** (مع استبعاد حقول المصنع/السيريال ومطابقة `maxLength === 14`)، **الاسم الأول**، و**الاسم الأخير** عبر `shadowRoot` (`queryAllDeep`) وأحداث `input`/`change`/`blur`.

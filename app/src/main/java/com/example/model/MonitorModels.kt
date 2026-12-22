@@ -200,7 +200,7 @@ data class MonitorPreferences(
     val quietStartMinutes: Int = 23 * 60,
     val quietEndMinutes: Int = 8 * 60,
     val morningSummaryEnabled: Boolean = true,
-    val floatingOverlayEnabled: Boolean = false,
+    val floatingOverlayEnabled: Boolean = true,
     val floatingOverlayConfig: FloatingOverlayConfig = FloatingOverlayConfig(),
     val hasCompletedOnboarding: Boolean = true,
     val soundEnabled: Boolean = true,

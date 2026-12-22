@@ -34,9 +34,8 @@ import com.example.ui.screens.dashboard.BackupFolderPermissionStrip
 import com.example.ui.screens.dashboard.CadenceAndStopwatchStrip
 import com.example.ui.screens.dashboard.CounterSwitcherBar
 import com.example.ui.screens.dashboard.HeroCounterCard
-import com.example.ui.screens.dashboard.NotificationsAndOverlayPermissionsStrip
-import com.example.ui.screens.dashboard.SystemPermissionsStrip
 import com.example.ui.screens.dashboard.TelemetryStatsGrid
+import com.example.ui.screens.dashboard.UnifiedPermissionsStrip
 import com.example.util.IntervalDurationHelper
 import com.example.util.QuietHoursHelper
 import kotlinx.coroutines.delay
@@ -50,6 +49,8 @@ fun DashboardScreen(
     onRequestNotificationPermission: () -> Unit,
     onRequestIgnoreBatteryOptimizations: () -> Unit,
     onRequestUnrestrictedData: () -> Unit,
+    isBackgroundRestricted: Boolean = false,
+    onRequestBackgroundActivity: () -> Unit = {},
     isUnusedAppRestrictionsDisabled: Boolean = true,
     isUnusedAppRestrictionsSupported: Boolean = false,
     onRequestDisableUnusedAppRestrictions: () -> Unit = {},
@@ -147,28 +148,26 @@ fun DashboardScreen(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        if (!isIgnoringBatteryOptimizations ||
+        val needsUnifiedPermissions = !isIgnoringBatteryOptimizations ||
+            isBackgroundRestricted ||
             !isBackgroundDataUnrestricted ||
-            (isUnusedAppRestrictionsSupported && !isUnusedAppRestrictionsDisabled)
-        ) {
-            item(key = "dashboard_system_permissions") {
-                SystemPermissionsStrip(
+            (isUnusedAppRestrictionsSupported && !isUnusedAppRestrictionsDisabled) ||
+            !hasNotificationPermission ||
+            !hasOverlayPermission
+        if (needsUnifiedPermissions) {
+            item(key = "dashboard_unified_permissions") {
+                UnifiedPermissionsStrip(
                     isIgnoringBatteryOptimizations = isIgnoringBatteryOptimizations,
+                    isBackgroundRestricted = isBackgroundRestricted,
                     isBackgroundDataUnrestricted = isBackgroundDataUnrestricted,
-                    onRequestIgnoreBatteryOptimizations = onRequestIgnoreBatteryOptimizations,
-                    onRequestUnrestrictedData = onRequestUnrestrictedData,
                     isUnusedAppRestrictionsDisabled = isUnusedAppRestrictionsDisabled,
                     isUnusedAppRestrictionsSupported = isUnusedAppRestrictionsSupported,
-                    onRequestDisableUnusedAppRestrictions = onRequestDisableUnusedAppRestrictions,
-                )
-            }
-        }
-
-        if (!hasNotificationPermission || !hasOverlayPermission) {
-            item(key = "dashboard_notifications_overlay_permissions") {
-                NotificationsAndOverlayPermissionsStrip(
                     hasNotificationPermission = hasNotificationPermission,
                     hasOverlayPermission = hasOverlayPermission,
+                    onRequestIgnoreBatteryOptimizations = onRequestIgnoreBatteryOptimizations,
+                    onRequestBackgroundActivity = onRequestBackgroundActivity,
+                    onRequestUnrestrictedData = onRequestUnrestrictedData,
+                    onRequestDisableUnusedAppRestrictions = onRequestDisableUnusedAppRestrictions,
                     onRequestNotificationPermission = onRequestNotificationPermission,
                     onRequestOverlayPermission = onRequestOverlayPermission,
                 )

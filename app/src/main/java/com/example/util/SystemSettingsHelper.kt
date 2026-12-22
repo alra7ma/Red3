@@ -48,6 +48,13 @@ object SystemSettingsHelper {
         return cm.restrictBackgroundStatus == ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED
     }
 
+    fun isBackgroundRestricted(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return false
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+            ?: return false
+        return am.isBackgroundRestricted
+    }
+
     fun checkUnusedAppRestrictionsDisabled(
         context: Context,
         onResult: (isDisabled: Boolean, isSupported: Boolean) -> Unit,

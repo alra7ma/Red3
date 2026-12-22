@@ -207,6 +207,9 @@ fun RedCounterMonitorRoot(
     var isBackgroundDataRestricted by remember {
         mutableStateOf(SystemSettingsHelper.isBackgroundDataRestricted(context))
     }
+    var isBackgroundRestricted by remember {
+        mutableStateOf(SystemSettingsHelper.isBackgroundRestricted(context))
+    }
     var hasOverlayPermission by remember {
         mutableStateOf(FloatingCounterOverlayService.canDrawOverlays(context))
     }
@@ -233,10 +236,17 @@ fun RedCounterMonitorRoot(
                         SystemSettingsHelper.isBackgroundDataUnrestricted(context)
                     isBackgroundDataRestricted =
                         SystemSettingsHelper.isBackgroundDataRestricted(context)
+                    val wasBgRestricted = isBackgroundRestricted
+                    val nowBgRestricted = SystemSettingsHelper.isBackgroundRestricted(context)
+                    isBackgroundRestricted = nowBgRestricted
+                    if (wasBgRestricted && !nowBgRestricted) {
+                        currentTab = AppTab.DASHBOARD
+                    }
                     val wasOverlayGranted = hasOverlayPermission
                     val nowOverlayGranted = FloatingCounterOverlayService.canDrawOverlays(context)
                     hasOverlayPermission = nowOverlayGranted
                     if (!wasOverlayGranted && nowOverlayGranted) {
+                        viewModel.setFloatingOverlayEnabled(true)
                         currentTab = AppTab.DASHBOARD
                     }
                     hasNotificationPermission = SystemSettingsHelper.hasNotificationPermission(context)
@@ -760,6 +770,10 @@ fun RedCounterMonitorRoot(
                                 },
                                 onRequestUnrestrictedData = {
                                     SystemSettingsHelper.openUnrestrictedDataSettings(context)
+                                },
+                                isBackgroundRestricted = isBackgroundRestricted,
+                                onRequestBackgroundActivity = {
+                                    SystemSettingsHelper.openAppDetailsSettings(context)
                                 },
                                 isUnusedAppRestrictionsDisabled = isUnusedAppRestrictionsDisabled,
                                 isUnusedAppRestrictionsSupported = isUnusedAppRestrictionsSupported,
